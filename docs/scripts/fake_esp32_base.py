@@ -8,6 +8,7 @@ Same node name, topics, types, QoS and frames as firmware_esp32/src/microros_tas
     python3 docs/scripts/fake_esp32_base.py                               # terminal 2
 
 Add "--ros-args -p fault:=<name>" to practise finding a fault. Try not to read FAULTS first.
+Without the workspace of repo A, add "--ros-args -p direct_scan:=true": this node then publishes /scan itself.
 """
 import math
 import socket
@@ -20,7 +21,7 @@ from nav_msgs.msg import Odometry
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import JointState
+from sensor_msgs.msg import JointState, LaserScan
 from tf2_msgs.msg import TFMessage
 
 FAULTS = {
@@ -59,6 +60,7 @@ class FakeEsp32(Node):
         super().__init__("esp32_base")
         self.fault = self.declare_parameter("fault", "none").value
         self.laptop = self.declare_parameter("laptop_ip", "127.0.0.1").value
+        direct = self.declare_parameter("direct_scan", False).value
         if self.fault not in FAULTS:
             raise SystemExit(f"fault must be one of {', '.join(FAULTS)}")
         reliable, best_effort = QoSProfile(depth=10), QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -66,6 +68,7 @@ class FakeEsp32(Node):
         self.joint_pub = self.create_publisher(JointState, "joint_states", best_effort)
         self.tf_pub = self.create_publisher(TFMessage, "tf", reliable)
         self.create_subscription(Twist, "cmd_vel", self.on_cmd, best_effort)
+        self.scan_pub = self.create_publisher(LaserScan, "scan", 5) if direct else None
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.x = self.y = self.yaw = self.v = self.w = 0.0
         self.wheels, self.last_cmd, self.last, self.seq = [0.0, 0.0], 0.0, time.monotonic(), 0
@@ -116,6 +119,16 @@ class FakeEsp32(Node):
     def send_scan(self):
         self.seq += 1
         if self.fault == "d" and self.seq % 2:
+            return
+        if self.scan_pub:
+            lx, ly = self.x + 0.128 * math.cos(self.yaw), self.y + 0.128 * math.sin(self.yaw)
+            step = math.radians(1)
+            scan = LaserScan(angle_max=359 * step, angle_increment=step, scan_time=0.2, range_min=0.12, range_max=8.0)
+            scan.header.frame_id = "laser_frame"
+            scan.header.stamp.sec, scan.header.stamp.nanosec = divmod(self.stamp(), 10**9)
+            scan.ranges = [r if 0.12 <= r <= 8.0 else math.inf
+                           for r in (wall_distance(lx, ly, self.yaw + i * step) for i in range(360))]
+            self.scan_pub.publish(scan)
             return
         self.sock.sendto(scan_packet(self.seq, self.stamp(), self.x, self.y, self.yaw), (self.laptop, 8889))
 
