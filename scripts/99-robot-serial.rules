@@ -1,0 +1,10 @@
+# /etc/udev/rules.d/99-robot-serial.rules : fixed names for the robot's USB serial devices
+#
+# Find your own values with:  udevadm info -a -n /dev/ttyUSB0 | grep -E 'KERNELS|idVendor|idProduct|serial'
+# Matching keys use "==", assignments use "=" (replace) or "+=" (add). One rule = one line.
+
+# ESP32 board with a CP2102 chip: this chip has a serial number, so match the board itself
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", ATTRS{serial}=="0001", SYMLINK+="esp32_base", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
+
+# USB LiDAR adapter with a CH340 chip: no serial number, so match the USB socket it is plugged into
+SUBSYSTEM=="tty", KERNELS=="1-2", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="lidar", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"

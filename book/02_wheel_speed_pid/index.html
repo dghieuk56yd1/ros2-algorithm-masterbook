@@ -1,0 +1,4189 @@
+
+<!doctype html>
+<html lang="vi" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Giáo trình thuật toán robotics và điều khiển trên ROS 2 Humble (Ubuntu 22.04)">
+      
+      
+      
+        <link rel="canonical" href="https://dghieuk56yd1.github.io/ros2-algorithm-masterbook/book/02_wheel_speed_pid/">
+      
+      
+        <link rel="prev" href="../01_diff_drive_odometry/">
+      
+      
+        <link rel="next" href="../03_lidar_deskew/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Bước 5. PID tốc độ bánh (chương 2) - ROS 2 Algorithm Masterbook</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#chuong-2-pid-toc-o-banh" class="md-skip">
+          Bỏ qua
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Đầu trang">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-header__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROS 2 Algorithm Masterbook
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Bước 5. PID tốc độ bánh (chương 2)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền tối"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền tối" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền sáng"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền sáng" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Tìm kiếm" placeholder="Tìm kiếm" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Tìm kiếm">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Xoá" aria-label="Xoá" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Thanh điều hướng" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-nav__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ROS 2 Algorithm Masterbook
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../.." class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bắt đầu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Bắt đầu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lộ trình 12 tuần
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 1. Công cụ và nền ROS 2
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 1. Công cụ và nền ROS 2
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../01_linux_ubuntu_from_zero/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 1. Linux và Ubuntu từ số 0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../02_ros2_cli_from_zero/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 2. Dòng lệnh ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_architecture_dds_tf2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 3. Kiến trúc ROS 2, DDS, TF2 (01)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 2. Chiếc xe đầu tiên
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 2. Chiếc xe đầu tiên
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_diff_drive_odometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 4. Động học vi sai, odometry (chương 1)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 5. PID tốc độ bánh (chương 2)
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 5. PID tốc độ bánh (chương 2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#21-ky-hieu-va-tham-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1. Ký hiệu và tham số
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#identify" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2. Mô hình động cơ và nhận dạng tham số
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.2. Mô hình động cơ và nhận dạng tham số">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#221-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.2.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#222-mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#223-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#224-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#225-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#226-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#227-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#228-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#speed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3. Đo tốc độ bánh từ encoder
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.3. Đo tốc độ bánh từ encoder">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#231-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.3.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#232-mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#233-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#234-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#235-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#236-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#237-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#238-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#24-pid-roi-rac-va-cach-chon-he-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4. PID rời rạc và cách chọn hệ số
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.4. PID rời rạc và cách chọn hệ số">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#241-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.4.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#242-mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#243-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#244-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#245-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#246-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#247-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#248-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#windup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5. Feedforward và chống windup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.5. Feedforward và chống windup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#251-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.5.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#252-mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#253-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#254-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#255-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#256-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#257-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#258-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#26-oi-chieu-voi-cac-repo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.6. Đối chiếu với các repo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nguon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nguồn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_lidar_deskew/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 6. LiDAR và khử méo (chương 3)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_amcl/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 7. Định vị bằng AMCL (chương 4)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 3. Thuật toán tổng quát
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 3. Thuật toán tổng quát
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_kinematics_dynamics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 8. Động học và động lực học (02)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_estimation_localization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 9. Ước lượng và định vị (03)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_slam_mapping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 10. SLAM và lập bản đồ (04)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_planning_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 11. Lập kế hoạch và điều khiển (05)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_perception_microros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 12. Thị giác và micro-ROS (06)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../mujoco/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 4. Mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 4. Mô phỏng
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/01_mjcf_modeling_urdf2mjcf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 13. Mô hình MJCF từ URDF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/02_physics_contacts_solvers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 14. Tiếp xúc và bộ giải
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/03_python_cpp_ros2_bridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 15. Cầu nối ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/04_sim_to_real_sysid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 16. Từ mô phỏng ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../repos/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 5. Ba robot thật
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 5. Ba robot thật
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/01_esp32_4wd_amr_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 17. Xe AMR dùng ESP32
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/02_sorting_robot_sim_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 18. Đội AGV phân loại hàng
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/03_esp32_eye_in_hand_arm_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 19. Tay máy có camera ở cổ tay
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../amr_research/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 6. Nâng cấp và nghiên cứu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 6. Nâng cấp và nghiên cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../amr_research/01_algorithm_upgrades/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 20. Nâng cấp thuật toán 4WD
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../amr_research/02_mecanum_wheel_branch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 21. Chuyển sang bánh Mecanum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tra cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tra cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../00_audit_inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bản kiểm kê nguồn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/yaml_parameters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tham số YAML của ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code chạy kèm sách
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#21-ky-hieu-va-tham-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1. Ký hiệu và tham số
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#identify" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2. Mô hình động cơ và nhận dạng tham số
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.2. Mô hình động cơ và nhận dạng tham số">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#221-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.2.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#222-mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#223-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#224-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#225-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#226-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#227-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#228-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#speed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3. Đo tốc độ bánh từ encoder
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.3. Đo tốc độ bánh từ encoder">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#231-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.3.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#232-mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#233-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#234-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#235-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#236-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#237-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#238-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#24-pid-roi-rac-va-cach-chon-he-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4. PID rời rạc và cách chọn hệ số
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.4. PID rời rạc và cách chọn hệ số">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#241-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.4.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#242-mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#243-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#244-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#245-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#246-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#247-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#248-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#windup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5. Feedforward và chống windup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.5. Feedforward và chống windup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#251-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2.5.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#252-mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#253-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#254-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#255-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#256-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#257-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#258-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#26-oi-chieu-voi-cac-repo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.6. Đối chiếu với các repo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nguon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nguồn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="chuong-2-pid-toc-o-banh">Chương 2. PID tốc độ bánh<a class="headerlink" href="#chuong-2-pid-toc-o-banh" title="Permanent link">&para;</a></h1>
+<div class="admonition abstract">
+<p class="admonition-title">Bước 5/21 · Tầng 2: Chiếc xe đầu tiên</p>
+<ul>
+<li><strong>Cần có trước</strong>: <a href="../01_diff_drive_odometry/">Bước 4</a>.</li>
+<li><strong>Học xong làm được</strong>: đo động cơ, chọn <span class="arithmatex">\(K_p\)</span>, <span class="arithmatex">\(K_i\)</span> có lý do, thêm feedforward, sửa lỗi windup.</li>
+<li><strong>Nối sang bước sau</strong>: xe chạy đúng lệnh nhưng vẫn mù. Bước 6 cho xe nhìn.</li>
+<li><strong>Đọc lần đầu</strong>: ở mỗi mục, đọc <em>Tại sao cần</em>, <em>Hình dung</em>, <em>Ví dụ tính số</em> và <em>Tự kiểm tra</em> trước. Phần dẫn xuất và phân tích để lượt hai.</li>
+</ul>
+</div>
+<p>Chương 1 cho tốc độ cần đặt cho từng bánh. Chương này biến tốc độ đó thành duty PWM: nhận dạng động cơ, đo tốc độ từ encoder, thiết kế PI/PID, rồi ghép feedforward và chống windup. Code gốc để đối chiếu là vòng điều khiển 50 Hz của repo A.</p>
+<div class="admonition info">
+<p class="admonition-title">Mức kiểm chứng</p>
+<ul>
+<li><strong>Đã chạy</strong>: toàn bộ code và số liệu (<a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/scripts/ch02_wheel_pid.py"><code>ch02_wheel_pid.py</code></a>, 14 test trong <a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/scripts/test_ch02_wheel_pid.py"><code>test_ch02_wheel_pid.py</code></a>). Có một test biên dịch <code>amr_pid.cpp</code> và <code>amr_open_loop.h</code> gốc bằng g++ rồi so từng bước với code của sách. Số trong các bước tính tay và phần tự kiểm tra: <a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/scripts/test_tier2_examples.py"><code>test_tier2_examples.py</code></a>.</li>
+<li><strong>Mô phỏng, không phải robot thật</strong>: mọi đáp ứng vòng kín dùng động cơ giả lập với <span class="arithmatex">\(K\)</span>, <span class="arithmatex">\(u_0\)</span> suy từ cấu hình repo A và <span class="arithmatex">\(\tau\)</span> lấy từ test của repo A. Chưa ai đo ba số này trên robot, nên hãy đọc các tỉ lệ vọt lố như so sánh giữa các thuật toán.</li>
+<li><strong>Chỉ đọc code</strong>: phần FreeRTOS, ngắt encoder, PWM và log Serial.</li>
+</ul>
+</div>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span>numpy<span class="w"> </span>pytest
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>python3<span class="w"> </span>docs/scripts/ch02_wheel_pid.py
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>python3<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>docs/scripts
+</span></code></pre></div>
+<h2 id="21-ky-hieu-va-tham-so">2.1. Ký hiệu và tham số<a class="headerlink" href="#21-ky-hieu-va-tham-so" title="Permanent link">&para;</a></h2>
+<p>Mọi tốc độ và mô-men quy về <strong>trục bánh</strong> (sau hộp số), dương khi bánh đẩy robot tiến theo <span class="arithmatex">\(x_B\)</span>.</p>
+<details class="note">
+<summary>Ôn nhanh: PWM, hằng số thời gian, vòng hở và vòng kín</summary>
+<ul>
+<li><strong>PWM, duty</strong>: mạch bật tắt điện áp pin rất nhanh. Duty 0.6 là bật 60 % thời gian, động cơ "cảm" như được cấp 60 % điện áp pin. Dấu âm là đảo chiều.</li>
+<li><strong>Hằng số thời gian <span class="arithmatex">\(\tau\)</span></strong>: hệ bậc 1 đi được 63 % quãng đường tới đích sau <span class="arithmatex">\(1\tau\)</span>, 86 % sau <span class="arithmatex">\(2\tau\)</span>, 95 % sau <span class="arithmatex">\(3\tau\)</span>, 99.3 % sau <span class="arithmatex">\(5\tau\)</span>.</li>
+<li><strong>Vòng hở</strong>: đặt duty rồi mặc kệ. <strong>Vòng kín</strong>: đo tốc độ thật, so với tốc độ đặt, chỉnh duty liên tục.</li>
+<li><strong>Sai số <span class="arithmatex">\(e\)</span></strong> luôn là <em>muốn trừ có</em>: <span class="arithmatex">\(e=\omega^*-y\)</span>. Dương nghĩa là đang chậm.</li>
+</ul>
+</details>
+<table>
+<thead>
+<tr>
+<th>Ký hiệu</th>
+<th>Ý nghĩa</th>
+<th>Đơn vị</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\omega,\ \omega^*\)</span></td>
+<td>Tốc độ bánh thật, tốc độ đặt</td>
+<td>rad/s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(y\)</span></td>
+<td>Tốc độ bánh đo được (đã lọc)</td>
+<td>rad/s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(e=\omega^*-y\)</span></td>
+<td>Sai số</td>
+<td>rad/s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(u\in[-1,1]\)</span></td>
+<td>Duty PWM, dấu là chiều quay</td>
+<td>không thứ nguyên</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(K\)</span></td>
+<td>Hệ số khuếch đại động cơ</td>
+<td>rad/s mỗi đơn vị duty</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(u_0\)</span></td>
+<td>Duty vừa đủ thắng ma sát</td>
+<td>không thứ nguyên</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\tau\)</span></td>
+<td>Hằng số thời gian cơ điện</td>
+<td>s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(T\)</span></td>
+<td>Chu kỳ điều khiển</td>
+<td>s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(N_e,\ \delta=2\pi/N_e\)</span></td>
+<td>Số cạnh encoder mỗi vòng bánh, góc mỗi cạnh</td>
+<td>cạnh/vòng, rad</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(K_p,\ K_i,\ K_d\)</span></td>
+<td>Hệ số PID</td>
+<td>s/rad, 1/rad, s²/rad</td>
+</tr>
+</tbody>
+</table>
+<p>Cấu hình thật của repo A, trong <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Giá trị</th>
+<th>Dòng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(K_p,\ K_i,\ K_d\)</span></td>
+<td>0.05, 0.60, 0</td>
+<td>26-28</td>
+</tr>
+<tr>
+<td>Giới hạn tích phân <span class="arithmatex">\(I_{max}\)</span></td>
+<td>0.80</td>
+<td>29</td>
+</tr>
+<tr>
+<td>Hệ số lọc tốc độ <span class="arithmatex">\(\alpha\)</span></td>
+<td>0.5</td>
+<td>32</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(1/T\)</span></td>
+<td>50 Hz</td>
+<td>34</td>
+</tr>
+<tr>
+<td>Mô hình feedforward: tốc độ ở duty 1, duty tối thiểu</td>
+<td>10 rad/s, 0.35</td>
+<td>18, 19</td>
+</tr>
+<tr>
+<td>Encoder</td>
+<td>200 xung/vòng, một kênh, đếm hai cạnh: <span class="arithmatex">\(N_e=400\)</span></td>
+<td>6, 14, 15</td>
+</tr>
+</tbody>
+</table>
+<p>Sơ đồ vòng điều khiển đề xuất ở cuối chương:</p>
+<pre class="mermaid"><code>flowchart LR
+    R["ω*"] --&gt; MOD["Mô hình&lt;br/&gt;động cơ + lọc"]
+    MOD --&gt;|"y dự kiến"| PI["PID, so với&lt;br/&gt;giới hạn thật"]
+    PI --&gt; SAT["Cộng và&lt;br/&gt;giới hạn duty"]
+    SAT --&gt; MOT["Động cơ"]
+    MOT --&gt; ENC["Encoder&lt;br/&gt;+ lọc"]
+    ENC --&gt;|"y đo"| PI
+    R --&gt; FF["Feedforward"]
+    FF --&gt; SAT</code></pre>
+<h2 id="identify">2.2. Mô hình động cơ và nhận dạng tham số<a class="headerlink" href="#identify" title="Permanent link">&para;</a></h2>
+<h3 id="221-bai-toan">2.2.1. Bài toán<a class="headerlink" href="#221-bai-toan" title="Permanent link">&para;</a></h3>
+<h4 id="tai-sao-can">Tại sao cần<a class="headerlink" href="#tai-sao-can" title="Permanent link">&para;</a></h4>
+<p>Cùng một <span class="arithmatex">\(K_p\)</span>, động cơ yếu thì ì, động cơ khỏe gấp nhiều lần thì rung. Hệ số PID không có giá trị "tốt" chung, chỉ có giá trị tốt <strong>cho một động cơ cụ thể</strong>. Muốn chọn <span class="arithmatex">\(K_p\)</span>, <span class="arithmatex">\(K_i\)</span> bằng tính toán thay vì mò, phải biết động cơ trước.</p>
+<h4 id="hinh-dung">Hình dung<a class="headerlink" href="#hinh-dung" title="Permanent link">&para;</a></h4>
+<p>Đạp xe đạp trên đường có ma sát:</p>
+<ul>
+<li>Đạp quá nhẹ thì xe không nhúc nhích. Lực vừa đủ để xe lăn là <span class="arithmatex">\(u_0\)</span>.</li>
+<li>Phần đạp <strong>vượt quá</strong> <span class="arithmatex">\(u_0\)</span> quyết định tốc độ cuối cùng. Mỗi đơn vị vượt thêm cho <span class="arithmatex">\(K\)</span> rad/s.</li>
+<li>Tốc độ không lên ngay. Thời gian để lên được 63 % là <span class="arithmatex">\(\tau\)</span>.</li>
+</ul>
+<p>Ba con số đó mô tả đủ động cơ trong chương này.</p>
+<pre class="mermaid"><code>flowchart LR
+    U["Duty u"] --&gt; A["Trừ ma sát&lt;br/&gt;u − u₀"]
+    A --&gt; B["Nhân K&lt;br/&gt;tốc độ cuối ω_ss"]
+    B --&gt; C["Lên dần&lt;br/&gt;hằng số τ"]
+    C --&gt; W["Tốc độ ω(t)"]</code></pre>
+<h4 id="vao-va-ra">Vào và ra<a class="headerlink" href="#vao-va-ra" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>Vào</strong>: góc encoder ghi theo thời gian khi cấp các mức duty không đổi.</li>
+<li><strong>Ra</strong>: <span class="arithmatex">\(K\)</span>, <span class="arithmatex">\(u_0\)</span>, <span class="arithmatex">\(\tau\)</span> của động cơ đang mang tải thật.</li>
+</ul>
+<h3 id="222-mo-hinh-toan-va-dan-xuat">2.2.2. Mô hình toán và dẫn xuất<a class="headerlink" href="#222-mo-hinh-toan-va-dan-xuat" title="Permanent link">&para;</a></h3>
+<p>Với điện trở phần ứng <span class="arithmatex">\(R\)</span> (Ω), điện áp pin <span class="arithmatex">\(V_b\)</span> (V), hằng số sức điện động <span class="arithmatex">\(k_e\)</span> (V·s/rad), hằng số mô-men <span class="arithmatex">\(k_t\)</span> (N·m/A), quán tính <span class="arithmatex">\(J\)</span> (kg·m²), ma sát nhớt <span class="arithmatex">\(b\)</span> (N·m·s/rad) và ma sát Coulomb <span class="arithmatex">\(M_c\)</span> (N·m). Bỏ qua điện cảm vì hằng số thời gian điện nhỏ hơn cơ nhiều:</p>
+<div class="arithmatex">\[
+Ri=V_bu-k_e\omega,\qquad J\dot\omega=k_ti-b\omega-M_c\operatorname{sign}\omega
+\]</div>
+<p>Phương trình đầu là <strong>điện</strong>: điện áp cấp trừ đi điện áp động cơ tự phát ra khi quay thì còn lại để đẩy dòng qua <span class="arithmatex">\(R\)</span>. Phương trình sau là <strong>cơ</strong>: mô-men do dòng sinh ra trừ ma sát thì còn lại để tăng tốc.</p>
+<p>Gộp lại từng bước, khi bánh đang quay:</p>
+<ol>
+<li>Từ phương trình đầu: <span class="arithmatex">\(i=\frac{V_bu-k_e\omega}{R}\)</span>.</li>
+<li>Thay vào phương trình sau rồi nhân hai vế với <span class="arithmatex">\(R\)</span>: <span class="arithmatex">\(JR\dot\omega=k_tV_bu-k_tk_e\omega-Rb\omega-RM_c\operatorname{sign}\omega\)</span>.</li>
+<li>Chuyển các số hạng có <span class="arithmatex">\(\omega\)</span> sang trái: <span class="arithmatex">\(JR\dot\omega+(k_tk_e+Rb)\,\omega=k_tV_bu-RM_c\operatorname{sign}\omega\)</span>.</li>
+<li>Chia hai vế cho <span class="arithmatex">\(k_tk_e+Rb\)</span> và đặt tên ba nhóm hằng số:</li>
+</ol>
+<div class="arithmatex">\[
+\boxed{\tau\dot\omega+\omega=K\big(u-u_0\operatorname{sign}\omega\big)}
+\]</div>
+<div class="arithmatex">\[
+K=\frac{k_tV_b}{k_tk_e+Rb},\qquad \tau=\frac{JR}{k_tk_e+Rb},\qquad u_0=\frac{RM_c}{k_tV_b}
+\]</div>
+<p><span class="arithmatex">\(\tau\dot\omega\)</span> là phần "đang tăng tốc". Khi tốc độ đã ổn định, <span class="arithmatex">\(\dot\omega=0\)</span> và chỉ còn <span class="arithmatex">\(\omega=K(u-u_0)\)</span> với bánh quay tới.</p>
+<p>Hệ quả: khi pin tụt 20 %, <span class="arithmatex">\(K\)</span> giảm 20 % còn <span class="arithmatex">\(u_0\)</span> tăng 25 %. Feedforward cố định vì vậy luôn cần phần phản hồi đi kèm.</p>
+<p><strong>Tách <span class="arithmatex">\(\omega_{ss}\)</span> và <span class="arithmatex">\(\tau\)</span> từ góc, không cần đạo hàm.</strong> Cấp duty <span class="arithmatex">\(u\)</span> tại <span class="arithmatex">\(t=0\)</span> từ trạng thái nghỉ, <span class="arithmatex">\(\omega_{ss}=K(u-u_0)\)</span>:</p>
+<div class="arithmatex">\[
+\omega(t)=\omega_{ss}\big(1-e^{-t/\tau}\big)
+\ \Rightarrow\
+\theta(t)=\omega_{ss}\big[t-\tau(1-e^{-t/\tau})\big]
+\ \xrightarrow{\ t\gg\tau\ }\ \omega_{ss}(t-\tau)
+\]</div>
+<p>Phần cuối của <span class="arithmatex">\(\theta(t)\)</span> là một đường thẳng: <strong>độ dốc là <span class="arithmatex">\(\omega_{ss}\)</span>, giao điểm với trục thời gian là <span class="arithmatex">\(\tau\)</span></strong>. Làm với nhiều mức duty rồi khớp đường thẳng <span class="arithmatex">\(\omega_{ss}=K(u-u_0)\)</span> để có <span class="arithmatex">\(K\)</span> và <span class="arithmatex">\(u_0\)</span>.</p>
+<p><strong>Đổi sang tham số của repo A.</strong> Feedforward trong <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_open_loop.h:14-21</code> chính là nghịch đảo của mô hình tĩnh, với <code>min_duty</code> <span class="arithmatex">\(=u_0\)</span> và <code>full_speed</code> <span class="arithmatex">\(=K(1-u_0)\)</span>. Cấu hình hiện tại tương ứng <span class="arithmatex">\(K=\frac{10}{1-0.35}=15.385\)</span> rad/s.</p>
+<h3 id="223-ma-gia">2.2.3. Mã giả<a class="headerlink" href="#223-ma-gia" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>procedure IDENTIFY:
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    for each duty u_j above breakaway:
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>        apply u_j from rest, log (t, angle) until well past 5*tau
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>        fit a line to the late samples:  angle = a*t + c
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>        w_j &lt;- a;  tau_j &lt;- -c / a
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    fit a line to (u_j, w_j):  w = K*u + d
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    return K, u0 = -d/K, tau = mean(tau_j)
+</span></code></pre></div>
+<h3 id="224-code-chay-uoc">2.2.4. Code chạy được<a class="headerlink" href="#224-code-chay-uoc" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/ch02_wheel_pid.py</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">fit_step</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">angle</span><span class="p">,</span> <span class="n">t_settled</span><span class="p">):</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""One duty step at t = 0. Late angle samples follow angle = w_ss * (t - tau)."""</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">late</span> <span class="o">=</span> <span class="n">t</span> <span class="o">&gt;=</span> <span class="n">t_settled</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">w_ss</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">polyfit</span><span class="p">(</span><span class="n">t</span><span class="p">[</span><span class="n">late</span><span class="p">],</span> <span class="n">angle</span><span class="p">[</span><span class="n">late</span><span class="p">],</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="k">return</span> <span class="n">w_ss</span><span class="p">,</span> <span class="o">-</span><span class="n">c</span> <span class="o">/</span> <span class="n">w_ss</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">fit_static</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">w_ss</span><span class="p">):</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">    </span><span class="sd">"""w_ss = K * (duty - u0) -&gt; (K, u0). Needs at least two duty levels above breakaway."""</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">gain</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">polyfit</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">w_ss</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="k">return</span> <span class="n">gain</span><span class="p">,</span> <span class="o">-</span><span class="n">c</span> <span class="o">/</span> <span class="n">gain</span>
+</span></code></pre></div>
+<p><strong>Làm trên repo A.</strong> <span class="arithmatex">\(K\)</span> và <span class="arithmatex">\(u_0\)</span> lấy được bằng firmware có sẵn [đọc code, chưa thử trên robot]:</p>
+<ol>
+<li>Đặt <code>USE_WHEEL_ENCODERS 0</code>. Firmware chạy vòng hở nhưng vẫn đếm encoder: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:102-104</code>.</li>
+<li>Gửi <code>/cmd_vel</code> với 3 đến 4 mức <span class="arithmatex">\(v\)</span>. Log <code>[STAT]</code> in thời gian (ms), <code>duty</code> và <code>tick</code> mỗi giây: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/main.cpp:73-85</code>.</li>
+<li><span class="arithmatex">\(\omega_{ss}=\frac{2\pi}{800}\cdot\frac{\Delta tick}{\Delta t}\)</span> giữa hai dòng log khi tốc độ đã ổn định.</li>
+</ol>
+<p>Riêng <span class="arithmatex">\(\tau\)</span> cần log nhanh, khoảng 50 Hz trở lên, và mốc bắt đầu cấp duty: <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</p>
+<h3 id="225-phan-tich">2.2.5. Phân tích<a class="headerlink" href="#225-phan-tich" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(n)\)</span> cho <span class="arithmatex">\(n\)</span> mẫu mỗi mức duty.</li>
+<li><strong>Tham số</strong>: bỏ các mẫu trước <span class="arithmatex">\(5\tau\)</span>; mức duty nên trải đều từ trên <span class="arithmatex">\(u_0\)</span> đến 1. Dùng duty cao để đo <span class="arithmatex">\(\tau\)</span> vì sai nửa cạnh encoder làm <span class="arithmatex">\(\tau\)</span> lệch <span class="arithmatex">\(\frac{\delta/2}{\omega_{ss}}\)</span>.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Đo khi kê bánh</strong>: thiếu tải nên <span class="arithmatex">\(u_0\)</span> và <span class="arithmatex">\(\tau\)</span> đều nhỏ hơn khi chạy trên sàn.</li>
+<li><strong>Chỉ đo một tốc độ</strong>: không tách được <span class="arithmatex">\(K\)</span> và <span class="arithmatex">\(u_0\)</span>. Hướng dẫn của tác giả (<code>_references/esp32-4wd-amr-ros2-humble/buoi/phu_luc_e_chay_khong_encoder.md:68-75</code>) chỉnh <code>OPENLOOP_FULL_SPEED_RAD_S</code> ở riêng 0.10 m/s. Ở đó, <code>min_duty</code> sai 0.05 làm tốc độ lệch 0.77 rad/s, tức 42 %, và bị dồn hết vào tham số kia.</li>
+<li><strong>Pin yếu dần trong lúc đo</strong> làm <span class="arithmatex">\(K\)</span> trôi; ghi lại điện áp pin cùng số liệu.</li>
+</ul>
+</li>
+</ul>
+<h3 id="226-vi-du-tinh-so">2.2.6. Ví dụ tính số<a class="headerlink" href="#226-vi-du-tinh-so" title="Permanent link">&para;</a></h3>
+<p>Động cơ giả lập <span class="arithmatex">\(K=15.385\)</span>, <span class="arithmatex">\(u_0=0.350\)</span>, <span class="arithmatex">\(\tau=80\)</span> ms, ghi góc đã lượng tử hóa ở 50 Hz trong 1.5 s:</p>
+<table>
+<thead>
+<tr>
+<th>Duty</th>
+<th><span class="arithmatex">\(\omega_{ss}\)</span> (rad/s)</th>
+<th><span class="arithmatex">\(\tau\)</span> (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.45</td>
+<td>1.5412</td>
+<td>81.4</td>
+</tr>
+<tr>
+<td>0.60</td>
+<td>3.8464</td>
+<td>80.0</td>
+</tr>
+<tr>
+<td>0.80</td>
+<td>6.9221</td>
+<td>79.7</td>
+</tr>
+<tr>
+<td>1.00</td>
+<td>10.0007</td>
+<td>79.9</td>
+</tr>
+</tbody>
+</table>
+<p>Khớp đường thẳng cho <span class="arithmatex">\(K=15.381\)</span>, <span class="arithmatex">\(u_0=0.3499\)</span>, trung bình <span class="arithmatex">\(\tau=80.3\)</span> ms.</p>
+<p><strong>Tính tay chỉ với hai dòng</strong> 0.60 và 1.00 cũng ra gần như vậy:</p>
+<ol>
+<li>Duty tăng 0.40, tốc độ tăng <span class="arithmatex">\(10.0007-3.8464=6.1543\)</span> rad/s, nên <span class="arithmatex">\(K=\frac{6.1543}{0.40}=15.386\)</span> rad/s.</li>
+<li>Ở duty 0.60, phần vượt ma sát là <span class="arithmatex">\(\frac{3.8464}{15.386}=0.250\)</span>, nên <span class="arithmatex">\(u_0=0.60-0.25=0.350\)</span>.</li>
+</ol>
+<h3 id="227-bay-hay-gap">2.2.7. Bẫy hay gặp<a class="headerlink" href="#227-bay-hay-gap" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(u_0\)</span> tính ra âm hoặc gần 0</td>
+<td>Có một mức duty mà bánh thật ra đứng yên, vẫn đưa vào phép khớp</td>
+<td>Bỏ mọi mức có <span class="arithmatex">\(\omega_{ss}\approx0\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\tau\)</span> mỗi mức một khác, có khi âm</td>
+<td>Mốc <span class="arithmatex">\(t=0\)</span> không phải lúc cấp duty, hoặc lấy giờ laptop thay vì giờ ESP32</td>
+<td>Ghi mốc cấp duty và góc bằng cùng một đồng hồ</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\omega_{ss}\)</span> thấp hơn thật</td>
+<td>Lấy mẫu khi bánh còn đang tăng tốc</td>
+<td>Bỏ các mẫu trước <span class="arithmatex">\(5\tau\)</span></td>
+</tr>
+<tr>
+<td>Hai bánh cho hai bộ số khác nhau</td>
+<td>Bình thường: hai động cơ không giống hệt</td>
+<td>Nhận dạng riêng từng bánh</td>
+</tr>
+</tbody>
+</table>
+<h3 id="228-tu-kiem-tra">2.2.8. Tự kiểm tra<a class="headerlink" href="#228-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>1. Với K = 15.385, u₀ = 0.35, cấp duty 0.30 thì bánh quay bao nhiêu? Cần duty bao nhiêu để giữ 5 rad/s?</summary>
+<p>Duty 0.30 nhỏ hơn <span class="arithmatex">\(u_0\)</span> nên bánh đứng yên. Tốc độ không âm, dù thay số vào <span class="arithmatex">\(K(u-u_0)\)</span> ra số âm. Để giữ 5 rad/s: <span class="arithmatex">\(u=0.35+\frac{5}{15.385}=0.675\)</span>.</p>
+</details>
+<details>
+<summary>2. Pin tụt 20 %. Vẫn cấp duty 0.675 thì bánh còn chạy 5 rad/s không?</summary>
+<p>Không. <span class="arithmatex">\(K\)</span> còn <span class="arithmatex">\(12.31\)</span>, <span class="arithmatex">\(u_0\)</span> tăng lên <span class="arithmatex">\(\frac{0.35}{0.8}=0.4375\)</span>, nên <span class="arithmatex">\(\omega=12.31\,(0.675-0.4375)=2.92\)</span> rad/s. Muốn giữ 5 rad/s phải tăng duty lên 0.844. Đây là lý do cần phản hồi.</p>
+</details>
+<details>
+<summary>3. τ = 80 ms. Từ lúc cấp duty, sau bao lâu bánh đạt 95 % tốc độ cuối?</summary>
+<p><span class="arithmatex">\(3\tau=240\)</span> ms, tức 12 chu kỳ điều khiển của repo A.</p>
+</details>
+<details>
+<summary>4. Vì sao kê bánh lên để đo thì ra số sai, dù đo rất cẩn thận?</summary>
+<p>Bánh không chở trọng lượng xe nên ma sát nhỏ hơn (<span class="arithmatex">\(u_0\)</span> nhỏ), và động cơ không phải kéo khối lượng xe nên quán tính nhỏ hơn (<span class="arithmatex">\(\tau\)</span> nhỏ). Đo đúng một động cơ khác với động cơ sẽ dùng.</p>
+</details>
+<h2 id="speed">2.3. Đo tốc độ bánh từ encoder<a class="headerlink" href="#speed" title="Permanent link">&para;</a></h2>
+<h3 id="231-bai-toan">2.3.1. Bài toán<a class="headerlink" href="#231-bai-toan" title="Permanent link">&para;</a></h3>
+<h4 id="tai-sao-can_1">Tại sao cần<a class="headerlink" href="#tai-sao-can_1" title="Permanent link">&para;</a></h4>
+<p>PID cần <strong>tốc độ</strong>, còn encoder chỉ biết <strong>đếm</strong>. Ở 0.2 m/s, mỗi chu kỳ 20 ms chỉ có 4 hoặc 5 cạnh. Bốn cạnh nghĩa là 3.14 rad/s, năm cạnh nghĩa là 3.93 rad/s, không có số nào ở giữa. Tốc độ thật 3.64 rad/s không bao giờ hiện ra.</p>
+<p>Đưa thẳng con số nhảy bậc đó vào PID thì duty cũng nhảy theo. Lọc cho mượt thì lại trễ. Mục này tìm cách vừa mượt vừa không trễ.</p>
+<h4 id="hinh-dung_1">Hình dung<a class="headerlink" href="#hinh-dung_1" title="Permanent link">&para;</a></h4>
+<p>Ngồi trên xe khách, muốn biết tốc độ bằng cột cây số:</p>
+<ul>
+<li><strong>Cách đếm</strong>: trong 10 phút đi qua mấy cột? 9 hay 10 cột tùy lúc bắt đầu, nên kết quả nhảy bậc.</li>
+<li><strong>Cách đo giờ</strong>: từ cột này đến cột kia mất đúng bao nhiêu giây? Quãng đường biết chính xác, thời gian đo mịn, nên kết quả mịn.</li>
+</ul>
+<pre class="mermaid"><code>flowchart TB
+    subgraph A["Đếm cạnh (repo A)"]
+        direction LR
+        A1["Số cạnh n&lt;br/&gt;trong đúng 20 ms"] --&gt; A2["n·δ / T"] --&gt; A3["Nhảy bậc 0.785 rad/s"] --&gt; A4["EMA: mượt hơn&lt;br/&gt;nhưng trễ thêm"]
+    end
+    subgraph B["Đo thời gian cạnh (đề xuất)"]
+        direction LR
+        B1["Số cạnh n và giờ của&lt;br/&gt;cạnh đầu, cạnh cuối"] --&gt; B2["n·δ / Δt thật"] --&gt; B3["Mịn, không cần lọc"]
+    end
+    A ~~~ B</code></pre>
+<h4 id="vao-va-ra_1">Vào và ra<a class="headerlink" href="#vao-va-ra_1" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>Vào</strong>: bộ đếm cạnh encoder và (nếu có) thời điểm cạnh gần nhất.</li>
+<li><strong>Ra</strong>: <span class="arithmatex">\(y\approx\omega\)</span> mỗi chu kỳ <span class="arithmatex">\(T\)</span>, ít nhiễu và ít trễ.</li>
+</ul>
+<h3 id="232-mo-hinh-toan-va-dan-xuat">2.3.2. Mô hình toán và dẫn xuất<a class="headerlink" href="#232-mo-hinh-toan-va-dan-xuat" title="Permanent link">&para;</a></h3>
+<p><strong>Đếm cạnh trong một chu kỳ.</strong> Tốc độ thô <span class="arithmatex">\(\omega_{raw}=q\,n\)</span>, với <span class="arithmatex">\(n\)</span> là số cạnh trong chu kỳ và bước lượng tử</p>
+<div class="arithmatex">\[
+q=\frac{\delta}{T}=\frac{2\pi}{N_eT}
+\]</div>
+<p>Ở tốc độ không đổi, số cạnh kỳ vọng là <span class="arithmatex">\(\omega/q=m+f\)</span> với <span class="arithmatex">\(m\)</span> nguyên và <span class="arithmatex">\(0\le f&lt;1\)</span>. Mỗi chu kỳ đếm được <span class="arithmatex">\(m+1\)</span> cạnh với tỉ lệ <span class="arithmatex">\(f\)</span>, còn lại là <span class="arithmatex">\(m\)</span> cạnh. Đây là phân bố Bernoulli: một đại lượng bằng 1 với xác suất <span class="arithmatex">\(f\)</span>, bằng 0 với xác suất <span class="arithmatex">\(1-f\)</span> có phương sai <span class="arithmatex">\(f(1-f)\)</span>. Mỗi cạnh ứng với <span class="arithmatex">\(q\)</span> rad/s, nên</p>
+<div class="arithmatex">\[
+\sigma_{raw}=q\sqrt{f(1-f)}\ \le\ \frac q2
+\]</div>
+<p><strong>Bộ lọc EMA</strong> <span class="arithmatex">\(y_k=y_{k-1}+\alpha(\omega_{raw,k}-y_{k-1})\)</span>. Đọc là: đi một phần <span class="arithmatex">\(\alpha\)</span> của quãng từ giá trị cũ tới giá trị mới. <span class="arithmatex">\(\alpha=1\)</span> là không lọc, <span class="arithmatex">\(\alpha=0\)</span> là không bao giờ đổi.</p>
+<p>Nhiễu còn lại sau khi lọc là bao nhiêu? Gọi <span class="arithmatex">\(\varepsilon_k\in[0,\delta)\)</span> là phần góc chưa kịp thành cạnh ở cuối chu kỳ <span class="arithmatex">\(k\)</span>; sai số thô là <span class="arithmatex">\((\varepsilon_{k-1}-\varepsilon_k)/T\)</span>. Coi <span class="arithmatex">\(\varepsilon_k\)</span> độc lập và phân bố đều, phương sai <span class="arithmatex">\(\delta^2/12\)</span>. Khai triển EMA: mẫu cũ <span class="arithmatex">\(j\)</span> chu kỳ có trọng số <span class="arithmatex">\(\alpha(1-\alpha)^j\)</span>. Mỗi <span class="arithmatex">\(\varepsilon\)</span> xuất hiện ở hai mẫu liền nhau với dấu ngược nhau, nên hệ số của <span class="arithmatex">\(\varepsilon_k\)</span> là <span class="arithmatex">\(-\frac\alpha T\)</span>, còn của <span class="arithmatex">\(\varepsilon_{k-1-j}\)</span> là <span class="arithmatex">\(\frac{\alpha(1-\alpha)^j-\alpha(1-\alpha)^{j+1}}T=\frac{\alpha^2(1-\alpha)^j}T\)</span>. Phương sai của tổng là tổng bình phương hệ số nhân <span class="arithmatex">\(\frac{\delta^2}{12}\)</span>, với <span class="arithmatex">\(\frac\delta T=q\)</span>:</p>
+<div class="arithmatex">\[
+\sigma_y^2=\frac{q^2}{12}\,\alpha^2\Big[1+\alpha^2\sum_{j\ge0}(1-\alpha)^{2j}\Big]=\frac{q^2}{12}\cdot\frac{2\alpha^2}{2-\alpha}
+\]</div>
+<p>Với <span class="arithmatex">\(\alpha=0.5\)</span>: <span class="arithmatex">\(\sigma_y=q/6\)</span>.</p>
+<p><strong>Độ trễ.</strong> Tốc độ thô là trung bình của chu kỳ vừa qua, nên trễ <span class="arithmatex">\(T/2\)</span>. EMA trễ thêm <span class="arithmatex">\(T\frac{1-\alpha}{\alpha}\)</span>. Tổng trễ đo <span class="arithmatex">\(T_m\)</span> (s):</p>
+<div class="arithmatex">\[
+T_m=\frac T2+T\,\frac{1-\alpha}{\alpha}
+\]</div>
+<p>Giảm <span class="arithmatex">\(\alpha\)</span> thì bớt nhiễu nhưng tăng trễ. Với <span class="arithmatex">\(q=0.785\)</span> rad/s và <span class="arithmatex">\(T=20\)</span> ms:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\alpha\)</span></th>
+<th><span class="arithmatex">\(\sigma_y\)</span> (rad/s)</th>
+<th>Trễ (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 (không lọc)</td>
+<td>0.321</td>
+<td>10</td>
+</tr>
+<tr>
+<td>0.5 (repo A)</td>
+<td>0.131</td>
+<td>30</td>
+</tr>
+<tr>
+<td>0.2</td>
+<td>0.048</td>
+<td>90</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Đo thời gian giữa các cạnh (M/T).</strong> Thay vì chia cho <span class="arithmatex">\(T\)</span>, chia cho đúng khoảng thời gian giữa cạnh cuối của lần đọc trước và cạnh cuối của lần đọc này:</p>
+<div class="arithmatex">\[
+\boxed{\omega=\frac{n\,\delta}{t_{edge,k}-t_{edge,k-1}}}
+\]</div>
+<p>Tử số giờ là góc <strong>chính xác</strong>, không còn lượng tử hóa góc. Sai số chỉ còn từ đồng hồ: <span class="arithmatex">\(\frac{\sigma_\omega}{\omega}\approx\frac{\sigma_t}{t_{edge,k}-t_{edge,k-1}}\)</span>. Khi không có cạnh mới, bánh phải chậm hơn một cạnh trong khoảng thời gian đã chờ, tức <span class="arithmatex">\(|\omega|\le\frac{\delta}{t-t_{edge}}\)</span>.</p>
+<h3 id="233-ma-gia">2.3.3. Mã giả<a class="headerlink" href="#233-ma-gia" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>on encoder edge (interrupt):
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    count &lt;- count + dir;  t_edge &lt;- NOW()
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>function EDGE_TIME_SPEED():                    # every control period
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    atomically read (count, t_edge)
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    n &lt;- count - prev_count
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    if n != 0:
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>        w &lt;- n * delta / (t_edge - prev_t_edge)
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>        prev_count &lt;- count;  prev_t_edge &lt;- t_edge
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    else:
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        w &lt;- CLAMP(w, +-delta / (NOW() - prev_t_edge))
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    return w
+</span></code></pre></div>
+<h3 id="234-code-chay-uoc">2.3.4. Code chạy được<a class="headerlink" href="#234-code-chay-uoc" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/ch02_wheel_pid.py</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">CountSpeed</span><span class="p">:</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="sd">"""Edges per control period, then an exponential moving average (method of repo A)."""</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">ALPHA</span><span class="p">):</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">alpha</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>        <span class="n">raw</span> <span class="o">=</span> <span class="p">(</span><span class="n">count</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">)</span> <span class="o">*</span> <span class="n">Q_EDGE</span> <span class="o">/</span> <span class="n">dt</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">count</span> <span class="o">=</span> <span class="n">count</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span> <span class="o">*</span> <span class="p">(</span><span class="n">raw</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span><span class="p">)</span>
+</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span>
+</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>
+</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>
+</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="k">class</span><span class="w"> </span><span class="nc">EdgeTimeSpeed</span><span class="p">:</span>
+</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">    </span><span class="sd">"""Edges divided by the time between the edges themselves (M/T method)."""</span>
+</span><span id="__span-4-16"><a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a>
+</span><span id="__span-4-17"><a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-4-18"><a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span>
+</span><span id="__span-4-19"><a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a>
+</span><span id="__span-4-20"><a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">t_edge</span><span class="p">,</span> <span class="n">now</span><span class="p">):</span>
+</span><span id="__span-4-21"><a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="w">        </span><span class="sd">"""count: signed edge count; t_edge: time of the latest edge; now: time of this call [s]."""</span>
+</span><span id="__span-4-22"><a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a>        <span class="n">n</span> <span class="o">=</span> <span class="n">count</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">count</span>
+</span><span id="__span-4-23"><a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a>        <span class="k">if</span> <span class="n">n</span> <span class="ow">and</span> <span class="n">t_edge</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">:</span>
+</span><span id="__span-4-24"><a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">n</span> <span class="o">*</span> <span class="n">Q_EDGE</span> <span class="o">/</span> <span class="p">(</span><span class="n">t_edge</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">)</span>
+</span><span id="__span-4-25"><a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span> <span class="o">=</span> <span class="n">count</span><span class="p">,</span> <span class="n">t_edge</span>
+</span><span id="__span-4-26"><a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a>        <span class="k">elif</span> <span class="n">now</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">:</span>                    <span class="c1"># no new edge: the wheel is slower than one edge</span>
+</span><span id="__span-4-27"><a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a>            <span class="n">bound</span> <span class="o">=</span> <span class="n">Q_EDGE</span> <span class="o">/</span> <span class="p">(</span><span class="n">now</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">)</span>   <span class="c1"># per elapsed time</span>
+</span><span id="__span-4-28"><a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">clamp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">w</span><span class="p">,</span> <span class="o">-</span><span class="n">bound</span><span class="p">,</span> <span class="n">bound</span><span class="p">)</span>
+</span><span id="__span-4-29"><a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span>
+</span></code></pre></div>
+<p><code>CountSpeed</code> là cách của repo A: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:102-109</code>. <code>EdgeTimeSpeed</code> là <code>[Đề xuất mới - chưa có trong repo gốc]</code>. Hàm ngắt <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/encoders.cpp:34-40</code> hiện chỉ cộng bộ đếm; cần lưu thêm thời điểm cạnh bằng <code>esp_timer_get_time()</code>, hàm có độ phân giải 1 µs và gọi được trong ngắt theo tài liệu ESP-IDF.</p>
+<h3 id="235-phan-tich">2.3.5. Phân tích<a class="headerlink" href="#235-phan-tich" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span> mỗi chu kỳ, thêm một lần đọc đồng hồ mỗi cạnh.</li>
+<li><strong>Tham số</strong>: với cách đếm cạnh, <span class="arithmatex">\(\alpha\)</span> và <span class="arithmatex">\(T\)</span>. Tăng <span class="arithmatex">\(T\)</span> giảm <span class="arithmatex">\(q\)</span> nhưng tăng trễ. Encoder hai kênh x4 giảm <span class="arithmatex">\(\delta\)</span> một nửa so với một kênh hai cạnh.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Đọc <code>count</code> và <code>t_edge</code> không nguyên tử</strong>: ngắt chen giữa làm hai giá trị thuộc hai cạnh khác nhau. <code>t_edge</code> 64 bit còn có thể bị đọc dở trên MCU 32 bit. Cần critical section.</li>
+<li><strong>Xung encoder không đều 50/50</strong>: nếu hai nửa xung dài <span class="arithmatex">\((0.5\pm\eta)\)</span> chu kỳ xung thì với <span class="arithmatex">\(n\)</span> lẻ, sai số tương đối là <span class="arithmatex">\(\frac{2\eta}{n}\)</span>. Ví dụ <span class="arithmatex">\(\eta=0.05\)</span>, <span class="arithmatex">\(n=5\)</span> cho 2 %. Chỉ dùng cạnh cùng loại để tránh.</li>
+<li><strong>Nhiễu cạnh</strong> (bouncing) tạo khoảng thời gian rất ngắn và tốc độ rất lớn; cần lọc phần cứng hoặc bỏ cạnh quá sát nhau.</li>
+</ul>
+</li>
+</ul>
+<h3 id="236-vi-du-tinh-so">2.3.6. Ví dụ tính số<a class="headerlink" href="#236-vi-du-tinh-so" title="Permanent link">&para;</a></h3>
+<p>Repo A: <span class="arithmatex">\(q=\frac{2\pi}{400\cdot0.02}=0.7854\)</span> rad/s. Ở 0.2 m/s, <span class="arithmatex">\(\omega^*=\frac{0.2}{0.055}=3.6364\)</span> rad/s, tức <span class="arithmatex">\(\frac{3.6364}{0.7854}=4.63\)</span> cạnh mỗi chu kỳ, <span class="arithmatex">\(f=0.63\)</span>:</p>
+<div class="arithmatex">\[
+\sigma_{raw}=0.7854\sqrt{0.63\cdot0.37}=0.379\ \text{rad/s}
+\]</div>
+<p>Sai số hiệu dụng đo trong mô phỏng, giả định ngắt trễ ngẫu nhiên 0 đến 5 µs:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\omega\)</span> (rad/s)</th>
+<th>Thô</th>
+<th>Công thức cho thô</th>
+<th>EMA <span class="arithmatex">\(\alpha=0.5\)</span></th>
+<th>Đo thời gian cạnh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.000</td>
+<td>0.3497</td>
+<td>0.3500</td>
+<td>0.1425</td>
+<td>0.0001</td>
+</tr>
+<tr>
+<td>3.636</td>
+<td>0.3792</td>
+<td>0.3792</td>
+<td>0.1441</td>
+<td>0.0004</td>
+</tr>
+<tr>
+<td>8.000</td>
+<td>0.3055</td>
+<td>0.3056</td>
+<td>0.1374</td>
+<td>0.0008</td>
+</tr>
+</tbody>
+</table>
+<p>Độ trễ đo khi tăng tốc đều: thô 10.5 ms, EMA 30.1 ms, đo thời gian cạnh 10.4 ms. Cách thứ ba vừa ít nhiễu nhất vừa không trễ hơn tốc độ thô.</p>
+<p><strong>Tính tay từng chu kỳ.</strong> Tốc độ thật 3.636 rad/s không đổi, EMA với <span class="arithmatex">\(\alpha=0.5\)</span> đang ở đúng 3.636:</p>
+<table>
+<thead>
+<tr>
+<th>Số cạnh <span class="arithmatex">\(n\)</span></th>
+<th>Tốc độ thô <span class="arithmatex">\(0.7854\,n\)</span></th>
+<th><span class="arithmatex">\(y=y_{cũ}+0.5\,(\text{thô}-y_{cũ})\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5</td>
+<td>3.927</td>
+<td>3.782</td>
+</tr>
+<tr>
+<td>4</td>
+<td>3.142</td>
+<td>3.462</td>
+</tr>
+<tr>
+<td>5</td>
+<td>3.927</td>
+<td>3.694</td>
+</tr>
+<tr>
+<td>5</td>
+<td>3.927</td>
+<td>3.811</td>
+</tr>
+<tr>
+<td>4</td>
+<td>3.142</td>
+<td>3.476</td>
+</tr>
+</tbody>
+</table>
+<p>Số đo dao động quanh giá trị thật dù bánh quay đều tuyệt đối. Cách đo giờ với 5 cạnh trong 21.6 ms cho <span class="arithmatex">\(\frac{5\cdot0.015708}{0.0216}=3.636\)</span> rad/s ngay lần đầu.</p>
+<h3 id="237-bay-hay-gap">2.3.7. Bẫy hay gặp<a class="headerlink" href="#237-bay-hay-gap" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tốc độ nhảy giữa vài mức cách đều nhau</td>
+<td>Lượng tử hóa, không phải nhiễu điện</td>
+<td>Khoảng cách giữa các mức bằng đúng <span class="arithmatex">\(\frac{2\pi}{N_eT}\)</span></td>
+</tr>
+<tr>
+<td>Tốc độ thỉnh thoảng vọt lên rồi tụt</td>
+<td>Chia cho <span class="arithmatex">\(T\)</span> danh nghĩa trong khi vòng lặp chạy trễ</td>
+<td>Chia cho <span class="arithmatex">\(\Delta t\)</span> đo được. Repo A làm đúng: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:108</code></td>
+</tr>
+<tr>
+<td>Chỉnh <span class="arithmatex">\(\alpha\)</span> mà kết quả ngược ý</td>
+<td>Có tài liệu viết <span class="arithmatex">\(y=\alpha y_{cũ}+(1-\alpha)\,\text{thô}\)</span></td>
+<td><span class="arithmatex">\(\alpha\)</span> lớn ở sách này là lọc <strong>ít</strong></td>
+</tr>
+<tr>
+<td>Tốc độ kẹt ở số cũ khi bánh dừng</td>
+<td>Cách đo giờ không có cạnh mới nên giữ giá trị cuối</td>
+<td>Phải có nhánh chặn trên <span class="arithmatex">\(\frac{\delta}{t-t_{edge}}\)</span></td>
+</tr>
+</tbody>
+</table>
+<h3 id="238-tu-kiem-tra">2.3.8. Tự kiểm tra<a class="headerlink" href="#238-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>1. Cho vòng điều khiển chạy nhanh gấp đôi, T = 10 ms, vẫn đếm cạnh. Tốc độ đo mịn hơn hay thô hơn?</summary>
+<p>Thô hơn. <span class="arithmatex">\(q=\frac{0.015708}{0.01}=1.571\)</span> rad/s, gấp đôi trước. Mỗi chu kỳ có ít cạnh hơn để đếm. Đổi lại, trễ do lấy trung bình giảm một nửa.</p>
+</details>
+<details>
+<summary>2. Đã 40 ms không có cạnh nào. Bánh có thể đang quay nhanh nhất bao nhiêu?</summary>
+<p><span class="arithmatex">\(\frac{\delta}{0.04}=\frac{0.015708}{0.04}=0.393\)</span> rad/s. Nhanh hơn thì đã phải có một cạnh. Đây là chặn trên, không phải tốc độ thật.</p>
+</details>
+<details>
+<summary>3. Vì sao không lọc thật mạnh, ví dụ α = 0.05, cho số đo đẹp?</summary>
+<p>Trễ thành <span class="arithmatex">\(10+20\cdot\frac{0.95}{0.05}=390\)</span> ms. PID sẽ sửa một sai số của gần nửa giây trước, và vòng kín dễ dao động (mục 2.4). Đồ thị đẹp không có nghĩa là điều khiển tốt.</p>
+</details>
+<details>
+<summary>4. Encoder có gấp đôi số xung. Những con số nào trong mục này thay đổi?</summary>
+<p><span class="arithmatex">\(\delta\)</span> và <span class="arithmatex">\(q\)</span> giảm một nửa, nên nhiễu của cách đếm cạnh giảm khoảng một nửa. Trễ không đổi, vì trễ chỉ phụ thuộc <span class="arithmatex">\(T\)</span> và <span class="arithmatex">\(\alpha\)</span>.</p>
+</details>
+<h2 id="24-pid-roi-rac-va-cach-chon-he-so">2.4. PID rời rạc và cách chọn hệ số<a class="headerlink" href="#24-pid-roi-rac-va-cach-chon-he-so" title="Permanent link">&para;</a></h2>
+<h3 id="241-bai-toan">2.4.1. Bài toán<a class="headerlink" href="#241-bai-toan" title="Permanent link">&para;</a></h3>
+<h4 id="tai-sao-can_2">Tại sao cần<a class="headerlink" href="#tai-sao-can_2" title="Permanent link">&para;</a></h4>
+<p>Đã có mô hình động cơ, sao không tính luôn duty rồi cấp? Vì mô hình đúng hôm nay, sai ngày mai. Duty 0.586 giữ 3.64 rad/s khi pin đầy. Pin tụt 20 % thì cùng duty đó chỉ còn 1.83 rad/s, tức mất một nửa tốc độ. Lên dốc, lên thảm, chở nặng cũng vậy.</p>
+<p>PID không cần biết vì sao chậm. Nó thấy chậm thì đẩy thêm.</p>
+<h4 id="hinh-dung_2">Hình dung<a class="headerlink" href="#hinh-dung_2" title="Permanent link">&para;</a></h4>
+<p>Lái ô tô, muốn giữ 50 km/h khi đường bắt đầu dốc:</p>
+<table>
+<thead>
+<tr>
+<th>Khâu</th>
+<th>Người lái nghĩ gì</th>
+<th>Nhìn vào</th>
+<th>Nếu quá tay</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>P</strong></td>
+<td>"Đang thiếu 10 km/h, đạp thêm"</td>
+<td>Sai số <strong>bây giờ</strong></td>
+<td>Rung, vọt lố</td>
+</tr>
+<tr>
+<td><strong>I</strong></td>
+<td>"Thiếu mãi 5 giây rồi, giữ ga sâu hơn"</td>
+<td>Sai số <strong>đã tích lại</strong></td>
+<td>Vọt lố, lâu ổn định</td>
+</tr>
+<tr>
+<td><strong>D</strong></td>
+<td>"Kim đang lao lên, nhả bớt ga"</td>
+<td>Sai số <strong>đang đổi nhanh cỡ nào</strong></td>
+<td>Giật theo nhiễu đo</td>
+</tr>
+</tbody>
+</table>
+<pre class="mermaid"><code>flowchart LR
+    R["ω* muốn"] --&gt; E["e = ω* − y"]
+    Y["y đo"] --&gt; E
+    E --&gt;|"bây giờ"| P["P = Kp · e"]
+    E --&gt;|"cộng dồn"| I["I = Ki · ∫e dt"]
+    Y --&gt;|"độ dốc"| D["D = −Kd · dy/dt"]
+    P --&gt; S(("+"))
+    I --&gt; S
+    D --&gt; S
+    S --&gt;|"duty"| M["Động cơ,&lt;br/&gt;encoder, lọc"]
+    M --&gt; Y2["y của&lt;br/&gt;chu kỳ sau"]</code></pre>
+<h4 id="vao-va-ra_2">Vào và ra<a class="headerlink" href="#vao-va-ra_2" title="Permanent link">&para;</a></h4>
+<p>Tính duty <span class="arithmatex">\(u\)</span> từ <span class="arithmatex">\(\omega^*\)</span> và <span class="arithmatex">\(y\)</span> sao cho <span class="arithmatex">\(y\to\omega^*\)</span> dù tải thay đổi, đáp ứng nhanh, ít vọt lố và còn dự trữ ổn định.</p>
+<h3 id="242-mo-hinh-toan-va-dan-xuat">2.4.2. Mô hình toán và dẫn xuất<a class="headerlink" href="#242-mo-hinh-toan-va-dan-xuat" title="Permanent link">&para;</a></h3>
+<p><strong>Dạng rời rạc.</strong></p>
+<div class="arithmatex">\[
+u_k=K_pe_k+I_k+K_dD_k,\qquad I_k=I_{k-1}+K_iTe_k
+\]</div>
+<div class="arithmatex">\[
+D_k=D_{k-1}+\frac{T}{\tau_d+T}\left(-\frac{y_k-y_{k-1}}{T}-D_{k-1}\right)
+\]</div>
+<p>Tổng cộng dồn <span class="arithmatex">\(K_iTe\)</span> qua từng chu kỳ chính là tích phân viết cho máy tính. Quên nhân <span class="arithmatex">\(T\)</span> thì <span class="arithmatex">\(K_i\)</span> thật sự phụ thuộc tần số vòng lặp.</p>
+<p><span class="arithmatex">\(D\)</span> lấy đạo hàm của <span class="arithmatex">\(-y\)</span> thay vì của <span class="arithmatex">\(e\)</span>. Hai cách chỉ khác nhau khi <span class="arithmatex">\(\omega^*\)</span> thay đổi, và cách này không tạo xung lớn khi lệnh nhảy bậc. <span class="arithmatex">\(\tau_d\)</span> (s) là hằng số lọc của <span class="arithmatex">\(D\)</span>.</p>
+<p><strong>Sai số xác lập bằng 0.</strong> Nếu hệ ổn định và về trạng thái dừng thì <span class="arithmatex">\(I_k=I_{k-1}\)</span>, suy ra <span class="arithmatex">\(K_iTe=0\)</span>, tức <span class="arithmatex">\(e=0\)</span>, với mọi tải không đổi. Chỉ có <span class="arithmatex">\(P\)</span> thì cần <span class="arithmatex">\(e\ne0\)</span> để tạo duty.</p>
+<p><strong>Đặt cực.</strong> Bỏ qua trễ và ma sát (<span class="arithmatex">\(u_0\)</span> là nhiễu hằng, khâu <span class="arithmatex">\(I\)</span> tự bù), thay <span class="arithmatex">\(u=K_pe+K_i\int e\,dt\)</span> vào <span class="arithmatex">\(\tau\dot\omega+\omega=Ku\)</span>, với <span class="arithmatex">\(\omega^*\)</span> không đổi:</p>
+<ol>
+<li><span class="arithmatex">\(\tau\dot\omega+\omega=KK_pe+KK_i\int e\,dt\)</span>.</li>
+<li>Lấy đạo hàm hai vế để bỏ dấu tích phân. Vì <span class="arithmatex">\(\dot e=-\dot\omega\)</span>: <span class="arithmatex">\(\tau\ddot\omega+\dot\omega=-KK_p\dot\omega+KK_i(\omega^*-\omega)\)</span>. Mọi hằng số, kể cả ma sát <span class="arithmatex">\(u_0\)</span>, biến mất ở bước này.</li>
+<li>Gom về một vế: <span class="arithmatex">\(\tau\ddot\omega+(1+KK_p)\dot\omega+KK_i\,\omega=KK_i\,\omega^*\)</span>.</li>
+<li>Chia cho <span class="arithmatex">\(\tau\)</span> rồi so với dạng chuẩn của hệ bậc hai <span class="arithmatex">\(\ddot\omega+2\zeta\omega_n\dot\omega+\omega_n^2\omega\)</span>. Hệ số của <span class="arithmatex">\(\omega\)</span> cho <span class="arithmatex">\(\omega_n\)</span>, hệ số của <span class="arithmatex">\(\dot\omega\)</span> cho <span class="arithmatex">\(\zeta\)</span>.</li>
+</ol>
+<p>Trong đó <span class="arithmatex">\(\omega_n\)</span> là <strong>nhanh cỡ nào</strong>, còn <span class="arithmatex">\(\zeta\)</span> là <strong>có dao động không</strong>: <span class="arithmatex">\(\zeta=1\)</span> thì vào đích không vọt qua, <span class="arithmatex">\(\zeta\)</span> càng nhỏ thì lắc càng lâu. Viết gọn với <span class="arithmatex">\(s\)</span> thay cho phép lấy đạo hàm:</p>
+<div class="arithmatex">\[
+\tau s^2+(1+KK_p)s+KK_i=0
+\quad\Rightarrow\quad
+\omega_n=\sqrt{\frac{KK_i}{\tau}},\qquad
+\zeta=\frac{1+KK_p}{2\sqrt{KK_i\tau}}
+\]</div>
+<p>Giải ngược cho tần số riêng <span class="arithmatex">\(\omega_n\)</span> (rad/s) và hệ số tắt dần <span class="arithmatex">\(\zeta\)</span> mong muốn:</p>
+<div class="arithmatex">\[
+\boxed{K_p=\frac{2\zeta\omega_n\tau-1}{K},\qquad K_i=\frac{\omega_n^2\tau}{K}}
+\]</div>
+<p><span class="arithmatex">\(K_p&gt;0\)</span> đòi hỏi <span class="arithmatex">\(\omega_n&gt;\frac{1}{2\zeta\tau}\)</span>. Với <span class="arithmatex">\(\tau=80\)</span> ms và <span class="arithmatex">\(\zeta=1\)</span>, ngưỡng là 6.25 rad/s.</p>
+<p><strong>Giới hạn do trễ.</strong> Vòng kín có tổng trễ</p>
+<div class="arithmatex">\[
+T_d=\underbrace{\tfrac T2}_{\text{giữ duty}}+\underbrace{\tfrac T2}_{\text{lấy trung bình}}+\underbrace{T\tfrac{1-\alpha}{\alpha}}_{\text{EMA}}=10+10+20=40\ \text{ms}
+\]</div>
+<p>Trễ lấy đi khoảng <span class="arithmatex">\(\omega_nT_d\)</span> rad pha quanh tần số <span class="arithmatex">\(\omega_n\)</span>. Công thức đặt cực chỉ đáng tin khi <span class="arithmatex">\(\omega_nT_d\)</span> nhỏ, khoảng 0.4 trở xuống theo bảng ở mục 2.4.6.</p>
+<p><strong>Kiểm tra bằng mô hình rời rạc đầy đủ.</strong> Với <span class="arithmatex">\(a=e^{-T/\tau}\)</span>, <span class="arithmatex">\(m_1=\frac{\tau(1-a)}{T}\)</span>, <span class="arithmatex">\(v\)</span> là duty trừ phần hằng, một chu kỳ cho</p>
+<div class="arithmatex">\[
+\omega_{k+1}=a\,\omega_k+K(1-a)v_k,\qquad
+\bar\omega_{k+1}=m_1\omega_k+K(1-m_1)v_k
+\]</div>
+<div class="arithmatex">\[
+y_{k+1}=(1-\alpha)y_k+\alpha\bar\omega_{k+1},\qquad
+I_{k+1}=I_k-K_iTy_{k+1},\qquad v_k=I_k-K_py_k
+\]</div>
+<p>(<span class="arithmatex">\(\omega^*=0\)</span> khi xét ổn định.) Đây là hệ tuyến tính bậc 3 theo <span class="arithmatex">\((\omega,y,I)\)</span>. Hệ ổn định khi mọi trị riêng có <span class="arithmatex">\(|z|&lt;1\)</span>. Hàm <code>loop_poles</code> trong script tính các trị riêng này.</p>
+<h3 id="243-ma-gia">2.4.3. Mã giả<a class="headerlink" href="#243-ma-gia" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>function PID(target, y, ff, lo, hi):
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    e &lt;- target - y
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    D &lt;- LOW_PASS( -(y - y_prev)/T );  y_prev &lt;- y
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    base &lt;- ff + Kp*e + Kd*D
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    I_new &lt;- CLAMP(I + Ki*e*T, -I_max, I_max)
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    if base + I_new &gt; hi and e &gt; 0:  I_new &lt;- max(I, min(I_new, hi - base))
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    if base + I_new &lt; lo and e &lt; 0:  I_new &lt;- min(I, max(I_new, lo - base))
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    I &lt;- I_new
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    return CLAMP(base + I, lo, hi)
+</span></code></pre></div>
+<p>Hai dòng <code>if</code> là chống windup, giải thích ở <a href="#windup">mục 2.5</a>. Mục này dùng <code>ff = 0</code>, <code>lo = -1</code>, <code>hi = 1</code>.</p>
+<h3 id="244-code-chay-uoc">2.4.4. Code chạy được<a class="headerlink" href="#244-code-chay-uoc" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/ch02_wheel_pid.py</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">Pid</span><span class="p">:</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="sd">"""Discrete PID: derivative on the measurement, conditional integration.</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="sd">    With ff = 0 and limits -1, 1 this is PidController::update of repo A.</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="sd">    """</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">kp</span><span class="o">=</span><span class="n">KP</span><span class="p">,</span> <span class="n">ki</span><span class="o">=</span><span class="n">KI</span><span class="p">,</span> <span class="n">kd</span><span class="o">=</span><span class="n">KD</span><span class="p">,</span> <span class="n">i_max</span><span class="o">=</span><span class="n">I_MAX</span><span class="p">,</span> <span class="n">d_tau</span><span class="o">=</span><span class="mf">0.02</span><span class="p">):</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">kp</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">ki</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">kd</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">i_max</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">d_tau</span> <span class="o">=</span> <span class="n">kp</span><span class="p">,</span> <span class="n">ki</span><span class="p">,</span> <span class="n">kd</span><span class="p">,</span> <span class="n">i_max</span><span class="p">,</span> <span class="n">d_tau</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">reset</span><span class="p">()</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>
+</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">reset</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">i</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">prev</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="kc">None</span>
+</span><span id="__span-6-13"><a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>
+</span><span id="__span-6-14"><a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">ff</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">lo</span><span class="o">=-</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">hi</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-6-15"><a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="w">        </span><span class="sd">"""target, meas [rad/s] -&gt; duty. ff is added inside, so lo and hi bound the real duty."""</span>
+</span><span id="__span-6-16"><a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a>        <span class="n">e</span> <span class="o">=</span> <span class="n">target</span> <span class="o">-</span> <span class="n">meas</span>
+</span><span id="__span-6-17"><a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">prev</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-6-18"><a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a>            <span class="n">d_raw</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="n">meas</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">prev</span><span class="p">)</span> <span class="o">/</span> <span class="n">dt</span>
+</span><span id="__span-6-19"><a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">d</span> <span class="o">+=</span> <span class="n">dt</span> <span class="o">/</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">d_tau</span> <span class="o">+</span> <span class="n">dt</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">d_raw</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span><span class="p">)</span>
+</span><span id="__span-6-20"><a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">prev</span> <span class="o">=</span> <span class="n">meas</span>
+</span><span id="__span-6-21"><a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a>
+</span><span id="__span-6-22"><a id="__codelineno-6-22" name="__codelineno-6-22" href="#__codelineno-6-22"></a>        <span class="n">base</span> <span class="o">=</span> <span class="n">ff</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">kp</span> <span class="o">*</span> <span class="n">e</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">kd</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span>
+</span><span id="__span-6-23"><a id="__codelineno-6-23" name="__codelineno-6-23" href="#__codelineno-6-23"></a>        <span class="n">i</span> <span class="o">=</span> <span class="n">clamp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">i</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">ki</span> <span class="o">*</span> <span class="n">e</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">i_max</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">i_max</span><span class="p">)</span>
+</span><span id="__span-6-24"><a id="__codelineno-6-24" name="__codelineno-6-24" href="#__codelineno-6-24"></a>        <span class="k">if</span> <span class="n">base</span> <span class="o">+</span> <span class="n">i</span> <span class="o">&gt;</span> <span class="n">hi</span> <span class="ow">and</span> <span class="n">e</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-6-25"><a id="__codelineno-6-25" name="__codelineno-6-25" href="#__codelineno-6-25"></a>            <span class="n">i</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">i</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">hi</span> <span class="o">-</span> <span class="n">base</span><span class="p">))</span>     <span class="c1"># integrate up to the limit, never past it</span>
+</span><span id="__span-6-26"><a id="__codelineno-6-26" name="__codelineno-6-26" href="#__codelineno-6-26"></a>        <span class="k">elif</span> <span class="n">base</span> <span class="o">+</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">lo</span> <span class="ow">and</span> <span class="n">e</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-6-27"><a id="__codelineno-6-27" name="__codelineno-6-27" href="#__codelineno-6-27"></a>            <span class="n">i</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">i</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">lo</span> <span class="o">-</span> <span class="n">base</span><span class="p">))</span>
+</span><span id="__span-6-28"><a id="__codelineno-6-28" name="__codelineno-6-28" href="#__codelineno-6-28"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="n">i</span>
+</span><span id="__span-6-29"><a id="__codelineno-6-29" name="__codelineno-6-29" href="#__codelineno-6-29"></a>        <span class="k">return</span> <span class="n">clamp</span><span class="p">(</span><span class="n">base</span> <span class="o">+</span> <span class="n">i</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Bản gốc C++: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_pid.cpp:32-64</code>. Khi <code>ff = 0</code>, code của sách cho cùng kết quả: lệch dưới <span class="arithmatex">\(2\cdot10^{-5}\)</span> qua 4000 bước ngẫu nhiên, trong đó bản gốc dùng <code>float</code>.</p>
+<h3 id="245-phan-tich">2.4.5. Phân tích<a class="headerlink" href="#245-phan-tich" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span> thời gian và bộ nhớ.</li>
+<li><strong>Quy trình chỉnh</strong>:<ol>
+<li>Nhận dạng <span class="arithmatex">\(K\)</span>, <span class="arithmatex">\(\tau\)</span> (<a href="#identify">mục 2.2</a>).</li>
+<li>Chọn <span class="arithmatex">\(\zeta=1\)</span> và <span class="arithmatex">\(\omega_n\approx0.4/T_d\)</span>, tính <span class="arithmatex">\(K_p\)</span>, <span class="arithmatex">\(K_i\)</span>.</li>
+<li>Kiểm tra <span class="arithmatex">\(|z|&lt;1\)</span> với <span class="arithmatex">\(K\)</span> lớn hơn 2 lần, rồi mới thử trên robot.</li>
+</ol>
+</li>
+<li><strong>Vì sao <span class="arithmatex">\(K_d=0\)</span> là hợp lý</strong>: vòng <span class="arithmatex">\(PI\)</span> với động cơ bậc 1 đã đặt được cả hai cực. <span class="arithmatex">\(D\)</span> chỉ khuếch đại lượng tử hóa: với <span class="arithmatex">\(K_d=0.002\)</span>, một cạnh thừa làm duty nhảy <span class="arithmatex">\(K_d\cdot\alpha\frac{q}{T}\cdot\frac{T}{\tau_d+T}=0.02\)</span>.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Tăng <span class="arithmatex">\(K_i\)</span> để hết trễ bám</strong>: vượt ngưỡng thì dao động. Trong mô hình này, <span class="arithmatex">\(K_i\)</span> của repo A tăng được 7.8 lần trước khi mất ổn định.</li>
+<li><strong>Lọc mạnh hơn</strong> (<span class="arithmatex">\(\alpha\)</span> nhỏ) tăng <span class="arithmatex">\(T_d\)</span> và làm giảm dự trữ ổn định, dù số đo trông mượt hơn.</li>
+<li><strong>Lệnh vượt khả năng động cơ</strong>: không hệ số nào bù được. Theo mô hình trong cấu hình repo A, duty 1 chỉ cho 10 rad/s (0.55 m/s), trong khi <code>MAX_WHEEL_SPEED_RAD_S</code> là 15 (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:22</code>) và lệnh <span class="arithmatex">\((0.40,\ 3.0)\)</span> cần 13.35 rad/s. README của firmware khuyên đặt khoảng 80 % tốc độ tối đa thực đo (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/README.md:290</code>), tức 8 rad/s nếu con số 10 là đúng. Khi đó bộ giới hạn giữ độ cong ở chương 1 mới có tác dụng.</li>
+</ul>
+</li>
+</ul>
+<h3 id="246-vi-du-tinh-so">2.4.6. Ví dụ tính số<a class="headerlink" href="#246-vi-du-tinh-so" title="Permanent link">&para;</a></h3>
+<p><strong>Một bước tính tay</strong>, repo A, <span class="arithmatex">\(\omega^*=3.6364\)</span>, <span class="arithmatex">\(y=3.0\)</span>, <span class="arithmatex">\(I=0\)</span>:</p>
+<div class="arithmatex">\[
+e=0.6364,\quad P=0.05e=0.0318,\quad \Delta I=0.60\,e\cdot0.02=0.0076,\quad u=0.0395
+\]</div>
+<p><strong>Trích 12 chu kỳ đầu khi khởi động</strong>, chỉ PID, bánh đứng yên, <span class="arithmatex">\(\omega^*=3.6364\)</span> (chạy bằng động cơ giả lập của chương):</p>
+<table>
+<thead>
+<tr>
+<th>Chu kỳ</th>
+<th><span class="arithmatex">\(y\)</span></th>
+<th><span class="arithmatex">\(e\)</span></th>
+<th><span class="arithmatex">\(P\)</span></th>
+<th><span class="arithmatex">\(I\)</span></th>
+<th>Duty</th>
+<th>Bánh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>0</td>
+<td>3.636</td>
+<td>0.182</td>
+<td>0.044</td>
+<td>0.225</td>
+<td>đứng yên</td>
+</tr>
+<tr>
+<td>1</td>
+<td>0</td>
+<td>3.636</td>
+<td>0.182</td>
+<td>0.087</td>
+<td>0.269</td>
+<td>đứng yên</td>
+</tr>
+<tr>
+<td>2</td>
+<td>0</td>
+<td>3.636</td>
+<td>0.182</td>
+<td>0.131</td>
+<td>0.313</td>
+<td>đứng yên</td>
+</tr>
+<tr>
+<td>3</td>
+<td>0</td>
+<td>3.636</td>
+<td>0.182</td>
+<td>0.175</td>
+<td>0.356</td>
+<td>bắt đầu nhúc nhích</td>
+</tr>
+<tr>
+<td>7</td>
+<td>0.393</td>
+<td>3.244</td>
+<td>0.162</td>
+<td>0.344</td>
+<td>0.507</td>
+<td>0.83 rad/s</td>
+</tr>
+<tr>
+<td>11</td>
+<td>1.841</td>
+<td>1.796</td>
+<td>0.090</td>
+<td>0.461</td>
+<td>0.551</td>
+<td>2.14 rad/s</td>
+</tr>
+</tbody>
+</table>
+<p><span class="arithmatex">\(P\)</span> đứng yên ở 0.182, không đủ thắng ma sát 0.35. <span class="arithmatex">\(I\)</span> mỗi chu kỳ thêm <span class="arithmatex">\(0.60\cdot3.636\cdot0.02=0.0436\)</span> nên phải đợi tới chu kỳ 3 tổng mới vượt 0.35. Xe "ì" 60 ms rồi mới đi. Mục 2.5 xóa khoảng ì này bằng feedforward.</p>
+<p><strong>Kiểm tra hệ số của repo A</strong>: <span class="arithmatex">\(\omega_n=\sqrt{\frac{15.385\cdot0.60}{0.08}}=10.74\)</span> rad/s, <span class="arithmatex">\(\zeta=\frac{1+15.385\cdot0.05}{2\sqrt{15.385\cdot0.60\cdot0.08}}=1.029\)</span>, tức gần tới hạn. Cực rời rạc: <span class="arithmatex">\(0.842\)</span> và <span class="arithmatex">\(0.691\pm0.183i\)</span>. Cực chậm nhất ứng với hằng số thời gian 116 ms, khớp với mục tiêu "bám trong khoảng 0.3 s" mà tác giả nêu (<code>_references/esp32-4wd-amr-ros2-humble/README.md:475-476</code>). Dự trữ ổn định: <span class="arithmatex">\(K_p\)</span> được phép tăng 14.6 lần, hoặc <span class="arithmatex">\(K\)</span> của động cơ tăng 10.3 lần.</p>
+<p><strong>Đẩy nhanh hơn thì sao?</strong> Đặt cực với <span class="arithmatex">\(\zeta=1\)</span>, chỉ dùng PI, bước <span class="arithmatex">\(0\to3.636\)</span> rad/s:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\omega_n\)</span></th>
+<th><span class="arithmatex">\(\omega_nT_d\)</span></th>
+<th><span class="arithmatex">\(K_p\)</span></th>
+<th><span class="arithmatex">\(K_i\)</span></th>
+<th><span class="arithmatex">\(\zeta\)</span> thật (cực rời rạc)</th>
+<th>Vọt lố</th>
+<th>Vào hẳn ±5 %</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8</td>
+<td>0.32</td>
+<td>0.0182</td>
+<td>0.333</td>
+<td>0.93</td>
+<td>0 %</td>
+<td>0.70 s</td>
+</tr>
+<tr>
+<td>10</td>
+<td>0.40</td>
+<td>0.0390</td>
+<td>0.520</td>
+<td>0.90</td>
+<td>1 %</td>
+<td>0.46 s</td>
+</tr>
+<tr>
+<td>15</td>
+<td>0.60</td>
+<td>0.0910</td>
+<td>1.170</td>
+<td>0.53</td>
+<td>3 %</td>
+<td>0.24 s</td>
+</tr>
+<tr>
+<td>20</td>
+<td>0.80</td>
+<td>0.1430</td>
+<td>2.080</td>
+<td>0.34</td>
+<td>10 %</td>
+<td>1.10 s</td>
+</tr>
+<tr>
+<td>30</td>
+<td>1.20</td>
+<td>0.2470</td>
+<td>4.680</td>
+<td>0.12</td>
+<td>30 %</td>
+<td>không vào trong 3 s</td>
+</tr>
+</tbody>
+</table>
+<p>Ở <span class="arithmatex">\(\omega_n=20\)</span>, nhiễu lượng tử còn đẩy tốc độ ra khỏi dải ±5 % sau hơn 1 s; ở <span class="arithmatex">\(\omega_n=30\)</span> thì dao động không tắt trong 3 s mô phỏng. Muốn nhanh hơn thì phải giảm trễ trước, ví dụ dùng cách đo ở <a href="#speed">mục 2.3</a>.</p>
+<h3 id="247-bay-hay-gap">2.4.7. Bẫy hay gặp<a class="headerlink" href="#247-bay-hay-gap" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vừa bật là bánh lao hết tốc</td>
+<td>Dấu tốc độ đo ngược với dấu duty: càng nhanh, PID càng tưởng là chậm</td>
+<td>Đảo cờ encoder hoặc động cơ. Repo A có bộ phát hiện bánh quay ngược duty (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:207</code>), nhưng nó chỉ có ích khi đọc đủ hai kênh, vì encoder một kênh lấy dấu từ lệnh</td>
+</tr>
+<tr>
+<td>Chép hệ số từ bài khác về thì không chạy</td>
+<td><span class="arithmatex">\(K_p\)</span> có đơn vị. Bài dùng PWM 0–255 cho <span class="arithmatex">\(K_p\)</span> lớn gấp 255 lần bài dùng duty 0–1</td>
+<td>Quy đổi đơn vị trước khi so</td>
+</tr>
+<tr>
+<td>Đổi tần số vòng lặp thì phải chỉnh lại <span class="arithmatex">\(K_i\)</span></td>
+<td>Code cộng <code>Ki*e</code> mà quên nhân <span class="arithmatex">\(T\)</span></td>
+<td>Nhân <span class="arithmatex">\(T\)</span> đo được</td>
+</tr>
+<tr>
+<td>Đứng yên mà duty vẫn khác 0</td>
+<td><span class="arithmatex">\(I\)</span> giữ giá trị cũ</td>
+<td>Xóa PID khi lệnh bằng 0</td>
+</tr>
+<tr>
+<td>Chỉnh mãi không xong</td>
+<td>Đổi cả ba hệ số cùng lúc</td>
+<td>Theo quy trình ở mục 2.4.5, mỗi lần một thứ, ghi lại đồ thị</td>
+</tr>
+</tbody>
+</table>
+<h3 id="248-tu-kiem-tra">2.4.8. Tự kiểm tra<a class="headerlink" href="#248-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>1. Bỏ khâu I, chỉ dùng Kp = 0.05 với ω* = 3.636. Bánh của repo A chạy nhanh bao nhiêu?</summary>
+<p>Đứng yên. Lúc nghỉ <span class="arithmatex">\(u=0.05\cdot3.636=0.182\)</span>, nhỏ hơn <span class="arithmatex">\(u_0=0.35\)</span>, và sai số không đổi nên duty không bao giờ tăng. Khâu <span class="arithmatex">\(I\)</span> là thứ duy nhất ở đây làm bánh nhúc nhích.</p>
+</details>
+<details>
+<summary>2. Tính Kp, Ki cho ωₙ = 9 rad/s, ζ = 1. Đã nên thử ngay trên xe chưa?</summary>
+<p><span class="arithmatex">\(K_p=\frac{2\cdot9\cdot0.08-1}{15.385}=0.0286\)</span>, <span class="arithmatex">\(K_i=\frac{81\cdot0.08}{15.385}=0.421\)</span>. <span class="arithmatex">\(\omega_nT_d=0.36\)</span>, dưới 0.4 nên công thức còn tin được. Vẫn phải kiểm tra bằng <code>loop_poles</code> với <span class="arithmatex">\(K\)</span> lớn gấp đôi trước.</p>
+</details>
+<details>
+<summary>3. Giữ Kp, tăng Ki lên 4 lần. ωₙ và ζ đổi thế nào?</summary>
+<p><span class="arithmatex">\(\omega_n=\sqrt{KK_i/\tau}\)</span> gấp đôi, <span class="arithmatex">\(\zeta\)</span> còn một nửa. Hệ nhanh hơn nhưng dao động hơn. Muốn nhanh mà không lắc thì phải tăng cả <span class="arithmatex">\(K_p\)</span>.</p>
+</details>
+<details>
+<summary>4. Lệnh nhảy từ 0 lên 3.6 rad/s. Nếu D lấy đạo hàm của e thay vì của −y thì chuyện gì xảy ra?</summary>
+<p><span class="arithmatex">\(e\)</span> nhảy 3.6 rad/s trong 20 ms, tức "tốc độ đổi" 180 rad/s². <span class="arithmatex">\(D\)</span> sinh ra một xung duty dù bánh chưa kịp làm gì: với <span class="arithmatex">\(K_d=0.002\)</span>, xung đó là 0.36 trước khi lọc. <span class="arithmatex">\(y\)</span> thì không nhảy, nên <span class="arithmatex">\(D\)</span> trên <span class="arithmatex">\(-y\)</span> không có xung đó.</p>
+</details>
+<h2 id="windup">2.5. Feedforward và chống windup<a class="headerlink" href="#windup" title="Permanent link">&para;</a></h2>
+<h3 id="251-bai-toan">2.5.1. Bài toán<a class="headerlink" href="#251-bai-toan" title="Permanent link">&para;</a></h3>
+<h4 id="tai-sao-can_3">Tại sao cần<a class="headerlink" href="#tai-sao-can_3" title="Permanent link">&para;</a></h4>
+<p>PID thuần có hai điểm yếu vừa thấy hoặc sắp thấy:</p>
+<ul>
+<li><strong>Ì lúc khởi động</strong>: phải đợi <span class="arithmatex">\(I\)</span> tích đủ để thắng ma sát (bảng ở mục 2.4.6). Bánh cần 0.38 s mới đạt 90 % tốc độ đặt.</li>
+<li><strong>Lao đi sau khi kẹt</strong>: bánh vấp dây điện, <span class="arithmatex">\(I\)</span> cứ cộng dồn. Khi thoát ra, xe phóng tới trước vài cm trong lúc <span class="arithmatex">\(I\)</span> xả hết.</li>
+</ul>
+<p>Cách chữa điểm thứ nhất là <strong>feedforward</strong>. Nhưng ghép vội thì điểm thứ hai nặng hơn, đúng như repo A đang gặp.</p>
+<h4 id="hinh-dung_3">Hình dung<a class="headerlink" href="#hinh-dung_3" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>Feedforward</strong> là kinh nghiệm: "muốn chạy cỡ này thì đạp ga cỡ này". Đạp ngay, không đợi thấy sai mới sửa. PI chỉ còn lo phần lẻ.</li>
+<li><strong>Windup</strong> là lò xo bị nén khi cửa khóa. Bạn càng đẩy lâu, lò xo càng nén. Cửa mở, lò xo bung và bạn ngã nhào. Chống windup là <strong>thôi nén lò xo khi biết cửa đang khóa</strong>.</li>
+</ul>
+<pre class="mermaid"><code>stateDiagram-v2
+    state "Bám tốt: e ≈ 0" as OK
+    state "Kẹt: duty đã chạm 1, e vẫn dương" as ST
+    state "I tiếp tục tăng vô ích" as WU
+    state "Nhả ra: duty còn kẹt ở 1" as RE
+    state "I dừng ở mức vừa đủ" as AW
+    [*] --&gt; OK
+    OK --&gt; ST: bánh vấp
+    ST --&gt; WU: không chống windup
+    ST --&gt; AW: có chống windup
+    WU --&gt; RE: hết vấp
+    RE --&gt; OK: vọt lố, chờ I xả
+    AW --&gt; OK: hết vấp, về nhanh</code></pre>
+<h4 id="vao-va-ra_3">Vào và ra<a class="headerlink" href="#vao-va-ra_3" title="Permanent link">&para;</a></h4>
+<p>Cộng duty dự đoán trước <span class="arithmatex">\(u_{ff}(\omega^*)\)</span> để PI chỉ còn phải sửa sai lệch, trong khi:</p>
+<ul>
+<li>tích phân không tăng vô ích khi duty <strong>thật</strong> đã bão hòa;</li>
+<li>feedforward không gây vọt lố.</li>
+</ul>
+<h3 id="252-mo-hinh-toan-va-dan-xuat">2.5.2. Mô hình toán và dẫn xuất<a class="headerlink" href="#252-mo-hinh-toan-va-dan-xuat" title="Permanent link">&para;</a></h3>
+<p><strong>Feedforward tĩnh.</strong> Nghịch đảo mô hình ở trạng thái dừng, với <span class="arithmatex">\(\omega^*&gt;0\)</span>:</p>
+<div class="arithmatex">\[
+u_{ff}=u_0+\frac{\omega^*}{K}
+\]</div>
+<p>Đây là <span class="arithmatex">\(\omega=K(u-u_0)\)</span> giải ngược cho <span class="arithmatex">\(u\)</span>: duty thắng ma sát, cộng duty tạo tốc độ. Chạy lùi thì cả hai đổi dấu.</p>
+<p><strong>Lỗi 1: bão hòa tính sai chỗ.</strong> Repo A cho PID tự bão hòa ở <span class="arithmatex">\(\pm1\)</span> rồi mới cộng <span class="arithmatex">\(u_{ff}\)</span> và cắt lần nữa (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:189-191</code>). Duty thật bão hòa khi <span class="arithmatex">\(u_{ff}+P+I\ge1\)</span>, nhưng PID chỉ ngừng tích phân khi <span class="arithmatex">\(P+I\ge1\)</span> hoặc <span class="arithmatex">\(I=I_{max}\)</span>. Khi bánh bị giữ, <span class="arithmatex">\(I\)</span> chỉ cần tới <span class="arithmatex">\(1-u_{ff}-P\)</span> là duty đã chạm 1. Thực tế nó còn tăng tới <span class="arithmatex">\(\min(I_{max},\,1-P)\)</span>. Hiệu hai số là phần thừa:</p>
+<div class="arithmatex">\[
+\Delta I=\min(I_{max},\,1-P)-(1-u_{ff}-P)
+\]</div>
+<p>Sau đó, giả sử bánh chạy nhanh hơn lệnh một lượng <span class="arithmatex">\(\bar e&gt;0\)</span> không đổi. Khi ấy <span class="arithmatex">\(P=-K_p\bar e\)</span> và <span class="arithmatex">\(I\)</span> giảm dần: <span class="arithmatex">\(I(t)=I_{max}-K_i\bar e\,t\)</span>. Duty rời khỏi 1 khi <span class="arithmatex">\(u_{ff}-K_p\bar e+I(t)=1\)</span>, tức sau</p>
+<div class="arithmatex">\[
+t_x=\frac{I_{max}+u_{ff}-1-K_p\bar e}{K_i\bar e}
+\]</div>
+<p>Tài liệu của tác giả nói phần <span class="arithmatex">\(I\)</span> ngừng cộng dồn khi duty chạm tối đa (<code>_references/esp32-4wd-amr-ros2-humble/buoi/buoi06_lai_xe_va_pid.md:58-59</code>). Điều đó đúng với riêng lớp PID, không còn đúng với duty tổng khi <code>USE_FEEDFORWARD 1</code>.</p>
+<p><strong>Sửa lỗi 1.</strong> Đưa <span class="arithmatex">\(u_{ff}\)</span> vào trong PID, để <span class="arithmatex">\(base=u_{ff}+P+D\)</span> và so với giới hạn thật <span class="arithmatex">\([u_{lo},u_{hi}]\)</span>.</p>
+<p><strong>Mệnh đề 1.</strong> Nếu <span class="arithmatex">\(base\)</span> không đổi trong lúc bão hòa trên và <span class="arithmatex">\(I\)</span> ban đầu không vượt <span class="arithmatex">\(u_{hi}-base\)</span>, thì <span class="arithmatex">\(I\le u_{hi}-base\)</span> suốt thời gian đó. Khi <span class="arithmatex">\(e\)</span> đổi dấu và <span class="arithmatex">\(base\)</span> không tăng, duty rời bão hòa ngay trong bước đầu tiên.</p>
+<p><em>Chứng minh.</em> Mỗi lần tăng, <span class="arithmatex">\(I_{new}\le\max(I,\ u_{hi}-base)\)</span> theo luật cập nhật; quy nạp cho vế đầu. Khi <span class="arithmatex">\(e&lt;0\)</span>, <span class="arithmatex">\(I\)</span> giảm một lượng dương và <span class="arithmatex">\(base\)</span> không tăng, nên <span class="arithmatex">\(base+I&lt;u_{hi}\)</span>. <span class="arithmatex">\(\blacksquare\)</span></p>
+<p><strong>Lỗi 2: feedforward đúng lại buộc PI vọt lố.</strong></p>
+<p><strong>Mệnh đề 2.</strong> Xuất phát từ nghỉ với <span class="arithmatex">\(I=0\)</span>, lệnh nhảy lên <span class="arithmatex">\(\omega^*&gt;0\)</span>, hệ ổn định và <span class="arithmatex">\(I\)</span> không bị cắt. Nếu <span class="arithmatex">\(u_{ff}\)</span> đúng bằng duty xác lập thì <span class="arithmatex">\(y\)</span> <strong>chắc chắn</strong> vượt <span class="arithmatex">\(\omega^*\)</span>, với mọi <span class="arithmatex">\(K_p\)</span> và mọi <span class="arithmatex">\(K_i&gt;0\)</span>.</p>
+<p><em>Chứng minh.</em> Ở trạng thái dừng <span class="arithmatex">\(e=0\)</span>, <span class="arithmatex">\(D=0\)</span>, nên <span class="arithmatex">\(u_{ff}+I_\infty=u_{ss}\)</span>. Do <span class="arithmatex">\(I_\infty=K_iT\sum_ke_k\)</span>:</p>
+<div class="arithmatex">\[
+K_iT\sum_ke_k=u_{ss}-u_{ff}=0
+\]</div>
+<p>Bước đầu có <span class="arithmatex">\(e_0=\omega^*&gt;0\)</span>, vậy phải có bước <span class="arithmatex">\(e_k&lt;0\)</span>, tức <span class="arithmatex">\(y_k&gt;\omega^*\)</span>. <span class="arithmatex">\(\blacksquare\)</span></p>
+<p>Khi không có feedforward, <span class="arithmatex">\(\sum e_k=\frac{u_{ss}}{K_iT}&gt;0\)</span> nên không bắt buộc vọt lố. Nguyên nhân gốc: PI coi thời gian động cơ tăng tốc là sai số cần sửa.</p>
+<p><strong>Sửa lỗi 2.</strong> So <span class="arithmatex">\(y\)</span> với đáp ứng <strong>dự kiến</strong> của động cơ dưới feedforward, không so với bậc thang. Mô hình tham chiếu mô phỏng cả động cơ lẫn bộ lọc đo:</p>
+<div class="arithmatex">\[
+\hat\omega_{k+1}=\omega_g+(\hat\omega_k-\omega_g)e^{-T/\tau},\qquad
+\hat y_{k+1}=\hat y_k+\alpha\big(\bar{\hat\omega}_{k+1}-\hat y_k\big),\qquad
+e_k=\hat y_k-y_k
+\]</div>
+<p>với <span class="arithmatex">\(\omega_g\)</span> là <span class="arithmatex">\(\omega^*\)</span> cắt theo tốc độ tối đa đạt được và <span class="arithmatex">\(\bar{\hat\omega}\)</span> là trung bình trong chu kỳ. Mô hình đúng thì <span class="arithmatex">\(e\equiv0\)</span> và PI đứng yên; mô hình sai thì PI sửa đúng phần sai. Vì <span class="arithmatex">\(\hat y\to\omega^*\)</span>, sai số xác lập vẫn bằng 0.</p>
+<h3 id="253-ma-gia">2.5.3. Mã giả<a class="headerlink" href="#253-ma-gia" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>function WHEEL_CONTROL(target, y):
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>    ff &lt;- FEEDFORWARD(target)
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    (lo, hi) &lt;- (0, 1) if target &gt; 0 else (-1, 0)      # one-channel encoder
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    u  &lt;- PID(y_model, y, ff, lo, hi)
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    advance the motor model toward CLAMP(target, +-w_full)
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    y_model &lt;- same averaging and EMA as the real measurement
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    return u
+</span></code></pre></div>
+<h3 id="254-code-chay-uoc">2.5.4. Code chạy được<a class="headerlink" href="#254-code-chay-uoc" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/ch02_wheel_pid.py</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">feedforward</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">w_full</span><span class="o">=</span><span class="n">W_FULL</span><span class="p">,</span> <span class="n">u_min</span><span class="o">=</span><span class="n">U_MIN</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="mf">0.1</span><span class="p">):</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">    </span><span class="sd">"""Duty that holds `target` [rad/s] in steady state according to the static motor model."""</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>    <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">target</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">stop</span><span class="p">:</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>        <span class="k">return</span> <span class="mf">0.0</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="n">u</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">u_min</span> <span class="o">+</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">u_min</span><span class="p">)</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">target</span><span class="p">)</span> <span class="o">/</span> <span class="n">w_full</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">copysign</span><span class="p">(</span><span class="n">u</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="k">class</span><span class="w"> </span><span class="nc">RepoA</span><span class="p">:</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="w">    </span><span class="sd">"""Repo A: the PID saturates on its own, then feedforward is added and clamped again."""</span>
+</span><span id="__span-8-11"><a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>
+</span><span id="__span-8-12"><a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-8-13"><a id="__codelineno-8-13" name="__codelineno-8-13" href="#__codelineno-8-13"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pid</span> <span class="o">=</span> <span class="n">Pid</span><span class="p">()</span>
+</span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a>
+</span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-8-16"><a id="__codelineno-8-16" name="__codelineno-8-16" href="#__codelineno-8-16"></a>        <span class="k">return</span> <span class="n">clamp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pid</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span> <span class="o">+</span> <span class="n">feedforward</span><span class="p">(</span><span class="n">target</span><span class="p">),</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-8-17"><a id="__codelineno-8-17" name="__codelineno-8-17" href="#__codelineno-8-17"></a>
+</span><span id="__span-8-18"><a id="__codelineno-8-18" name="__codelineno-8-18" href="#__codelineno-8-18"></a>
+</span><span id="__span-8-19"><a id="__codelineno-8-19" name="__codelineno-8-19" href="#__codelineno-8-19"></a><span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">:</span>
+</span><span id="__span-8-20"><a id="__codelineno-8-20" name="__codelineno-8-20" href="#__codelineno-8-20"></a><span class="w">    </span><span class="sd">"""Feedforward inside the PID, which only corrects deviations from the expected response."""</span>
+</span><span id="__span-8-21"><a id="__codelineno-8-21" name="__codelineno-8-21" href="#__codelineno-8-21"></a>
+</span><span id="__span-8-22"><a id="__codelineno-8-22" name="__codelineno-8-22" href="#__codelineno-8-22"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tau</span><span class="o">=</span><span class="n">TAU</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">ALPHA</span><span class="p">,</span> <span class="n">w_full</span><span class="o">=</span><span class="n">W_FULL</span><span class="p">):</span>
+</span><span id="__span-8-23"><a id="__codelineno-8-23" name="__codelineno-8-23" href="#__codelineno-8-23"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pid</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">tau</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w_full</span> <span class="o">=</span> <span class="n">Pid</span><span class="p">(),</span> <span class="n">tau</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">w_full</span>
+</span><span id="__span-8-24"><a id="__codelineno-8-24" name="__codelineno-8-24" href="#__codelineno-8-24"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">y</span> <span class="o">=</span> <span class="mf">0.0</span>                   <span class="c1"># expected wheel speed and expected measurement</span>
+</span><span id="__span-8-25"><a id="__codelineno-8-25" name="__codelineno-8-25" href="#__codelineno-8-25"></a>
+</span><span id="__span-8-26"><a id="__codelineno-8-26" name="__codelineno-8-26" href="#__codelineno-8-26"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-8-27"><a id="__codelineno-8-27" name="__codelineno-8-27" href="#__codelineno-8-27"></a>        <span class="n">duty</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pid</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">y</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">feedforward</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w_full</span><span class="p">),</span>
+</span><span id="__span-8-28"><a id="__codelineno-8-28" name="__codelineno-8-28" href="#__codelineno-8-28"></a>                               <span class="n">lo</span><span class="o">=</span><span class="mf">0.0</span> <span class="k">if</span> <span class="n">target</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">hi</span><span class="o">=</span><span class="mf">0.0</span> <span class="k">if</span> <span class="n">target</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-8-29"><a id="__codelineno-8-29" name="__codelineno-8-29" href="#__codelineno-8-29"></a>        <span class="n">goal</span> <span class="o">=</span> <span class="n">clamp</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">w_full</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w_full</span><span class="p">)</span>     <span class="c1"># speed that feedforward can reach</span>
+</span><span id="__span-8-30"><a id="__codelineno-8-30" name="__codelineno-8-30" href="#__codelineno-8-30"></a>        <span class="n">a</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="n">dt</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">tau</span><span class="p">)</span>
+</span><span id="__span-8-31"><a id="__codelineno-8-31" name="__codelineno-8-31" href="#__codelineno-8-31"></a>        <span class="n">mean</span> <span class="o">=</span> <span class="n">goal</span> <span class="o">+</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">-</span> <span class="n">goal</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">tau</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">a</span><span class="p">)</span> <span class="o">/</span> <span class="n">dt</span>     <span class="c1"># average over the next period</span>
+</span><span id="__span-8-32"><a id="__codelineno-8-32" name="__codelineno-8-32" href="#__codelineno-8-32"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">goal</span> <span class="o">+</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">-</span> <span class="n">goal</span><span class="p">)</span> <span class="o">*</span> <span class="n">a</span>
+</span><span id="__span-8-33"><a id="__codelineno-8-33" name="__codelineno-8-33" href="#__codelineno-8-33"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">y</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span> <span class="o">*</span> <span class="p">(</span><span class="n">mean</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">y</span><span class="p">)</span>              <span class="c1"># same EMA as the measurement</span>
+</span><span id="__span-8-34"><a id="__codelineno-8-34" name="__codelineno-8-34" href="#__codelineno-8-34"></a>        <span class="k">return</span> <span class="n">duty</span>
+</span></code></pre></div>
+<p>Lớp <code>Book</code> là <code>[Đề xuất mới - chưa có trong repo gốc]</code>. Giới hạn <code>lo</code>, <code>hi</code> một phía thay cho <code>singleChannelDuty</code>, hàm chặn duty ngược chiều lệnh <strong>sau</strong> PID (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:193-195</code>): đó cũng là một chỗ bão hòa mà PID gốc không biết.</p>
+<h3 id="255-phan-tich">2.5.5. Phân tích<a class="headerlink" href="#255-phan-tich" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span>, thêm hai biến trạng thái cho mô hình.</li>
+<li><strong>Tham số</strong>: <span class="arithmatex">\(u_0\)</span>, <span class="arithmatex">\(K\)</span>, <span class="arithmatex">\(\tau\)</span> từ nhận dạng. Chúng không cần thật chính xác, xem bảng độ nhạy bên dưới.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong><span class="arithmatex">\(u_0\)</span> đặt quá lớn</strong>: feedforward đẩy dư ở tốc độ thấp, <span class="arithmatex">\(I\)</span> phải âm. Với giới hạn một phía, duty không thể âm để hãm, chỉ có thể về 0.</li>
+<li><strong>Kẹt rồi nhả vẫn vọt tốc</strong>: chống windup chặn phần tích phân thừa, không xóa được việc duty đang ở 1 lúc bánh được nhả.</li>
+<li><strong>Kẹt lâu</strong>: repo A báo lỗi và cắt động cơ khi <span class="arithmatex">\(|duty|\ge0.9\)</span> và <span class="arithmatex">\(|\omega|&lt;0.5\)</span> rad/s trong 1 s (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:39,42,43,208</code>). Vì vậy ví dụ dưới chỉ giữ bánh 0.8 s.</li>
+<li><strong>Lệnh đảo chiều mà không qua 0</strong>: <span class="arithmatex">\(I\)</span> của chiều cũ còn lại. Repo A chỉ xóa PID khi tốc độ đặt bằng 0 (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:185-187</code>).</li>
+</ul>
+</li>
+</ul>
+<p>Độ nhạy: vọt lố khi động cơ thật khác mô hình, bước <span class="arithmatex">\(0\to3.636\)</span> rad/s:</p>
+<table>
+<thead>
+<tr>
+<th>Động cơ thật</th>
+<th>Repo A</th>
+<th>Sách</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đúng mô hình</td>
+<td>36 %</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(K\)</span> giảm 20 %</td>
+<td>22 %</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(K\)</span> tăng 30 %</td>
+<td>56 %</td>
+<td>2 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(u_0=0.25\)</span></td>
+<td>56 %</td>
+<td>4 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(u_0=0.42\)</span></td>
+<td>22 %</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\tau=0.05\)</span> s</td>
+<td>42 %</td>
+<td>2 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\tau=0.12\)</span> s</td>
+<td>35 %</td>
+<td>5 %</td>
+</tr>
+</tbody>
+</table>
+<p>Bậc thang là trường hợp xấu nhất. Cấu hình <code>velocity_smoother</code> của Nav2 trong repo A giới hạn gia tốc ở 0.8 m/s² (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:317</code>). Với lệnh tăng đều đúng gia tốc đó, vọt lố của repo A là 23 %, của sách là 1 %.</p>
+<h3 id="256-vi-du-tinh-so">2.5.6. Ví dụ tính số<a class="headerlink" href="#256-vi-du-tinh-so" title="Permanent link">&para;</a></h3>
+<p>Repo A, <span class="arithmatex">\(\omega^*=3.6364\)</span> rad/s: <span class="arithmatex">\(u_{ff}=0.35+\frac{3.6364}{15.385}=0.5864\)</span>.</p>
+<p><strong>Bước đầu tiên</strong>: <span class="arithmatex">\(u=u_{ff}+K_p\omega^*+K_iT\omega^*=0.5864+0.1818+0.0436=0.8118\)</span>, trong khi chỉ cần 0.5864 để giữ tốc độ.</p>
+<p><strong>Mệnh đề 2 trên số liệu</strong>: tích phân cuối là 0.002 khi có feedforward, và 0.586 khi chỉ có PID.</p>
+<p><strong>Bánh kẹt</strong>: <span class="arithmatex">\(P=0.1818\)</span> nên <span class="arithmatex">\(\Delta I=0.80-(1-0.5864-0.1818)=0.568\)</span>. Nếu sau đó bánh chạy nhanh hơn lệnh 20 %, <span class="arithmatex">\(\bar e=0.7273\)</span>:</p>
+<div class="arithmatex">\[
+t_x=\frac{0.80+0.5864-1-0.0364}{0.60\cdot0.7273}=0.80\ \text{s}
+\]</div>
+<p>Với cách của sách, trong lúc kẹt <span class="arithmatex">\(base=0.5864+0.1818=0.7682\)</span>, nên <span class="arithmatex">\(I\)</span> dừng ở <span class="arithmatex">\(1-0.7682=0.2318\)</span> thay vì 0.80. Khi nhả ra không có gì thừa để xả.</p>
+<p><strong>Ba bộ điều khiển trên cùng động cơ giả lập</strong>, encoder lượng tử hóa:</p>
+<table>
+<thead>
+<tr>
+<th>Tình huống</th>
+<th>Chỉ PID</th>
+<th>Repo A</th>
+<th>Sách</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bước <span class="arithmatex">\(0\to3.636\)</span>: vọt lố</td>
+<td>1 %</td>
+<td>36 %</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td>Bước <span class="arithmatex">\(0\to3.636\)</span>: vào hẳn ±5 %</td>
+<td>0.44 s</td>
+<td>0.38 s</td>
+<td><strong>0.24 s</strong></td>
+</tr>
+<tr>
+<td>Kẹt 0.8 s: <span class="arithmatex">\(I\)</span> lúc nhả</td>
+<td>0.800</td>
+<td>0.800</td>
+<td><strong>0.233</strong></td>
+</tr>
+<tr>
+<td>Kẹt 0.8 s: tốc độ đỉnh sau khi nhả</td>
+<td>5.65 rad/s</td>
+<td>8.95 rad/s</td>
+<td>6.30 rad/s</td>
+</tr>
+<tr>
+<td>Kẹt 0.8 s: quãng chạy thừa sau khi nhả</td>
+<td>20 mm</td>
+<td>73 mm</td>
+<td>27 mm</td>
+</tr>
+<tr>
+<td>Lệnh 12 rồi về 5 rad/s: vào hẳn ±10 %</td>
+<td>0.18 s</td>
+<td>0.38 s</td>
+<td>0.16 s</td>
+</tr>
+</tbody>
+</table>
+<p>Chỉ dùng PID thì chậm hơn khi khởi động nhưng ít chạy thừa nhất sau khi kẹt, vì duty của nó không bão hòa sớm. Bản của sách nhanh nhất khi khởi động và gần bằng PID thuần khi kẹt.</p>
+<h3 id="257-bay-hay-gap">2.5.7. Bẫy hay gặp<a class="headerlink" href="#257-bay-hay-gap" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Cộng feedforward ở ngoài PID</strong> rồi mới cắt duty. PID không biết duty đã đầy. Đưa <span class="arithmatex">\(u_{ff}\)</span> vào trong, và cắt ở <strong>một</strong> chỗ duy nhất.</li>
+<li><strong>Hạ <span class="arithmatex">\(I_{max}\)</span> để trị windup.</strong> Hạ quá tay thì khi pin yếu hoặc chở nặng, <span class="arithmatex">\(I\)</span> không đủ sức bù và xe chạy chậm vĩnh viễn.</li>
+<li><strong>Quên <span class="arithmatex">\(u_0\)</span> khi chạy lùi.</strong> <span class="arithmatex">\(u_{ff}\)</span> phải là <span class="arithmatex">\(-u_0-\frac{|\omega^*|}K\)</span>. Quên đổi dấu <span class="arithmatex">\(u_0\)</span> thì ở tốc độ thấp feedforward đẩy ngược chiều lệnh.</li>
+<li><strong>Cộng <span class="arithmatex">\(u_0\)</span> cả khi lệnh bằng 0.</strong> Xe đứng yên mà động cơ kêu và nóng. Lệnh dưới 0.1 rad/s thì <span class="arithmatex">\(u_{ff}=0\)</span>.</li>
+<li><strong>Thấy vọt lố liền giảm <span class="arithmatex">\(K_p\)</span>, <span class="arithmatex">\(K_i\)</span>.</strong> Nếu vọt lố do feedforward (Mệnh đề 2) thì chỉnh hệ số không hết được. Phải sửa cái mà PI so sánh.</li>
+</ul>
+<h3 id="258-tu-kiem-tra">2.5.8. Tự kiểm tra<a class="headerlink" href="#258-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>1. Tính feedforward cho 2 rad/s và −2 rad/s.</summary>
+<p><span class="arithmatex">\(0.35+\frac{2}{15.385}=0.48\)</span> và <span class="arithmatex">\(-0.48\)</span>.</p>
+</details>
+<details>
+<summary>2. Bánh kẹt với e = 3.636 rad/s, không chống windup. Sau bao lâu I của repo A chạm trần 0.8?</summary>
+<p><span class="arithmatex">\(I\)</span> tăng <span class="arithmatex">\(0.60\cdot3.636=2.18\)</span> mỗi giây, nên mất <span class="arithmatex">\(\frac{0.8}{2.18}=0.37\)</span> s. Kẹt chưa tới nửa giây là đã đầy.</p>
+</details>
+<details>
+<summary>3. Feedforward thiếu 0.05 duty so với mức cần. Bước nhảy có còn buộc phải vọt lố không?</summary>
+<p>Không bắt buộc. Khi đó <span class="arithmatex">\(K_iT\sum e_k=0.05\)</span>, nên <span class="arithmatex">\(\sum e_k=\frac{0.05}{0.60\cdot0.02}=4.17&gt;0\)</span>. Tổng sai số được phép dương, không cần bước nào âm. Vì vậy đặt feedforward hơi thiếu là mẹo hay gặp, còn mô hình tham chiếu là cách sửa tận gốc.</p>
+</details>
+<details>
+<summary>4. Vì sao sách đặt lo = 0 khi lệnh dương, thay vì cho phép duty âm để hãm?</summary>
+<p>Encoder một kênh lấy dấu từ lệnh. Nếu duty âm làm bánh quay lùi, bộ đếm vẫn ghi là tiến, và PID nhận số đo sai dấu. Có đủ hai kênh A/B thì đặt <code>lo = -1</code> được.</p>
+</details>
+<h2 id="26-oi-chieu-voi-cac-repo">2.6. Đối chiếu với các repo<a class="headerlink" href="#26-oi-chieu-voi-cac-repo" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Chủ đề</th>
+<th>Repo A hiện tại</th>
+<th>Đề xuất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lõi PID</td>
+<td>Đúng: <span class="arithmatex">\(D\)</span> trên số đo, tích phân có điều kiện, chặn NaN</td>
+<td>Giữ nguyên</td>
+</tr>
+<tr>
+<td>Hệ số</td>
+<td><span class="arithmatex">\(\zeta\approx1.03\)</span> theo mô hình trong cấu hình, dự trữ lớn</td>
+<td>Giữ, kiểm tra lại sau khi đo <span class="arithmatex">\(K\)</span>, <span class="arithmatex">\(\tau\)</span></td>
+</tr>
+<tr>
+<td>Chống windup</td>
+<td>Không biết feedforward và giới hạn một phía</td>
+<td>Đưa <span class="arithmatex">\(u_{ff}\)</span>, <span class="arithmatex">\(u_{lo}\)</span>, <span class="arithmatex">\(u_{hi}\)</span> vào PID <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td>Feedforward</td>
+<td>Buộc PI vọt lố</td>
+<td>Mô hình tham chiếu <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td>Đo tốc độ</td>
+<td>Đếm cạnh + EMA, bước 0.785 rad/s, trễ 30 ms</td>
+<td>Đo thời gian cạnh <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td>Tốc độ bánh tối đa</td>
+<td>15 rad/s, cao hơn 10 rad/s của mô hình feedforward</td>
+<td>Đo tốc độ thật khi có tải rồi đặt khoảng 80 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Repo B</strong> không dùng PID mà dùng actuator <code>velocity</code> của MuJoCo với <code>kv="10"</code> và giới hạn 12 N·m (<code>_references/sorting-robot-sim/models/robot/robot.xml:100,101</code>). Mô-men là <span class="arithmatex">\(k_v(\omega^*-\omega)\)</span>, tức chỉ có khâu <span class="arithmatex">\(P\)</span>: tải <span class="arithmatex">\(M_L\)</span> để lại sai số xác lập <span class="arithmatex">\(M_L/k_v\)</span>, ví dụ 1 N·m cho 0.1 rad/s. Đây là mô hình driver lý tưởng, không có encoder và trễ như repo A.</p>
+<h2 id="nguon">Nguồn<a class="headerlink" href="#nguon" title="Permanent link">&para;</a></h2>
+<ul>
+<li>K. J. Åström, T. Hägglund, <em>Advanced PID Control</em>, ISA, 2006: các phương pháp chống windup, theo dẫn nguồn của <a href="https://www.mathworks.com/help/simulink/slref/anti-windup-control-using-a-pid-controller.html">tài liệu Simulink về anti-windup</a>. Chưa đọc trực tiếp cuốn này.</li>
+<li>T. Ohmae, T. Matsuda, K. Kamiyama, M. Tachikawa, "A Microprocessor-Controlled High-Accuracy Wide-Range Speed Regulator for Motor Drives", <em>IEEE Transactions on Industrial Electronics</em>, IE-29(3), 1982: phương pháp M/T. Chỉ đọc phần tóm tắt.</li>
+<li><a href="https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/system/esp_timer.html">ESP-IDF: ESP Timer</a>: <code>esp_timer_get_time()</code> và gọi trong ngắt.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Trở lại mục lục
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Chân trang" >
+        
+          
+          <a href="../01_diff_drive_odometry/" class="md-footer__link md-footer__link--prev" aria-label="Trước: Bước 4. Động học vi sai, odometry (chương 1)">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Trước
+              </span>
+              <div class="md-ellipsis">
+                Bước 4. Động học vi sai, odometry (chương 1)
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../03_lidar_deskew/" class="md-footer__link md-footer__link--next" aria-label="Sau: Bước 6. LiDAR và khử méo (chương 3)">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Sau
+              </span>
+              <div class="md-ellipsis">
+                Bước 6. LiDAR và khử méo (chương 3)
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "toc.follow", "content.code.copy", "content.code.annotate", "content.tabs.link", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u0110\u00e3 sao ch\u00e9p", "clipboard.copy": "Sao ch\u00e9p v\u00e0o b\u1ed9 nh\u1edb t\u1ea1m", "search.result.more.one": "1 t\u1eeb kh\u00e1c trong trang", "search.result.more.other": "# t\u1eeb kh\u00e1c trong trang", "search.result.none": "Kh\u00f4ng t\u00ecm th\u1ea5y t\u00e0i li\u1ec7u li\u00ean quan", "search.result.one": "1 t\u00e0i li\u1ec7u li\u00ean quan", "search.result.other": "# t\u00e0i li\u1ec7u li\u00ean quan", "search.result.placeholder": "Nh\u1eadp \u0111\u1ec3 b\u1eaft \u0111\u1ea7u t\u00ecm ki\u1ebfm", "search.result.term.missing": "Kh\u00f4ng", "select.version": "Ch\u1ecdn phi\u00ean b\u1ea3n"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

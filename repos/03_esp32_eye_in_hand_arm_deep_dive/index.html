@@ -1,0 +1,3195 @@
+
+<!doctype html>
+<html lang="vi" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Giáo trình thuật toán robotics và điều khiển trên ROS 2 Humble (Ubuntu 22.04)">
+      
+      
+      
+        <link rel="canonical" href="https://dghieuk56yd1.github.io/ros2-algorithm-masterbook/repos/03_esp32_eye_in_hand_arm_deep_dive/">
+      
+      
+        <link rel="prev" href="../02_sorting_robot_sim_deep_dive/">
+      
+      
+        <link rel="next" href="../../amr_research/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Bước 19. Tay máy có camera ở cổ tay - ROS 2 Algorithm Masterbook</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#repo-3-tay-may-co-camera-o-co-tay-esp32-eye-in-hand-arm-ros2-humble" class="md-skip">
+          Bỏ qua
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Đầu trang">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-header__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROS 2 Algorithm Masterbook
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Bước 19. Tay máy có camera ở cổ tay
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền tối"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền tối" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền sáng"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền sáng" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Tìm kiếm" placeholder="Tìm kiếm" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Tìm kiếm">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Xoá" aria-label="Xoá" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Thanh điều hướng" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-nav__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ROS 2 Algorithm Masterbook
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../.." class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bắt đầu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Bắt đầu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lộ trình 12 tuần
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 1. Công cụ và nền ROS 2
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 1. Công cụ và nền ROS 2
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../01_linux_ubuntu_from_zero/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 1. Linux và Ubuntu từ số 0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../02_ros2_cli_from_zero/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 2. Dòng lệnh ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/01_architecture_dds_tf2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 3. Kiến trúc ROS 2, DDS, TF2 (01)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 2. Chiếc xe đầu tiên
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 2. Chiếc xe đầu tiên
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/01_diff_drive_odometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 4. Động học vi sai, odometry (chương 1)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/02_wheel_speed_pid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 5. PID tốc độ bánh (chương 2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/03_lidar_deskew/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 6. LiDAR và khử méo (chương 3)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/04_amcl/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 7. Định vị bằng AMCL (chương 4)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../book/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 3. Thuật toán tổng quát
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 3. Thuật toán tổng quát
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/02_kinematics_dynamics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 8. Động học và động lực học (02)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/03_estimation_localization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 9. Ước lượng và định vị (03)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/04_slam_mapping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 10. SLAM và lập bản đồ (04)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/05_planning_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 11. Lập kế hoạch và điều khiển (05)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/06_perception_microros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 12. Thị giác và micro-ROS (06)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../mujoco/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 4. Mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 4. Mô phỏng
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/01_mjcf_modeling_urdf2mjcf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 13. Mô hình MJCF từ URDF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/02_physics_contacts_solvers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 14. Tiếp xúc và bộ giải
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/03_python_cpp_ros2_bridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 15. Cầu nối ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/04_sim_to_real_sysid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 16. Từ mô phỏng ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 5. Ba robot thật
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 5. Ba robot thật
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_esp32_4wd_amr_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 17. Xe AMR dùng ESP32
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_sorting_robot_sim_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 18. Đội AGV phân loại hàng
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 19. Tay máy có camera ở cổ tay
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 19. Tay máy có camera ở cổ tay
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.1. Kiến trúc hệ thống thực tế
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2. Giải phẫu thuật toán từng module
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="R3.2. Giải phẫu thuật toán từng module">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#handeye" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.1. Chuỗi eye-in-hand: transform tĩnh, chưa hiệu chuẩn
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#depth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.2. Từ pixel tới độ sâu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ibvs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.3. Luật điều khiển IBVS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#servo-ratio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.4. Vì sao Servo chỉ chạy một phần tư tốc độ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pwm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.5. Từ góc ra PWM: nấc 1.76°
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reach" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.6. Hạ mù và gắp
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#frames-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.3. Hệ tọa độ, QoS, tần số và đồng bộ thời gian
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#faults" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.4. Lỗi tiềm ẩn, nút thắt và trường hợp biên
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roadmap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5. Lộ trình nâng cấp 3 cấp độ
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="R3.5. Lộ trình nâng cấp 3 cấp độ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#r351-v1-bu-tre-anh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5.1. V1, bù trễ ảnh
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#r352-v1-bo-vong-oc-lai-cua-servo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5.2. V1, bỏ vòng đọc lại của Servo
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#r353-v1-bu-vong" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5.3. V1, bù võng
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#r354-v2-toi-uu-ong-thoi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5.4. V2, tối ưu đồng thời
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#benchmark" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.6. Giao thức đo và so sánh
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mujoco" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.7. Kiểm chứng chéo trên MuJoCo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nguon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nguồn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../amr_research/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 6. Nâng cấp và nghiên cứu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 6. Nâng cấp và nghiên cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../amr_research/01_algorithm_upgrades/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 20. Nâng cấp thuật toán 4WD
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../amr_research/02_mecanum_wheel_branch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 21. Chuyển sang bánh Mecanum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tra cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tra cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../00_audit_inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bản kiểm kê nguồn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../yaml_parameters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tham số YAML của ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code chạy kèm sách
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.1. Kiến trúc hệ thống thực tế
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2. Giải phẫu thuật toán từng module
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="R3.2. Giải phẫu thuật toán từng module">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#handeye" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.1. Chuỗi eye-in-hand: transform tĩnh, chưa hiệu chuẩn
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#depth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.2. Từ pixel tới độ sâu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ibvs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.3. Luật điều khiển IBVS
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#servo-ratio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.4. Vì sao Servo chỉ chạy một phần tư tốc độ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pwm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.5. Từ góc ra PWM: nấc 1.76°
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reach" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.2.6. Hạ mù và gắp
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#frames-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.3. Hệ tọa độ, QoS, tần số và đồng bộ thời gian
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#faults" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.4. Lỗi tiềm ẩn, nút thắt và trường hợp biên
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roadmap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5. Lộ trình nâng cấp 3 cấp độ
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="R3.5. Lộ trình nâng cấp 3 cấp độ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#r351-v1-bu-tre-anh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5.1. V1, bù trễ ảnh
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#r352-v1-bo-vong-oc-lai-cua-servo" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5.2. V1, bỏ vòng đọc lại của Servo
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#r353-v1-bu-vong" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5.3. V1, bù võng
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#r354-v2-toi-uu-ong-thoi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.5.4. V2, tối ưu đồng thời
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#benchmark" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.6. Giao thức đo và so sánh
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mujoco" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R3.7. Kiểm chứng chéo trên MuJoCo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nguon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nguồn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="repo-3-tay-may-co-camera-o-co-tay-esp32-eye-in-hand-arm-ros2-humble">Repo 3. Tay máy có camera ở cổ tay (<code>esp32-eye-in-hand-arm-ros2-humble</code>)<a class="headerlink" href="#repo-3-tay-may-co-camera-o-co-tay-esp32-eye-in-hand-arm-ros2-humble" title="Permanent link">&para;</a></h1>
+<div class="admonition abstract">
+<p class="admonition-title">Bước 19/21 · Tầng 5: Ba robot thật</p>
+<ul>
+<li><strong>Cần có trước</strong>: động học tay máy (<a href="../../book/02_kinematics_dynamics/">Bước 8</a>), camera và IBVS (<a href="../../book/06_perception_microros/">Bước 12</a>).</li>
+<li><strong>Học xong làm được</strong>: đi theo một điểm ảnh từ camera tới góc servo và tính sai số từng khâu.</li>
+<li><strong>Nối sang bước sau</strong>: đã biết điểm yếu của cả ba robot. Tầng 6 lấy chiếc xe ở Bước 17 ra nâng cấp.</li>
+</ul>
+</div>
+<p>Tay 5 trục servo hobby, camera USB gắn ở cổ tay, YOLO tìm vật, IBVS kéo vật về đúng pixel rồi hạ xuống gắp. Robot thật đã gắp được chai nằm (nhật ký của tác giả), dù file URDF đặt camera lệch cỡ 3 cm và tiêu cự trong repo sai 21 %. Trang này giải thích <strong>vì sao nó vẫn chạy</strong>, chỗ nào sai số tự triệt tiêu, và chỗ nào không.</p>
+<div class="admonition info">
+<p class="admonition-title">Mức kiểm chứng</p>
+<ul>
+<li><strong>Đã chạy</strong>: <code>kinematics.py</code>, <code>ibvs.py</code>, <code>planner.py</code> gốc của repo, nối vào mô hình của MoveIt Servo, <code>joint_trajectory_controller</code>, firmware và servo, qua <a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/scripts/repo_c_ibvs_lab.py"><code>repo_c_ibvs_lab.py</code></a>. <code>motion.h</code> của firmware được biên dịch bằng g++ để đối chiếu.</li>
+<li><strong>Chỉ đọc code</strong>: firmware, <code>ros2_control</code>, mã nguồn MoveIt Servo nhánh <code>humble</code>, thư viện <code>ESP32Servo</code> 3.0.5.</li>
+<li><strong>Lời tác giả repo</strong>: mọi số đo trên robot thật (<code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md</code>). Repo không có thống kê tỉ lệ gắp.</li>
+<li><strong>Giả định của tôi</strong>: trễ camera 90 ms, hằng số thời gian servo 40 ms, nhiễu tâm vật 0.7 px, servo hoàn hảo ngoài nấc PWM. Chưa đo.</li>
+</ul>
+</div>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3<span class="w"> </span>docs/scripts/repo_c_ibvs_lab.py<span class="w">          </span><span class="c1"># khoảng 40 giây; hoặc từng mục: servo budget pwm frames focal singular range gain grasp handeye</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>python3<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>-q<span class="w"> </span>docs/scripts/test_repo_c_ibvs_lab.py
+</span></code></pre></div>
+<p><strong>Phần kế thừa, không viết lại ở đây:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Đã có ở</th>
+<th>Nội dung</th>
+<th>Trang này thêm gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../00_audit_inventory/#c-weak">Bản kiểm kê, mục 4</a></td>
+<td>C-01 đến C-09</td>
+<td>Hệ quả định lượng, độ phân giải PWM, nguyên nhân "Servo chạy 1/4 tốc độ"</td>
+</tr>
+<tr>
+<td><a href="../../book/02_kinematics_dynamics/#fk">Mục 02.1 đến 02.6</a></td>
+<td>FK, Jacobian, DLS, IK giải tích của chính tay này</td>
+<td>Cách repo dùng chúng</td>
+</tr>
+<tr>
+<td><a href="../../book/06_perception_microros/#hand-eye">Mục 06.3</a></td>
+<td><span class="arithmatex">\(AX=XB\)</span>, Tsai-Lenz, Park-Martin</td>
+<td>Áp cho tay 5 trục với servo 10 bit</td>
+</tr>
+<tr>
+<td><a href="../../book/06_perception_microros/#servoing">Mục 06.4</a></td>
+<td>Ma trận tương tác, IBVS và PBVS</td>
+<td>Vòng kín thật, có Servo và firmware</td>
+</tr>
+<tr>
+<td><a href="../../mujoco/04_sim_to_real_sysid/#delay">MuJoCo 04</a></td>
+<td>Trễ và ổn định</td>
+<td>Trễ của chuỗi này</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ký hiệu chung</strong>: <span class="arithmatex">\(\mathbf q\in\mathbb R^5\)</span> (rad) góc khớp, <span class="arithmatex">\(f\)</span> (px) tiêu cự, <span class="arithmatex">\(Z\)</span> (m) độ sâu dọc trục quang, <span class="arithmatex">\((x,y)\)</span> tọa độ ảnh chuẩn hóa (không đơn vị), <span class="arithmatex">\({}^A\mathbf T_B\)</span> pose của khung <span class="arithmatex">\(B\)</span> trong khung <span class="arithmatex">\(A\)</span>.</p>
+<h2 id="architecture">R3.1. Kiến trúc hệ thống thực tế<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h2>
+<p><strong>Tại sao cần.</strong> Trong repo có <strong>hai đường điều khiển</strong> cùng tới servo: MoveIt Servo cho chuyển động theo ảnh, và quỹ đạo cho chuyển động theo kế hoạch. Biết lúc nào dùng đường nào mới biết giới hạn nào đang có hiệu lực.</p>
+<pre class="mermaid"><code>flowchart TB
+    CAM["Camera USB&lt;br/&gt;640×480 MJPEG"] --&gt;|/camera/image_raw/compressed| YT["yolo_tracker_node&lt;br/&gt;YOLOv8s + ByteTrack"]
+    YT --&gt;|"/vision/target, khoảng 18 Hz"| IB["ibvs_node, 30 Hz&lt;br/&gt;máy trạng thái"]
+    US["HC-SR04"] --&gt;|"R, 20 Hz"| HW
+    IB --&gt;|"JointJog, đã nhân 3.5"| SV["MoveIt Servo&lt;br/&gt;34 ms"]
+    SV --&gt;|JointTrajectory| JTC["joint_trajectory_controller&lt;br/&gt;50 Hz"]
+    IB --&gt;|"quỹ đạo: SEARCH, REACH, LIFT, PLACE"| JTC
+    JTC --&gt; HW["ArmSerialHardware"]
+    HW --&gt;|"J, 50 byte × 50 Hz"| FW["ESP32&lt;br/&gt;smooth_step 100 Hz"]
+    FW --&gt;|"S: góc đã LỆNH, không phải góc thật"| HW
+    FW --&gt;|"PWM 50 Hz, 10 bit"| SRV["6 servo hobby"]
+    HW --&gt;|"/joint_states = chính lệnh vừa gửi"| IB
+    HW --&gt;|/joint_states| SV</code></pre>
+<p>Chuỗi khung tọa độ, tất cả đều <strong>tĩnh</strong> trừ 5 khớp:</p>
+<pre class="mermaid"><code>flowchart TB
+    b["base_link"] --&gt;|j1 yaw| l1 --&gt;|j2 pitch| l2 --&gt;|j3 pitch| l3 --&gt;|j4 roll| l4 --&gt;|j5 pitch| l5["link5"]
+    l5 --&gt;|"z +0.100"| t["tool0"]
+    l5 --&gt;|"(−0.045, 0, 0.031)&lt;br/&gt;ước lượng từ ảnh chụp"| c["camera_link"]
+    c --&gt;|"rpy(−π/2, 0, −π/2)"| o["camera_optical_frame"]</code></pre>
+<p>Đích của một chu kỳ gắp (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:29-41</code>):</p>
+<pre class="mermaid"><code>stateDiagram-v2
+    direction TB
+    [*] --&gt; SEARCH_GOTO
+    SEARCH_GOTO --&gt; SEARCH_SWEEP: tới nơi, chưa thấy vật
+    SEARCH_GOTO --&gt; ALIGN: thấy vật
+    SEARCH_SWEEP --&gt; ALIGN: thấy vật
+    ALIGN --&gt; APPROACH: lệch dưới 0.03 trong 10 nhịp
+    APPROACH --&gt; TWIST: đúng độ sâu
+    TWIST --&gt; REACH: xoay cổ tay theo vật
+    REACH --&gt; GRASP: hạ mù 11 cm
+    GRASP --&gt; LIFT: chờ 1 s
+    LIFT --&gt; PLACE
+    PLACE --&gt; SEARCH_GOTO: mở kẹp</code></pre>
+<p><strong>Chỗ code lệch chú thích</strong>: <code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/include/config.h:40-48</code> ghi joint4 là pitch, joint5 là roll. URDF ngược lại (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:178-186</code>). Test <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/test/test_ibvs.py</code> dùng cấu hình cũ này nên xanh mà không kiểm robot hiện tại.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Trên sơ đồ, <code>/joint_states</code> cho biết tay thật đang ở đâu không?</summary>
+<p>Không. Khi controller đang chạy, <code>read()</code> chép <strong>chính lệnh vừa gửi</strong> vào trạng thái (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_hardware/src/arm_serial_hardware.cpp:315-326</code>). Dòng <code>S</code> từ ESP32 cũng chỉ là góc nó đang ra lệnh (<code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:224-232</code>) và chỉ được dùng trước khi kích hoạt. Servo hobby không báo vị trí. Servo kẹt, võng hay tuột bánh răng đều không hiện trên topic này.</p>
+</details>
+<h2 id="modules">R3.2. Giải phẫu thuật toán từng module<a class="headerlink" href="#modules" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>File</th>
+<th>Code làm gì</th>
+<th>Sai số so với lý thuyết hoặc thực tế</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FK</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/kinematics.py:70-82</code></td>
+<td>nhân ma trận theo URDF</td>
+<td><span class="arithmatex">\(10^{-17}\)</span> về số học, cm về tham số</td>
+</tr>
+<tr>
+<td>Jacobian</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/kinematics.py:84-99</code></td>
+<td>sai phân tiến, <span class="arithmatex">\(\varepsilon=10^{-6}\)</span></td>
+<td>cỡ <span class="arithmatex">\(10^{-6}\)</span>, đủ dùng</td>
+</tr>
+<tr>
+<td>Ma trận tương tác</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:22-28</code></td>
+<td>đúng công thức chuẩn</td>
+<td>phụ thuộc <span class="arithmatex">\(Z\)</span> ước lượng</td>
+</tr>
+<tr>
+<td>Luật IBVS</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:51-72</code></td>
+<td>DLS, trọng số, co theo khớp nhanh nhất</td>
+<td>dùng <span class="arithmatex">\(\mathbf L\)</span> hiện tại</td>
+</tr>
+<tr>
+<td>Độ sâu</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:226-246</code></td>
+<td>tia cắt mặt bàn</td>
+<td>sai theo <span class="arithmatex">\(f\)</span>, võng, trễ</td>
+</tr>
+<tr>
+<td>REACH</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/planner.py:35-72</code></td>
+<td>đường thẳng 4 mm, DLS 8 vòng</td>
+<td>chạy hở, không nhìn ảnh</td>
+</tr>
+<tr>
+<td>Hiệu chuẩn hand-eye</td>
+<td><strong>không có</strong></td>
+<td>số ước từ ảnh chụp trong URDF</td>
+<td>xem <a href="#handeye">R3.2.1</a></td>
+</tr>
+<tr>
+<td>Làm mượt</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/include/motion.h:7-24</code></td>
+<td>hình thang vận tốc</td>
+<td>đúng</td>
+</tr>
+<tr>
+<td>PWM</td>
+<td><code>ESP32Servo</code></td>
+<td>10 bit mặc định</td>
+<td><strong>1.76° mỗi nấc</strong>, xem <a href="#pwm">R3.2.5</a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="handeye">R3.2.1. Chuỗi eye-in-hand: transform tĩnh, chưa hiệu chuẩn<a class="headerlink" href="#handeye" title="Permanent link">&para;</a></h3>
+<p><strong>Tại sao cần.</strong> Muốn đổi "vật ở pixel (405, 335)" ra "vật ở đâu trên bàn", phải biết camera gắn vào <code>link5</code> ở đâu. Sai ở đây cộng thẳng vào mọi phép đo.</p>
+<p><strong>Giải phẫu.</strong> Repo không giải <span class="arithmatex">\(AX=XB\)</span>. URDF ghi hằng số <code>cam_x</code>, <code>cam_z</code> với chú thích là ước từ ảnh (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:32-40</code>). README đặt hiệu chuẩn vào mục "Nâng cao". Khi mọi góc bằng 0:</p>
+<div class="arithmatex">\[
+{}^{tool0}\mathbf T_{cam}=\begin{bmatrix}0&amp;1&amp;0&amp;-0.045\\-1&amp;0&amp;0&amp;0\\0&amp;0&amp;1&amp;-0.069\\0&amp;0&amp;0&amp;1\end{bmatrix}
+\]</div>
+<p>Trục quang song song với trục kẹp (<span class="arithmatex">\(z\)</span> trùng <span class="arithmatex">\(z\)</span>), camera nằm sau 45 mm và cao hơn đầu kẹp 69 mm.</p>
+<p><strong>Bằng chứng ngay trong repo rằng con số này sai.</strong> Tác giả đặt kẹp 11 cm thẳng trên chai rồi đọc pixel: <span class="arithmatex">\((405,335)\)</span>, tức lệch tâm ảnh <span class="arithmatex">\((85.7,\,95.4)\)</span> px (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:13</code>). Vật nằm trên trục kẹp, cách <code>tool0</code> 0.11 m, nên trong khung quang theo URDF nó phải ở</p>
+<div class="arithmatex">\[
+\mathbf p_{\text{URDF}}=(0,\ 0.045,\ 0.100+0.110-0.031)=(0,\ 0.045,\ 0.179)\ \text{m}
+\]</div>
+<p>còn theo pixel dạy với <span class="arithmatex">\(f=764\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf p_{\text{pixel}}=\frac{0.179}{764}(85.7,\ 95.4,\ 764)=(0.020,\ 0.022,\ 0.179)\ \text{m}
+\]</div>
+<p>Hai điểm này phải trùng nhau. Chúng lệch <strong>20 mm sang ngang và 23 mm theo trục còn lại</strong>. Nói theo góc: camera thật xoay cỡ 6.4° và 7.0° so với URDF, hoặc dịch từng ấy mm, hoặc cả hai. Một phép dạy không tách được hai khả năng, cần <span class="arithmatex">\(AX=XB\)</span>.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/repo_c_ibvs_lab.py</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">taught_point</span><span class="p">(</span><span class="n">cfg</span><span class="p">):</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="sd">"""Object on the gripper axis `reach_distance` below the finger tips, in the optical frame (m).</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="sd">    Returns (where the URDF puts it, where the taught pixel says it is)."""</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">z</span> <span class="o">=</span> <span class="mf">0.100</span> <span class="o">+</span> <span class="n">cfg</span><span class="p">[</span><span class="s2">"reach_distance"</span><span class="p">]</span> <span class="o">-</span> <span class="mf">0.031</span>                <span class="c1"># tool_l + reach - camera height above joint5</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">seen</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">cfg</span><span class="p">[</span><span class="s2">"target_offset_px"</span><span class="p">])</span> <span class="o">*</span> <span class="n">z</span> <span class="o">/</span> <span class="n">F_TRUE</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.045</span><span class="p">,</span> <span class="n">z</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">seen</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">seen</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">z</span><span class="p">])</span>
+</span></code></pre></div>
+<p><strong>Vì sao robot vẫn gắp trúng?</strong> Vì IBVS không dùng <span class="arithmatex">\({}^{tool0}\mathbf T_{cam}\)</span> để tính <strong>đích</strong>. Đích là pixel đã dạy, mà pixel đó đã chứa sẵn mọi sai lệch lắp ráp. <span class="arithmatex">\({}^{tool0}\mathbf T_{cam}\)</span> chỉ vào Jacobian (hướng đi, không phải điểm dừng) và vào độ sâu. Đổi lại, dạy một điểm chỉ đúng cho <strong>một</strong> chiều cao và <strong>một</strong> loại vật.</p>
+<p><strong>Nếu làm <span class="arithmatex">\(AX=XB\)</span> trên tay này thì được bao nhiêu?</strong> Đã chạy: 15 ảnh bàn cờ quanh tư thế tìm, nhiễu bàn cờ 0.3° và 1 mm, <span class="arithmatex">\(\mathbf A\)</span> tính từ góc <strong>ra lệnh</strong>, camera thấy góc <strong>thật</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Điều kiện</th>
+<th>Sai số xoay</th>
+<th>Sai số tịnh tiến</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PWM 16 bit, không võng</td>
+<td>0.60°</td>
+<td>2.9 mm</td>
+</tr>
+<tr>
+<td>như trên, khóa joint4 ở 0</td>
+<td>0.90°</td>
+<td>4.5 mm</td>
+</tr>
+<tr>
+<td>như trên, 30 ảnh, có joint4</td>
+<td>0.42°</td>
+<td>1.9 mm</td>
+</tr>
+<tr>
+<td>PWM 10 bit (firmware hiện tại)</td>
+<td><strong>2.33°</strong></td>
+<td>5.2 mm</td>
+</tr>
+<tr>
+<td>PWM 10 bit, vai võng 2°</td>
+<td>2.06°</td>
+<td>5.9 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc bảng này theo hai ý. Một: ngay cả hiệu chuẩn tệ nhất (5.9 mm) vẫn tốt hơn hiện trạng (30 mm) năm lần. Hai: <strong>sửa PWM trước rồi hãy hiệu chuẩn</strong>, vì nấc 1.76° đi thẳng vào <span class="arithmatex">\(\mathbf A\)</span>. Cho joint4 xoay trong lúc chụp, vì các trục còn lại đều là pitch hoặc yaw và chỉ kích thích được hai hướng quay.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/repo_c_ibvs_lab.py</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">board_views</span><span class="p">(</span><span class="n">robot</span><span class="p">,</span> <span class="n">board</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">wrist</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">spread</span><span class="o">=</span><span class="mf">0.35</span><span class="p">):</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""Joint vectors near the search pose that keep the board centre inside the picture at 0.12-0.35 m."""</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">out</span><span class="p">,</span> <span class="n">q0</span> <span class="o">=</span> <span class="p">[],</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">settings</span><span class="p">()[</span><span class="s2">"search_pose"</span><span class="p">])</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">n</span><span class="p">:</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>        <span class="n">q</span> <span class="o">=</span> <span class="n">q0</span> <span class="o">+</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="n">spread</span><span class="p">,</span> <span class="n">spread</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span> <span class="o">*</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span> <span class="k">if</span> <span class="n">wrist</span> <span class="k">else</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="n">lo</span> <span class="o">&lt;</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="n">hi</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="p">(</span><span class="n">robot</span><span class="o">.</span><span class="n">limits</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">ARM</span><span class="p">))):</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>            <span class="k">continue</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>        <span class="n">uv</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">robot</span><span class="o">.</span><span class="n">pixel</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">board</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>        <span class="k">if</span> <span class="mf">0.12</span> <span class="o">&lt;</span> <span class="n">z</span> <span class="o">&lt;</span> <span class="mf">0.35</span> <span class="ow">and</span> <span class="mi">80</span> <span class="o">&lt;</span> <span class="n">uv</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">560</span> <span class="ow">and</span> <span class="mi">80</span> <span class="o">&lt;</span> <span class="n">uv</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">400</span><span class="p">:</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">q</span><span class="p">)</span>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="k">return</span> <span class="n">out</span>
+</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>
+</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="k">def</span><span class="w"> </span><span class="nf">calibrate</span><span class="p">(</span><span class="n">robot</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="mi">15</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">wrist</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">bits</span><span class="o">=</span><span class="mi">16</span><span class="p">,</span> <span class="n">sag</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">sigma</span><span class="o">=</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="mf">0.3</span><span class="p">),</span> <span class="mf">0.001</span><span class="p">)):</span>
+</span><span id="__span-2-15"><a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">    </span><span class="sd">"""AX = XB on the arm of the repo. A comes from the commanded joints, the camera sees the real ones.</span>
+</span><span id="__span-2-16"><a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>
+</span><span id="__span-2-17"><a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="sd">    Returns the error of the camera pose on link5 (deg, mm)."""</span>
+</span><span id="__span-2-18"><a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>    <span class="kn">import</span><span class="w"> </span><span class="nn">handeye_axxb</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">he</span>
+</span><span id="__span-2-19"><a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>    <span class="n">rng</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="n">seed</span><span class="p">)</span>
+</span><span id="__span-2-20"><a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>    <span class="n">board</span> <span class="o">=</span> <span class="n">he</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">he</span><span class="o">.</span><span class="n">rot_exp</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">math</span><span class="o">.</span><span class="n">pi</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])),</span> <span class="p">[</span><span class="mf">0.24</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>
+</span><span id="__span-2-21"><a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a>    <span class="n">x_true</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">robot</span><span class="o">.</span><span class="n">tool</span><span class="o">.</span><span class="n">fk</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">ARM</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)))</span> <span class="o">@</span> <span class="n">robot</span><span class="o">.</span><span class="n">true_camera</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">5</span><span class="p">))</span>
+</span><span id="__span-2-22"><a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a>    <span class="n">hands</span><span class="p">,</span> <span class="n">cams</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
+</span><span id="__span-2-23"><a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a>    <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">board_views</span><span class="p">(</span><span class="n">robot</span><span class="p">,</span> <span class="n">board</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">wrist</span><span class="p">):</span>
+</span><span id="__span-2-24"><a id="__codelineno-2-24" name="__codelineno-2-24" href="#__codelineno-2-24"></a>        <span class="n">real</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">through_pwm</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">degrees</span><span class="p">(</span><span class="n">q</span><span class="p">)</span> <span class="o">+</span> <span class="mi">90</span><span class="p">,</span> <span class="n">bits</span><span class="p">)</span> <span class="o">-</span> <span class="mi">90</span><span class="p">)</span> <span class="o">+</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="n">sag</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-2-25"><a id="__codelineno-2-25" name="__codelineno-2-25" href="#__codelineno-2-25"></a>        <span class="n">hands</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">robot</span><span class="o">.</span><span class="n">tool</span><span class="o">.</span><span class="n">fk</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">ARM</span><span class="p">,</span> <span class="n">q</span><span class="p">))))</span>
+</span><span id="__span-2-26"><a id="__codelineno-2-26" name="__codelineno-2-26" href="#__codelineno-2-26"></a>        <span class="n">noise</span> <span class="o">=</span> <span class="n">he</span><span class="o">.</span><span class="n">make</span><span class="p">(</span><span class="n">he</span><span class="o">.</span><span class="n">rot_exp</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">sigma</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">3</span><span class="p">)),</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">sigma</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="mi">3</span><span class="p">))</span>
+</span><span id="__span-2-27"><a id="__codelineno-2-27" name="__codelineno-2-27" href="#__codelineno-2-27"></a>        <span class="n">cams</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">robot</span><span class="o">.</span><span class="n">true_camera</span><span class="p">(</span><span class="n">real</span><span class="p">))</span> <span class="o">@</span> <span class="n">board</span> <span class="o">@</span> <span class="n">noise</span><span class="p">)</span>
+</span><span id="__span-2-28"><a id="__codelineno-2-28" name="__codelineno-2-28" href="#__codelineno-2-28"></a>    <span class="n">x</span> <span class="o">=</span> <span class="n">he</span><span class="o">.</span><span class="n">park_martin</span><span class="p">(</span><span class="n">he</span><span class="o">.</span><span class="n">motion_pairs</span><span class="p">(</span><span class="n">hands</span><span class="p">,</span> <span class="n">cams</span><span class="p">))</span>
+</span><span id="__span-2-29"><a id="__codelineno-2-29" name="__codelineno-2-29" href="#__codelineno-2-29"></a>    <span class="k">return</span> <span class="n">he</span><span class="o">.</span><span class="n">error</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">x_true</span><span class="p">)</span>
+</span></code></pre></div>
+<h3 id="depth">R3.2.2. Từ pixel tới độ sâu<a class="headerlink" href="#depth" title="Permanent link">&para;</a></h3>
+<p><strong>Tại sao cần.</strong> Ảnh một camera không cho độ sâu. Code thay bằng hiểu biết: vật nằm trên bàn, ở cao độ đã biết <span class="arithmatex">\(h\)</span>.</p>
+<p><strong>Giải phẫu.</strong> Tia qua pixel <span class="arithmatex">\((u,v)\)</span> trong khung quang là <span class="arithmatex">\(\mathbf r=\bigl(\frac{u-c_x}{f},\frac{v-c_y}{f},1\bigr)\)</span>. Đổi sang <code>base_link</code> bằng <span class="arithmatex">\({}^{b}\mathbf R_c(\mathbf q)\)</span>, cắt mặt phẳng <span class="arithmatex">\(z=h\)</span>:</p>
+<div class="arithmatex">\[
+Z=\frac{h-p_{c,z}}{\bigl[{}^{b}\mathbf R_c\,\mathbf r\bigr]_z}
+\]</div>
+<p><span class="arithmatex">\(p_{c,z}\)</span> là độ cao camera (m). Thành phần thứ ba của <span class="arithmatex">\(\mathbf r\)</span> bằng 1 nên nghiệm chính là độ sâu dọc trục quang.</p>
+<p><strong>Sai số do <span class="arithmatex">\(f\)</span></strong> (đã chạy, tư thế tìm, camera cao 221 mm):</p>
+<table>
+<thead>
+<tr>
+<th>Pixel</th>
+<th><span class="arithmatex">\(f=764\)</span> (đã hiệu chuẩn)</th>
+<th><span class="arithmatex">\(f=600\)</span> (đang commit)</th>
+<th>Lệch</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tâm ảnh</td>
+<td>211.6 mm</td>
+<td>211.6 mm</td>
+<td>0</td>
+</tr>
+<tr>
+<td>(405.7, 335.4), điểm dạy</td>
+<td>203.5 mm</td>
+<td>201.3 mm</td>
+<td>−1.0 %</td>
+</tr>
+<tr>
+<td>(320, 100), mép trên</td>
+<td>224.9 mm</td>
+<td>228.8 mm</td>
+<td>+1.7 %</td>
+</tr>
+</tbody>
+</table>
+<p><span class="arithmatex">\(f\)</span> sai 21 % chỉ làm độ sâu sai 1 %, vì camera nhìn gần thẳng xuống. Nếu dùng cách đo theo bề rộng vật (<code>fx * object_width / w</code>, nhánh dự phòng) thì sai số sẽ là đúng 21 %.</p>
+<p><strong>Sai số do trễ</strong>: code ghép pixel <strong>cũ</strong> với <span class="arithmatex">\(\mathbf q\)</span> <strong>hiện tại</strong> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:182-190</code>, dùng giờ nhận chứ không dùng <code>header.stamp</code>). Header của ảnh có sẵn trong message (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/yolo_tracker_node.py:187-192</code>) nhưng bị bỏ qua.</p>
+<h3 id="ibvs">R3.2.3. Luật điều khiển IBVS<a class="headerlink" href="#ibvs" title="Permanent link">&para;</a></h3>
+<p><strong>Hình dung.</strong> Nhìn vật lệch phải thì đẩy camera sang phải cho tới khi vật về đúng chỗ. Ma trận tương tác nói "camera nhích thế này thì pixel chạy thế kia", Jacobian nói "khớp quay thế này thì camera nhích thế kia". Nhân lại rồi đảo ngược.</p>
+<p><strong>Giải phẫu</strong>, đúng như <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:51-72</code>:</p>
+<div class="arithmatex">\[
+\dot{\mathbf q}=-\lambda\,\bigl(\mathbf W\mathbf L\mathbf J_c\bigr)^{+}_{\mu}\,\mathbf W\,\mathbf e,\qquad
+\mathbf A^{+}_{\mu}=\mathbf A^\top(\mathbf A\mathbf A^\top+\mu^2\mathbf I)^{-1}
+\]</div>
+<p><span class="arithmatex">\(\mathbf e=(x-x^\star,\,y-y^\star,\,Z-Z^\star)\)</span>, <span class="arithmatex">\(\lambda=0.5\)</span> s⁻¹, <span class="arithmatex">\(\mu=0.03\)</span>, <span class="arithmatex">\(\mathbf W=\operatorname{diag}(1,1,0)\)</span> khi ALIGN và <span class="arithmatex">\(\mathbf I\)</span> khi APPROACH, <span class="arithmatex">\(\mathbf J_c\in\mathbb R^{6\times4}\)</span> vì joint4 bị khóa. Đích có dịch 25 mm về phía đế:</p>
+<div class="arithmatex">\[
+y^\star=\frac{95.4}{f}-\frac{0.025}{0.176}
+\]</div>
+<p>Số hạng thứ hai <strong>không</strong> chia cho <span class="arithmatex">\(f\)</span>, nên khi <span class="arithmatex">\(f\)</span> sai, đích lệch đi: với <span class="arithmatex">\(f=600\)</span>, <span class="arithmatex">\(y^\star=0.017\)</span>, với <span class="arithmatex">\(f=764\)</span>, <span class="arithmatex">\(y^\star=-0.017\)</span>. Đổi ra mm trên bàn: <span class="arithmatex">\(0.034\cdot0.176=6\)</span> mm. Đó là phần không tự triệt tiêu.</p>
+<p><strong>Có gần kỳ dị không?</strong> Giá trị kỳ dị (singular values) của <span class="arithmatex">\(\mathbf W\mathbf L\mathbf J_c\)</span>, đã chạy:</p>
+<table>
+<thead>
+<tr>
+<th>Tư thế</th>
+<th><span class="arithmatex">\(\sigma_1\)</span></th>
+<th><span class="arithmatex">\(\sigma_2\)</span></th>
+<th><span class="arithmatex">\(\sigma_3\)</span></th>
+<th>Tỉ lệ giữ lại sau DLS ở <span class="arithmatex">\(\sigma_3\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tìm vật</td>
+<td>1.72</td>
+<td>1.08</td>
+<td>0.161</td>
+<td>96.7 %</td>
+</tr>
+<tr>
+<td>Trước khi gắp, 0.23 m</td>
+<td>1.74</td>
+<td>1.63</td>
+<td>0.207</td>
+<td>97.9 %</td>
+</tr>
+</tbody>
+</table>
+<p><span class="arithmatex">\(\sigma_3\)</span> nhỏ vì hàng <span class="arithmatex">\(Z\)</span> có đơn vị mét còn hai hàng kia không đơn vị, không phải vì tay gần kỳ dị. <span class="arithmatex">\(\mu=0.03\)</span> gần như không ảnh hưởng. An toàn trong vùng làm việc này.</p>
+<p><strong>Giới hạn khớp mới là vấn đề.</strong> Tư thế tìm có joint5 ở 1.45 rad, giới hạn 1.571 rad. Đã chạy với vật đặt ở các khoảng cách khác nhau:</p>
+<table>
+<thead>
+<tr>
+<th>Khoảng cách tới đế</th>
+<th>Kết quả</th>
+<th>joint5 cách giới hạn</th>
+<th>Kẹp nghiêng khỏi phương đứng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.17 m</td>
+<td><strong>không hội tụ, đứng mãi</strong></td>
+<td>4.3°</td>
+<td></td>
+</tr>
+<tr>
+<td>0.19 m</td>
+<td>được, 3.0 s</td>
+<td>4.5°</td>
+<td>9.5°</td>
+</tr>
+<tr>
+<td>0.23 m</td>
+<td>được, 2.7 s</td>
+<td>13.8°</td>
+<td>15.7°</td>
+</tr>
+<tr>
+<td>0.27 m</td>
+<td>được, 6.6 s</td>
+<td>25.6°</td>
+<td>22.9°</td>
+</tr>
+</tbody>
+</table>
+<p>Ở 0.17 m, <code>avoid_limits</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:31-48</code>) loại joint5 ra, ba khớp còn lại không đủ giảm sai số độ sâu. ALIGN và APPROACH <strong>không có thời gian chờ tối đa</strong> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:478-517</code>), nên tay đứng yên vô hạn trên một vật vẫn nhìn thấy rõ.</p>
+<h3 id="servo-ratio">R3.2.4. Vì sao Servo chỉ chạy một phần tư tốc độ<a class="headerlink" href="#servo-ratio" title="Permanent link">&para;</a></h3>
+<p><strong>Tại sao cần.</strong> Tác giả đo thấy tay chạy chậm khoảng 4 lần so với lệnh, ghi đúng nguyên nhân là "Servo lọc và đọc lại bước của chính nó", rồi chữa bằng <code>jog_scale: 3.5</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:11</code>). Chú thích đó chưa cho biết con số 4 từ đâu ra. Không tính được thì không biết khi nào nó đổi.</p>
+<p><strong>Hình dung.</strong> Mỗi 34 ms, Servo hỏi "tay đang ở đâu", cộng một bước nhỏ rồi ra lệnh. Câu trả lời tới trễ nên luôn là vị trí cũ. Bước tiếp theo vì vậy đè lên một phần bước trước.</p>
+<p><strong>Giải phẫu.</strong> Trong mã Humble, <code>internalServoUpdate</code> bắt đầu mỗi chu kỳ từ <strong>trạng thái đo được</strong>, cộng <span class="arithmatex">\(\delta=\dot q\,T_s\)</span>, rồi cho qua bộ lọc Butterworth bậc nhất hệ số <span class="arithmatex">\(c=1.5\)</span>:</p>
+<div class="arithmatex">\[
+x_k=y_{k-1-n}+\delta,\qquad y_k=\frac{x_k+x_{k-1}-(1-c)\,y_{k-1}}{1+c}
+\]</div>
+<p><span class="arithmatex">\(n\)</span> là độ trễ của <code>/joint_states</code> tính bằng chu kỳ. Ở tốc độ đều, mỗi chu kỳ <span class="arithmatex">\(y\)</span> tăng <span class="arithmatex">\(p\)</span>. Thay <span class="arithmatex">\(y_{k-1}=y-p\)</span>, <span class="arithmatex">\(x_k=y-(1+n)p+\delta\)</span>, <span class="arithmatex">\(x_{k-1}=x_k-p\)</span> vào:</p>
+<div class="arithmatex">\[
+(1+c)y=2y-2(1+n)p+2\delta-p-(1-c)(y-p)
+\]</div>
+<p>Các số hạng <span class="arithmatex">\(y\)</span> triệt tiêu, còn <span class="arithmatex">\(p\,(2+2n+c)=2\delta\)</span>. Vậy</p>
+<div class="arithmatex">\[
+\boxed{\ \frac{p}{\delta}=\frac{1}{1+n+c/2}=\frac{1}{1.75+n}\ }
+\]</div>
+<p><strong>Ví dụ số</strong> (đã chạy với đủ lịch của controller 50 Hz, Servo 34 ms):</p>
+<table>
+<thead>
+<tr>
+<th>Trễ <code>/joint_states</code></th>
+<th>Tốc độ thật / lệnh</th>
+<th>Nhân 3.5 thành</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>1/2.97</td>
+<td>1.18</td>
+</tr>
+<tr>
+<td>20 ms</td>
+<td>1/3.41</td>
+<td>1.03</td>
+</tr>
+<tr>
+<td>30 ms</td>
+<td><strong>1/3.80</strong></td>
+<td>0.92</td>
+</tr>
+<tr>
+<td>50 ms</td>
+<td>1/4.22</td>
+<td>0.83</td>
+</tr>
+</tbody>
+</table>
+<p>Khớp với "khoảng 1/4" tác giả đo. Hệ quả: <strong>hệ số khuếch đại vòng kín phụ thuộc vào độ trễ của một topic</strong>. Máy bận hơn thì tay chậm hơn, máy nhanh hơn thì tay nhanh hơn 18 %.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/repo_c_ibvs_lab.py</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">servo_ratio</span><span class="p">(</span><span class="n">lag</span><span class="p">):</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="sd">"""Steady speed / commanded speed of MoveIt Servo (Humble) that reads its own position `lag` cycles late.</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="sd">    x[k] = y[k-1-lag] + delta,  y[k] = 0.4 x[k] + 0.4 x[k-1] + 0.2 y[k-1]   (Butterworth, coefficient 1.5)</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="sd">    """</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="k">return</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="p">(</span><span class="mf">1.75</span> <span class="o">+</span> <span class="n">lag</span><span class="p">)</span>
+</span></code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">Singularity threshold không có tác dụng ở đây</p>
+<p><code>servo.yaml</code> đặt ngưỡng kỳ dị 17 và 30 (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_moveit_config/config/servo.yaml:30-31</code>). Trong <code>servo_calcs.cpp</code> nhánh <code>humble</code>, phép giảm tốc gần kỳ dị chỉ có trong nhánh Twist. IBVS gửi <code>JointJog</code>, đi nhánh khác. Hai con số này không bảo vệ gì. Giới hạn khớp và vận tốc thì vẫn có hiệu lực.</p>
+</div>
+<h3 id="pwm">R3.2.5. Từ góc ra PWM: nấc 1.76°<a class="headerlink" href="#pwm" title="Permanent link">&para;</a></h3>
+<p><strong>Tại sao cần.</strong> Đây là giới hạn chính xác lớn nhất của tay, và nó nằm trong một hằng số mặc định của thư viện.</p>
+<p><strong>Giải phẫu.</strong> <code>write_servo</code> tính micro giây rồi cắt thành số nguyên (<code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:79-83</code>), tức nấc 1 µs hay 0.09°. Nhưng <code>ESP32Servo</code> 3.0.5 mặc định bộ đếm <strong>10 bit</strong> cho chu kỳ 20 ms (<code>DEFAULT_TIMER_WIDTH 10</code>), và firmware không gọi <code>setTimerWidth</code>:</p>
+<div class="arithmatex">\[
+\Delta t=\frac{20\,000}{2^{10}}=19.53\ \mu\text{s},\qquad
+\Delta\theta=\frac{19.53}{2000/180}=1.758°
+\]</div>
+<p><strong>Ví dụ số</strong> (đã chạy): một nấc của joint2 ở tư thế gắp dịch đầu kẹp <span class="arithmatex">\(0.0307\ \text{rad}\cdot0.238\ \text{m}=7.3\)</span> mm.</p>
+<table>
+<thead>
+<tr>
+<th>Độ rộng bộ đếm</th>
+<th>Nấc góc</th>
+<th>95 % sai số đầu kẹp dưới</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 bit (hiện tại)</td>
+<td>1.758°</td>
+<td>14.5 mm</td>
+</tr>
+<tr>
+<td>12 bit</td>
+<td>0.440°</td>
+<td></td>
+</tr>
+<tr>
+<td>16 bit</td>
+<td>0.027°</td>
+<td><strong>0.85 mm</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Con số 14.5 mm gồm cả phần lệch trung bình do cắt xuống (floor), phần này được hấp thụ một phần khi hiệu chuẩn điểm 0. Độ phân tán còn lại 1.7 đến 2.6 mm mỗi trục thì không.</p>
+<div class="language-diff highlight"><span class="filename">firmware/esp32_arm_controller/src/main.cpp</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="gi">+    servos[i].setTimerWidth(16);          // trước attach(); 0.027° mỗi nấc thay cho 1.76°</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w"> </span>    servos[i].attach(SERVOS[i].pin, ...);
+</span></code></pre></div>
+<p>Diff này là <code>[Đề xuất mới - chưa có trong repo gốc]</code>, suy từ mã nguồn thư viện, <strong>chưa</strong> nạp vào ESP32. Servo hobby có vùng chết riêng cỡ 2 đến 5 µs (0.2° đến 0.5°), nên lợi ích thật dừng ở đó.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/repo_c_ibvs_lab.py</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">pwm_step</span><span class="p">(</span><span class="n">bits</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">period_us</span><span class="o">=</span><span class="mf">20000.0</span><span class="p">,</span> <span class="n">us_per_deg</span><span class="o">=</span><span class="mf">2000.0</span> <span class="o">/</span> <span class="mf">180.0</span><span class="p">):</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="sd">"""Smallest angle step (deg) of a servo driven by an LEDC timer of `bits` bits at 50 Hz."""</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="k">return</span> <span class="n">period_us</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">**</span> <span class="n">bits</span> <span class="o">/</span> <span class="n">us_per_deg</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">through_pwm</span><span class="p">(</span><span class="n">deg</span><span class="p">,</span> <span class="n">bits</span><span class="p">,</span> <span class="n">min_us</span><span class="o">=</span><span class="mf">500.0</span><span class="p">,</span> <span class="n">us_per_deg</span><span class="o">=</span><span class="mf">2000.0</span> <span class="o">/</span> <span class="mf">180.0</span><span class="p">,</span> <span class="n">period_us</span><span class="o">=</span><span class="mf">20000.0</span><span class="p">):</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="w">    </span><span class="sd">"""write_servo() of the firmware followed by usToTicks() of ESP32Servo: both truncate."""</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="n">us</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">min_us</span> <span class="o">+</span> <span class="n">us_per_deg</span> <span class="o">*</span> <span class="n">deg</span><span class="p">)</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    <span class="n">tick</span> <span class="o">=</span> <span class="n">period_us</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">**</span> <span class="n">bits</span>
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">us</span> <span class="o">/</span> <span class="n">tick</span><span class="p">)</span> <span class="o">*</span> <span class="n">tick</span> <span class="o">-</span> <span class="n">min_us</span><span class="p">)</span> <span class="o">/</span> <span class="n">us_per_deg</span>
+</span></code></pre></div>
+<h3 id="reach">R3.2.6. Hạ mù và gắp<a class="headerlink" href="#reach" title="Permanent link">&para;</a></h3>
+<p><code>plan_line</code> chia 11 cm thành đoạn 4 mm, mỗi đoạn lặp DLS 8 lần với ràng buộc vị trí và một ràng buộc mềm giữ góc chúc (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/planner.py:35-72</code>). <code>time_path</code> gán thời gian theo <span class="arithmatex">\(s(\tau)=3\tau^2-2\tau^3\)</span>, vận tốc đỉnh <span class="arithmatex">\(1.5\,d/T\)</span> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/planner.py:132-151</code>). Cả đoạn này chạy <strong>hở</strong>: không nhìn ảnh, không biết servo có theo kịp không.</p>
+<p>Sau đó kẹp đóng theo góc cho trước của từng loại vật và chờ 1 s (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:527</code>). Không dòng điện, không công tắc, không kiểm tra lại bằng ảnh. Gắp trượt thì robot vẫn mang không khí tới chỗ thả.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Camera bị va, lệch thêm 5°. IBVS còn gắp trúng không?</summary>
+<p>Không: pixel đã dạy không còn ứng với vị trí cũ. Vòng kín vẫn hội tụ đẹp, về <strong>sai chỗ</strong>. Phải dạy lại hoặc hiệu chuẩn lại.</p>
+</details>
+<details>
+<summary><code>jog_scale</code> bằng 3.5 đúng trên laptop A. Chuyển sang Raspberry Pi chậm hơn thì sao?</summary>
+<p>Trễ <code>/joint_states</code> tăng, tỉ số giảm, tay chậm hơn. Không nguy hiểm nhưng <code>align_cycles</code> và thời gian chu kỳ đổi theo.</p>
+</details>
+<details>
+<summary>Vì sao tăng độ phân giải ảnh không cải thiện độ chính xác gắp?</summary>
+<p>Một pixel ở <span class="arithmatex">\(Z=0.18\)</span> m là 0.24 mm. Sai số PWM là 7 mm mỗi nấc, sai số lắp camera 20 đến 30 mm. Pixel không phải nút thắt.</p>
+</details>
+<h2 id="frames-time">R3.3. Hệ tọa độ, QoS, tần số và đồng bộ thời gian<a class="headerlink" href="#frames-time" title="Permanent link">&para;</a></h2>
+<p><strong>Quy ước</strong></p>
+<table>
+<thead>
+<tr>
+<th>Kiểm tra</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>REP-103: khung quang <span class="arithmatex">\(z\)</span> ra trước, <span class="arithmatex">\(x\)</span> phải, <span class="arithmatex">\(y\)</span> xuống</td>
+<td>đúng, qua <code>rpy(−π/2, 0, −π/2)</code></td>
+</tr>
+<tr>
+<td>Hậu tố <code>_optical_frame</code></td>
+<td>đúng</td>
+</tr>
+<tr>
+<td>Đơn vị rad, m trên topic; độ chỉ ở giao thức serial nội bộ</td>
+<td>đúng</td>
+</tr>
+<tr>
+<td>TF do <code>robot_state_publisher</code> phát</td>
+<td>đúng, nhưng <code>ibvs_node</code> <strong>không dùng TF</strong>, tự tính FK từ URDF</td>
+</tr>
+<tr>
+<td><code>header.stamp</code> của ảnh</td>
+<td>có, bị bỏ qua ở <code>ibvs_node</code></td>
+</tr>
+<tr>
+<td>Bàn trong planning scene</td>
+<td>không có</td>
+</tr>
+</tbody>
+</table>
+<p>Tự tính FK thay vì hỏi TF tránh được lỗi <code>ExtrapolationException</code>, đổi lại mất khả năng tra "tay ở đâu <strong>lúc chụp ảnh</strong>". Đó chính là thứ cần để bù trễ.</p>
+<p><strong>QoS</strong>: ảnh, <code>camera_info</code> và <code>/ultrasonic/range</code> dùng <code>sensor_data</code> (best effort), mất khung thì lấy khung sau, đúng. <code>/vision/target</code> và <code>/joint_states</code> reliable depth 10. <code>/robot_description</code> latched. <code>yolo_tracker_node</code> chỉ xử lý <strong>khung mới nhất</strong> (timer 5 ms), nên GPU chậm không làm hàng đợi dài ra. Đây là thiết kế tốt.</p>
+<p><strong>Chuỗi trễ</strong> từ lúc vật dịch tới lúc servo quay:</p>
+<table>
+<thead>
+<tr>
+<th>Khâu</th>
+<th>Nhịp</th>
+<th>Trễ trung bình</th>
+<th>Nguồn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Phơi sáng, USB, giải nén MJPEG</td>
+<td>18.5 Hz thực</td>
+<td>27 ms chờ khung + khoảng 60 ms</td>
+<td>nhật ký (nhịp), giả định (60)</td>
+</tr>
+<tr>
+<td>YOLO và ByteTrack</td>
+<td></td>
+<td>13 ms</td>
+<td>nhật ký</td>
+</tr>
+<tr>
+<td><code>ibvs_node</code></td>
+<td>30 Hz</td>
+<td>17 ms</td>
+<td>đọc code</td>
+</tr>
+<tr>
+<td>Lọc jog EMA 0.35</td>
+<td>30 Hz</td>
+<td>62 ms</td>
+<td><span class="arithmatex">\(T(1-\alpha)/\alpha\)</span></td>
+</tr>
+<tr>
+<td>MoveIt Servo</td>
+<td>34 ms</td>
+<td>17 ms</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_moveit_config/config/servo.yaml:13</code></td>
+</tr>
+<tr>
+<td>Controller và serial</td>
+<td>50 Hz, dòng J 4.3 ms</td>
+<td>14 ms</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_bringup/config/controllers.yaml</code></td>
+</tr>
+<tr>
+<td><code>smooth_step</code></td>
+<td>100 Hz</td>
+<td>5 ms</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:208-222</code></td>
+</tr>
+<tr>
+<td>Khung PWM kế tiếp</td>
+<td>50 Hz</td>
+<td>10 ms</td>
+<td>phần cứng</td>
+</tr>
+<tr>
+<td>Servo</td>
+<td><span class="arithmatex">\(\tau\approx40\)</span> ms</td>
+<td>40 ms</td>
+<td>giả định</td>
+</tr>
+<tr>
+<td><strong>Tổng</strong></td>
+<td></td>
+<td><strong>khoảng 265 ms</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trễ này có đáng ngại không?</strong> Vòng kín gần như một bộ tích phân <span class="arithmatex">\(\lambda_e/s\)</span> với <span class="arithmatex">\(\lambda_e=0.5\cdot3.5\cdot0.263=0.46\)</span> s⁻¹. Dự trữ pha với trễ <span class="arithmatex">\(T_d\)</span> là <span class="arithmatex">\(90°-\lambda_eT_d\cdot57.3°=90°-7°=83°\)</span>. Dư rất nhiều: tay đang chạy <strong>chậm hơn cần thiết</strong> cỡ 4 lần. Đã chạy, vật cách 0.25 m, lệch ngang 5 cm:</p>
+<table>
+<thead>
+<tr>
+<th><code>jog_scale</code></th>
+<th>ALIGN + APPROACH</th>
+<th>Vọt lố</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.5 (hiện tại)</td>
+<td>6.7 s</td>
+<td>0</td>
+</tr>
+<tr>
+<td>7</td>
+<td>3.3 s</td>
+<td>0.3 %</td>
+</tr>
+<tr>
+<td>14</td>
+<td>2.6 s</td>
+<td>30 %</td>
+</tr>
+<tr>
+<td>14, có bù trễ bằng <code>header.stamp</code></td>
+<td><strong>1.8 s</strong></td>
+<td>5 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Băng thông serial</strong>: dòng <code>J</code> 50 byte × 50 Hz = 2500 B/s, chiều về 2660 B/s, trên 11 520 B/s của 115 200 baud. Dùng 23 %. Không nghẽn. Trong 15 ms <code>pulseIn</code> chặn, tối đa 173 byte dồn vào bộ đệm 256 byte, không tràn.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao bù trễ cần lưu lịch sử góc khớp chứ không chỉ cần biết độ trễ?</summary>
+<p>Pixel ứng với pose camera <strong>lúc chụp</strong>. Phải lấy <span class="arithmatex">\(\mathbf q\)</span> tại thời điểm đó để dựng điểm trên bàn, rồi chiếu điểm ấy về camera hiện tại. Biết trễ 200 ms mà không có <span class="arithmatex">\(\mathbf q(t-0.2)\)</span> thì không làm được bước đầu. Trong ROS 2, việc này là <code>lookup_transform("base_link", "camera_optical_frame", msg.header.stamp)</code>.</p>
+</details>
+<h2 id="faults">R3.4. Lỗi tiềm ẩn, nút thắt và trường hợp biên<a class="headerlink" href="#faults" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Lỗi</th>
+<th>Vị trí</th>
+<th>Hậu quả</th>
+<th>Loại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>PWM 10 bit mặc định</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:79-83</code>, <code>ESP32Servo</code></td>
+<td>7 mm mỗi nấc ở vai</td>
+<td>đã chạy mô hình</td>
+</tr>
+<tr>
+<td>2</td>
+<td>ALIGN, APPROACH không có timeout</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:478-517</code></td>
+<td>vật gần hơn 0.18 m: tay đứng mãi</td>
+<td>đã chạy</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Camera pose ước lượng</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:32-40</code></td>
+<td>lệch 20 và 23 mm</td>
+<td>tính từ số liệu repo</td>
+</tr>
+<tr>
+<td>4</td>
+<td><span class="arithmatex">\(f=600\)</span> thay vì 764 đang commit</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_bringup/config/wrist_camera.yaml</code></td>
+<td>lệch thêm khoảng 6 mm hướng kính</td>
+<td>đã chạy</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Vai võng 2°</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:253</code></td>
+<td>đầu kẹp thấp 7.7 mm</td>
+<td>lời tác giả</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Không xác nhận đã gắp</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:527</code></td>
+<td>mang không khí đi thả</td>
+<td>đọc code</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Rút cáp serial, <code>read()</code> vẫn trả OK</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_hardware/src/arm_serial_hardware.cpp:309-333</code></td>
+<td>controller chạy tiếp, chỉ có log</td>
+<td>đọc code</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Gói <code>J</code> không checksum, dùng <code>atof</code></td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:165-188</code></td>
+<td>một ký tự hỏng thành một góc khác</td>
+<td>đọc code</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Watchdog chỉ canh <code>controller_manager</code></td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_hardware/src/arm_serial_hardware.cpp:336-358</code></td>
+<td><code>ibvs_node</code> chết, tay giữ lệnh cuối</td>
+<td>đọc code</td>
+</tr>
+<tr>
+<td>10</td>
+<td>Bàn không có trong planning scene</td>
+<td>C-06</td>
+<td>chỉ còn <code>min_tool_z</code> bảo vệ</td>
+<td>đọc code</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Camera và tấm xanh không có collision</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:219-228</code></td>
+<td>MoveIt cho phép camera đâm vào tay hoặc bàn</td>
+<td>đọc code</td>
+</tr>
+<tr>
+<td>12</td>
+<td><code>rot_log</code> kỳ dị ở 180°</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/kinematics.py:24-31</code></td>
+<td>chỉ ảnh hưởng nếu dùng lại cho hand-eye</td>
+<td>đọc code</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hai lỗi bù nhau.</strong> Đã chạy 10 vật ngẫu nhiên từ 0.215 đến 0.25 m, camera đặt đúng chỗ đã dạy:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Sai hướng kính</th>
+<th>Sai ngang</th>
+<th>Cao độ đầu kẹp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Như repo: <span class="arithmatex">\(f=600\)</span>, 10 bit, võng 2°</td>
+<td>+3.9 ± 2.0 mm</td>
+<td>+2.9 ± 2.6 mm</td>
+<td>18.0 ± 1.1 mm</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(f=764\)</span>, 10 bit, võng 2°</td>
+<td>−4.0 ± 2.6 mm</td>
+<td>+3.2 ± 2.8 mm</td>
+<td>17.2 ± 1.3 mm</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(f=764\)</span>, <strong>16 bit</strong>, võng 2°</td>
+<td>+2.3 ± 1.5 mm</td>
+<td>−0.6 ± 0.5 mm</td>
+<td><strong>13.2 ± 0.4 mm</strong></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(f=764\)</span>, 16 bit, đã bù võng</td>
+<td>+1.0 ± 2.6 mm</td>
+<td>+0.3 ± 0.6 mm</td>
+<td>20.6 ± 0.3 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Cao độ mong muốn là 20 mm. PWM 10 bit cắt xuống làm mọi góc nhỏ đi trung bình 0.88°, <strong>nâng</strong> đầu kẹp khoảng 4 mm (17.2 so với 13.2), che bớt 7.7 mm võng. Nâng PWM lên 16 bit mà không bù võng thì đầu kẹp hạ từ 17 xuống 13 mm, gần mặt bàn hơn. <strong>Phải sửa hai thứ cùng lúc.</strong> Trên robot thật, phần lệch trung bình có thể đã nằm trong hiệu chuẩn điểm 0, nên hãy đo lại cao độ sau mỗi bước.</p>
+<p><strong>Đã kiểm tra, không phải lỗi</strong>: tràn bộ đệm UART (173 &lt; 256 byte); <code>millis()</code> tràn sau 49.7 ngày (trừ kiểu không dấu); giật khi khởi động lại (NVS và RTC lưu tư thế, <code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:123-159</code>); vượt giới hạn khớp ở ESP32 (kẹp lại ở <code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:51-59</code>).</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Bạn nạp firmware 16 bit và ngay lần chạy đầu kẹp chạm bàn. Firmware mới sai chỗ nào?</summary>
+<p>Không sai. Nó bỏ đi một sai số có hướng nâng tay lên, làm lộ sai số võng. Đặt <code>min_tool_z</code> lên 0.028 tạm thời, đo lại điểm 0 của từng servo, rồi thêm bù võng.</p>
+</details>
+<h2 id="roadmap">R3.5. Lộ trình nâng cấp 3 cấp độ<a class="headerlink" href="#roadmap" title="Permanent link">&para;</a></h2>
+<p>Mọi mục V1, V2 là <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Mảng</th>
+<th>Baseline</th>
+<th>V1, sửa nhanh</th>
+<th>V2, chuyên sâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PWM</td>
+<td>10 bit</td>
+<td><code>setTimerWidth(16)</code></td>
+<td>servo bus có phản hồi vị trí (STS3215)</td>
+</tr>
+<tr>
+<td>Võng</td>
+<td>không bù</td>
+<td>cộng <span class="arithmatex">\(\delta_2=k\,\cos(\cdot)\)</span> theo mô-men tĩnh</td>
+<td>mô hình trọng lực đầy đủ (<a href="../../book/02_kinematics_dynamics/#dynamics">mục 02.7</a>)</td>
+</tr>
+<tr>
+<td>Nội tham số</td>
+<td><span class="arithmatex">\(f=600\)</span></td>
+<td>commit file đã hiệu chuẩn, <code>image_proc</code> khử méo</td>
+<td>tự hiệu chuẩn định kỳ</td>
+</tr>
+<tr>
+<td>Hand-eye</td>
+<td>ước từ ảnh chụp</td>
+<td><code>easy_handeye2</code> với ChArUco, 20 đến 30 ảnh có joint4</td>
+<td>tối ưu đồng thời hand-eye và điểm 0 khớp</td>
+</tr>
+<tr>
+<td>Trễ</td>
+<td>bỏ qua</td>
+<td>TF tại <code>header.stamp</code>, <code>jog_scale</code> 14</td>
+<td>dự đoán bằng Kalman trên vật chuyển động</td>
+</tr>
+<tr>
+<td>Servo</td>
+<td>chia 4 rồi nhân 3.5</td>
+<td>tự tích phân lệnh, gửi thẳng JTC</td>
+<td>MPC trên khớp với giới hạn cứng</td>
+</tr>
+<tr>
+<td>Dừng khi kẹt</td>
+<td>không</td>
+<td>timeout 15 s ở ALIGN và APPROACH</td>
+<td>chọn lại tư thế tìm theo vùng làm việc</td>
+</tr>
+<tr>
+<td>Xác nhận gắp</td>
+<td>không</td>
+<td>nhìn lại sau LIFT: vật còn ở vị trí cũ là trượt</td>
+<td>đo dòng servo kẹp</td>
+</tr>
+</tbody>
+</table>
+<h3 id="r351-v1-bu-tre-anh">R3.5.1. V1, bù trễ ảnh<a class="headerlink" href="#r351-v1-bu-tre-anh" title="Permanent link">&para;</a></h3>
+<p><strong>Toán thay đổi.</strong> Với <span class="arithmatex">\(t_0\)</span> là <code>header.stamp</code>:</p>
+<div class="arithmatex">\[
+{}^b\mathbf p={}^b\mathbf T_c(\mathbf q(t_0))\,Z\,\mathbf r(u,v),\qquad
+{}^c\mathbf p(t)={}^b\mathbf T_c(\mathbf q(t))^{-1}\,{}^b\mathbf p
+\]</div>
+<p>rồi dùng <span class="arithmatex">\({}^c\mathbf p(t)\)</span> thay cho pixel đo. Mô phỏng tra <span class="arithmatex">\(\mathbf q\)</span> sớm hơn <code>header.stamp</code> thêm 50 ms, vì tay thật chạy sau lệnh cỡ đó và servo không báo vị trí. Con số này phải đo trên robot. <strong>File</strong>: <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:182-190</code> và <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:254-264</code>. <strong>Lợi ích đo trong mô phỏng</strong>: 6.7 → 1.8 s cho ALIGN và APPROACH. <strong>Chi phí</strong>: một lần FK và một deque 1 s.</p>
+<h3 id="r352-v1-bo-vong-oc-lai-cua-servo">R3.5.2. V1, bỏ vòng đọc lại của Servo<a class="headerlink" href="#r352-v1-bo-vong-oc-lai-cua-servo" title="Permanent link">&para;</a></h3>
+<p>Tự tích phân <span class="arithmatex">\(\mathbf q^{cmd}_{k+1}=\mathbf q^{cmd}_k+\dot{\mathbf q}\,T\)</span> và gửi <code>JointTrajectory</code> một điểm, giống cách <code>follow_path</code> đang làm. Tỉ số tốc độ thành đúng 1, <code>jog_scale</code> về 1. <strong>Mất gì</strong>: kiểm tra va chạm 10 Hz và giới hạn khớp của Servo. Phải tự kẹp giới hạn (đã có <code>avoid_limits</code>) và giữ bàn, camera trong một bộ kiểm tra khác. Nếu chưa làm được phần đó thì giữ Servo.</p>
+<h3 id="r353-v1-bu-vong">R3.5.3. V1, bù võng<a class="headerlink" href="#r353-v1-bu-vong" title="Permanent link">&para;</a></h3>
+<p>Mô-men tĩnh ở vai <span class="arithmatex">\(\tau_2=g\sum_i m_i\,x_i(\mathbf q)\)</span>, với <span class="arithmatex">\(x_i\)</span> (m) là khoảng cách ngang từ trục vai tới trọng tâm khâu <span class="arithmatex">\(i\)</span>. Servo hobby có độ cứng <span class="arithmatex">\(K_s\)</span>, góc võng <span class="arithmatex">\(\delta_2=\tau_2/K_s\)</span>. Chỉ cần <strong>một</strong> hằng số <span class="arithmatex">\(k\)</span> khớp từ 3 đến 5 tư thế:</p>
+<div class="arithmatex">\[
+q_2^{cmd}=q_2-k\,x_{\text{tool}}(\mathbf q)
+\]</div>
+<p><strong>Ví dụ số</strong>: võng 2° ở <span class="arithmatex">\(x_{\text{tool}}=0.22\)</span> m cho <span class="arithmatex">\(k=0.0349/0.22=0.159\)</span> rad/m. Ở 0.15 m phải bù 1.36°.</p>
+<h3 id="r354-v2-toi-uu-ong-thoi">R3.5.4. V2, tối ưu đồng thời<a class="headerlink" href="#r354-v2-toi-uu-ong-thoi" title="Permanent link">&para;</a></h3>
+<p>Gộp sai lệch điểm 0 của 5 khớp <span class="arithmatex">\(\boldsymbol\delta\)</span> và <span class="arithmatex">\(\mathbf X\)</span> vào một bài toán bình phương tối thiểu:</p>
+<div class="arithmatex">\[
+\min_{\mathbf X,\mathbf Y,\boldsymbol\delta}\sum_i\bigl\lVert\log\bigl(\mathbf Y^{-1}\,\mathbf T_{fk}(\mathbf q_i+\boldsymbol\delta)\,\mathbf X\,\mathbf B_i\bigr)\bigr\rVert^2_{\boldsymbol\Sigma}
+\]</div>
+<p>17 ẩn, mỗi ảnh cho 6 phương trình. <span class="arithmatex">\(\delta_1\)</span> không quan sát được (xoay cả đế lẫn bàn cờ cho cùng ảnh), phải cố định. Cách giải từng bước có ở <a href="../../book/06_perception_microros/#hand-eye">mục 06.3</a>. Chi phí: vài giây trên laptop, làm một lần sau mỗi lần tháo lắp.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Thứ tự nào đúng: hand-eye trước hay PWM 16 bit trước?</summary>
+<p>PWM trước. Hand-eye lấy <span class="arithmatex">\(\mathbf A\)</span> từ góc ra lệnh, nấc 1.76° làm sai số xoay tăng từ 0.60° lên 2.33°.</p>
+</details>
+<details>
+<summary>Vì sao tăng <code>jog_scale</code> lên 14 mà không bù trễ là ý tồi?</summary>
+<p>Vọt lố 30 %. Vòng kín vẫn hội tụ nhưng vật có thể ra khỏi khung hình lúc camera đang ở thấp, và trạng thái máy quay về SEARCH_GOTO.</p>
+</details>
+<h2 id="benchmark">R3.6. Giao thức đo và so sánh<a class="headerlink" href="#benchmark" title="Permanent link">&para;</a></h2>
+<p><strong>Tại sao cần.</strong> Repo chưa có con số tỉ lệ gắp nào. Không có mốc thì không biết một bản sửa làm tốt lên hay chỉ đổi sang một kiểu trượt khác.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Định nghĩa</th>
+<th>Bài chạy</th>
+<th>Hiện có</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tỉ lệ gắp</td>
+<td>số lần vật còn trong kẹp ở PLACE chia số lần thử, kèm khoảng Wilson 95 %</td>
+<td>5 vị trí × 3 hướng × 4 lần = 60</td>
+<td>chưa có trong repo</td>
+</tr>
+<tr>
+<td>Sai số đặt đầu kẹp</td>
+<td>thước cặp từ tâm vật tới tâm kẹp trước khi đóng</td>
+<td>cùng 60 lần</td>
+<td>mô phỏng: 2 đến 5 mm</td>
+</tr>
+<tr>
+<td>Cao độ đầu kẹp</td>
+<td>thước lá dưới ngón kẹp</td>
+<td>5 vị trí</td>
+<td>mô phỏng: 18 mm</td>
+</tr>
+<tr>
+<td>Cycle time</td>
+<td>SEARCH_GOTO tới SEARCH_GOTO</td>
+<td>trung vị</td>
+<td>khoảng 30 s, trong mô phỏng của tác giả (<code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:258</code>)</td>
+</tr>
+<tr>
+<td>Vọt lố và settling của <span class="arithmatex">\(e_x\)</span>, <span class="arithmatex">\(e_y\)</span></td>
+<td><code>step_metrics</code> trên <code>/ibvs/state</code> và log</td>
+<td>bước 5 cm</td>
+<td>bảng ở <a href="#frames-time">R3.3</a></td>
+</tr>
+<tr>
+<td>Lặp lại</td>
+<td>độ lệch chuẩn vị trí kẹp khi về cùng một pose từ hai phía</td>
+<td>20 lần</td>
+<td></td>
+</tr>
+<tr>
+<td>Hz, jitter của <code>/vision/target</code>, <code>/joint_states</code></td>
+<td><code>bench_metrics.py jitter</code></td>
+<td>5 phút</td>
+<td>18.5 Hz, 50 Hz</td>
+</tr>
+<tr>
+<td>Trễ đầu cuối</td>
+<td>LED sáng trong khung hình, đo tới lúc servo quay, quay 240 fps</td>
+<td>20 lần</td>
+<td>ước 265 ms</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Cách chạy lặp lại được:</strong></p>
+<ol>
+<li>In một tờ giấy lưới A3, dán lên bàn, đánh dấu 5 vị trí từ 0.19 đến 0.27 m và 3 hướng 0°, 45°, 90°.</li>
+<li>Trộn thứ tự ngẫu nhiên bằng một seed cố định, ghi seed vào log.</li>
+<li>
+<p>Ghi bag, để chạy lại phần nhận dạng mà không cần robot:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>ros2<span class="w"> </span>bag<span class="w"> </span>record<span class="w"> </span>-o<span class="w"> </span>grasp01<span class="w"> </span>/camera/image_raw/compressed<span class="w"> </span>/camera/camera_info<span class="w"> </span>/vision/target<span class="w"> </span>/joint_states<span class="w"> </span>/ibvs/state<span class="w"> </span>/tf<span class="w"> </span>/tf_static
+</span></code></pre></div>
+</li>
+<li>
+<p>Mỗi lần ghi một dòng CSV: vị trí, hướng, thành công, sai số, thời gian.</p>
+</li>
+<li>Báo cáo <code>success_interval(ok, n)</code>. Ví dụ 52 trên 60 là 87 %, khoảng 76 đến 93 %.</li>
+</ol>
+<div class="admonition warning">
+<p class="admonition-title">Bẫy</p>
+<p>Kiểm tra "thấy vật ở PLACE" bằng chính bộ YOLO đang cần đánh giá sẽ đếm sót lỗi của nó. Chấm bằng mắt hoặc bằng cân đặt ở chỗ thả.</p>
+</div>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Bản cũ gắp 17/20, bản mới 19/20. Đã đủ để nói bản mới tốt hơn chưa?</summary>
+<p>Chưa. Khoảng Wilson 95 % của 17/20 là 64 đến 95 %, của 19/20 là 76 đến 99 %, chồng lên nhau gần hết. Hãy so sai số liên tục (mm) trước: nó cần ít lần thử hơn nhiều so với đếm trúng trượt.</p>
+</details>
+<h2 id="mujoco">R3.7. Kiểm chứng chéo trên MuJoCo<a class="headerlink" href="#mujoco" title="Permanent link">&para;</a></h2>
+<p><a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/scripts/mujoco_robots.py"><code>mujoco_robots.py</code></a> đã dựng cảnh từ chính URDF này, kèm camera ở <code>camera_optical_frame</code> (<a href="../../mujoco/01_mjcf_modeling_urdf2mjcf/#robots">MuJoCo 01.9</a>). Riêng cho robot này cần thêm:</p>
+<table>
+<thead>
+<tr>
+<th>Chi tiết của robot thật</th>
+<th>Cách mô phỏng</th>
+<th>Sai nếu bỏ qua</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PWM 10 bit</td>
+<td>cho góc lệnh qua <code>through_pwm</code> trước khi ghi <code>ctrl</code></td>
+<td>sai số 0, kết luận IBVS đủ chính xác</td>
+</tr>
+<tr>
+<td>Quán tính trong URDF là số giả <span class="arithmatex">\(10^{-4}\)</span> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:78</code>)</td>
+<td>cân từng khâu, hoặc <code>repair_inertia</code></td>
+<td>võng và rung không có nghĩa</td>
+</tr>
+<tr>
+<td>Servo không phản hồi</td>
+<td><code>/joint_states</code> lấy từ <strong>lệnh</strong>, không lấy từ <code>qpos</code></td>
+<td>twin biết võng, robot thật thì không</td>
+</tr>
+<tr>
+<td>Võng vai 2°</td>
+<td>giảm <code>kp</code> của joint2 tới khi võng đúng 2° ở 0.22 m</td>
+<td>đầu kẹp đúng 20 mm trong mô phỏng, chạm bàn ngoài đời</td>
+</tr>
+<tr>
+<td>Camera thật lệch URDF</td>
+<td>dịch site camera theo (−20, +23, 0) mm, giữ URDF gốc cho bộ điều khiển</td>
+<td>không thấy sai số hand-eye</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(f=764\)</span></td>
+<td><code>fovy = 2·atan(240/764) = 34.9°</code>, trong script hiện dùng 600</td>
+<td>ảnh rộng hơn thật</td>
+</tr>
+<tr>
+<td>Trễ 265 ms</td>
+<td>hàng đợi ảnh, <code>delay</code> của actuator (<a href="../../mujoco/04_sim_to_real_sysid/#delay">MuJoCo 04.3</a>)</td>
+<td>tăng gain tùy ý vẫn ổn định</td>
+</tr>
+<tr>
+<td>Ngón kẹp và vật</td>
+<td><code>condim=4</code>, <code>solref</code>, <code>impratio</code> như <a href="../../mujoco/02_physics_contacts_solvers/#friction">MuJoCo 02.5</a></td>
+<td>vật trượt khỏi kẹp</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Nguyên tắc quan trọng nhất</strong>: twin phải có <strong>hai mô hình</strong>. Bộ điều khiển dùng URDF của repo (sai). Vật lý dùng tham số thật (đúng). Dùng chung một mô hình thì mọi sai số hiệu chuẩn biến mất và mô phỏng luôn thành công. Lớp <code>Robot</code> trong script làm đúng việc này: <code>cam</code> là mô hình của bộ điều khiển, <code>true_camera</code> là thế giới.</p>
+<p><strong>Thứ tự kiểm chứng:</strong></p>
+<ol>
+<li>Chạy <code>repo_c_ibvs_lab.py grasp</code>, lấy phân bố sai số.</li>
+<li>Dựng cùng cảnh trong MuJoCo với các chi tiết ở bảng trên. Phân bố phải khớp trong 2 mm.</li>
+<li>Đo robot thật 20 lần. Sai số hướng kính lệch thì xem hand-eye, sai số cao độ lệch thì xem võng, sai số ngang lệch thì xem điểm 0 của joint1.</li>
+<li>Chỉ sau khi ba bên khớp mới thử <code>jog_scale</code> 14 trong twin rồi mới lên robot.</li>
+</ol>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Twin gắp thành công 100 %, robot thật 60 %. Liệt kê ba thứ twin đang làm hộ bạn.</summary>
+<p>Biết đúng vị trí camera, có góc khớp thật thay vì góc lệnh, và phát hiện vật không bao giờ trượt. Tắt từng cái một, cái nào làm tỉ lệ rơi nhiều nhất là việc phải làm trước trên robot thật.</p>
+</details>
+<h2 id="nguon">Nguồn<a class="headerlink" href="#nguon" title="Permanent link">&para;</a></h2>
+<ul>
+<li>F. Chaumette, S. Hutchinson, <em>Visual Servo Control, Part I</em>, IEEE RAM, 2006.</li>
+<li>F. Park, B. Martin, <em>Robot Sensor Calibration: Solving AX = XB on the Euclidean Group</em>, IEEE TRA, 1994.</li>
+<li>MoveIt Servo, nhánh <code>humble</code>, <code>servo_calcs.cpp</code>: <a href="https://github.com/moveit/moveit2/blob/humble/moveit_ros/moveit_servo/src/servo_calcs.cpp">https://github.com/moveit/moveit2/blob/humble/moveit_ros/moveit_servo/src/servo_calcs.cpp</a></li>
+<li>ESP32Servo 3.0.5, <code>ESP32Servo.h</code>: <a href="https://github.com/madhephaestus/ESP32Servo/blob/3.0.5/src/ESP32Servo.h">https://github.com/madhephaestus/ESP32Servo/blob/3.0.5/src/ESP32Servo.h</a></li>
+<li><code>easy_handeye2</code>: <a href="https://github.com/marcoesposito1988/easy_handeye2">https://github.com/marcoesposito1988/easy_handeye2</a></li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Trở lại mục lục
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Chân trang" >
+        
+          
+          <a href="../02_sorting_robot_sim_deep_dive/" class="md-footer__link md-footer__link--prev" aria-label="Trước: Bước 18. Đội AGV phân loại hàng">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Trước
+              </span>
+              <div class="md-ellipsis">
+                Bước 18. Đội AGV phân loại hàng
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../../amr_research/" class="md-footer__link md-footer__link--next" aria-label="Sau: Nâng cấp và nghiên cứu AMR">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Sau
+              </span>
+              <div class="md-ellipsis">
+                Nâng cấp và nghiên cứu AMR
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "toc.follow", "content.code.copy", "content.code.annotate", "content.tabs.link", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u0110\u00e3 sao ch\u00e9p", "clipboard.copy": "Sao ch\u00e9p v\u00e0o b\u1ed9 nh\u1edb t\u1ea1m", "search.result.more.one": "1 t\u1eeb kh\u00e1c trong trang", "search.result.more.other": "# t\u1eeb kh\u00e1c trong trang", "search.result.none": "Kh\u00f4ng t\u00ecm th\u1ea5y t\u00e0i li\u1ec7u li\u00ean quan", "search.result.one": "1 t\u00e0i li\u1ec7u li\u00ean quan", "search.result.other": "# t\u00e0i li\u1ec7u li\u00ean quan", "search.result.placeholder": "Nh\u1eadp \u0111\u1ec3 b\u1eaft \u0111\u1ea7u t\u00ecm ki\u1ebfm", "search.result.term.missing": "Kh\u00f4ng", "select.version": "Ch\u1ecdn phi\u00ean b\u1ea3n"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

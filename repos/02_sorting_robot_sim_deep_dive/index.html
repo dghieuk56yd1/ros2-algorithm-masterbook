@@ -1,0 +1,3009 @@
+
+<!doctype html>
+<html lang="vi" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Giáo trình thuật toán robotics và điều khiển trên ROS 2 Humble (Ubuntu 22.04)">
+      
+      
+      
+        <link rel="canonical" href="https://dghieuk56yd1.github.io/ros2-algorithm-masterbook/repos/02_sorting_robot_sim_deep_dive/">
+      
+      
+        <link rel="prev" href="../01_esp32_4wd_amr_deep_dive/">
+      
+      
+        <link rel="next" href="../03_esp32_eye_in_hand_arm_deep_dive/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Bước 18. Đội AGV phân loại hàng - ROS 2 Algorithm Masterbook</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#repo-2-oi-agv-phan-loai-hang-sorting-robot-sim" class="md-skip">
+          Bỏ qua
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Đầu trang">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-header__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROS 2 Algorithm Masterbook
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Bước 18. Đội AGV phân loại hàng
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền tối"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền tối" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền sáng"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền sáng" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Tìm kiếm" placeholder="Tìm kiếm" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Tìm kiếm">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Xoá" aria-label="Xoá" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Thanh điều hướng" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-nav__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ROS 2 Algorithm Masterbook
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../.." class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bắt đầu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Bắt đầu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lộ trình 12 tuần
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 1. Công cụ và nền ROS 2
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 1. Công cụ và nền ROS 2
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../01_linux_ubuntu_from_zero/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 1. Linux và Ubuntu từ số 0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../02_ros2_cli_from_zero/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 2. Dòng lệnh ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/01_architecture_dds_tf2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 3. Kiến trúc ROS 2, DDS, TF2 (01)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 2. Chiếc xe đầu tiên
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 2. Chiếc xe đầu tiên
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/01_diff_drive_odometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 4. Động học vi sai, odometry (chương 1)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/02_wheel_speed_pid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 5. PID tốc độ bánh (chương 2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/03_lidar_deskew/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 6. LiDAR và khử méo (chương 3)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/04_amcl/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 7. Định vị bằng AMCL (chương 4)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../book/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 3. Thuật toán tổng quát
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 3. Thuật toán tổng quát
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/02_kinematics_dynamics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 8. Động học và động lực học (02)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/03_estimation_localization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 9. Ước lượng và định vị (03)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/04_slam_mapping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 10. SLAM và lập bản đồ (04)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/05_planning_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 11. Lập kế hoạch và điều khiển (05)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/06_perception_microros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 12. Thị giác và micro-ROS (06)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../mujoco/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 4. Mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 4. Mô phỏng
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/01_mjcf_modeling_urdf2mjcf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 13. Mô hình MJCF từ URDF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/02_physics_contacts_solvers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 14. Tiếp xúc và bộ giải
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/03_python_cpp_ros2_bridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 15. Cầu nối ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mujoco/04_sim_to_real_sysid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 16. Từ mô phỏng ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 5. Ba robot thật
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 5. Ba robot thật
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_esp32_4wd_amr_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 17. Xe AMR dùng ESP32
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 18. Đội AGV phân loại hàng
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 18. Đội AGV phân loại hàng
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.1. Kiến trúc hệ thống thực tế
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2. Giải phẫu thuật toán từng module
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="R2.2. Giải phẫu thuật toán từng module">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clearance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.1. Hình học an toàn của một ô
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#whca" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.2. A* theo không gian và thời gian
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#timing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.3. Kế hoạch theo bước và chuyển động thật
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dispatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.4. Giao việc và máy trạng thái
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spin-bug" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.5. Lỗi gốc: quay 180° dưới gầm máng
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tray" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.6. Khay nghiêng: "IK" một bậc tự do
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conveyor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.7. Đồng bộ băng tải và cửa máng
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#frames-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.3. Hệ tọa độ, QoS, tần số và đồng bộ thời gian
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#faults" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.4. Lỗi tiềm ẩn, nút thắt và trường hợp biên
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roadmap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.5. Lộ trình nâng cấp 3 cấp độ
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#benchmark" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.6. Giao thức đo và so sánh
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mujoco" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.7. Kiểm chứng chéo trên MuJoCo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nguon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nguồn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_esp32_eye_in_hand_arm_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 19. Tay máy có camera ở cổ tay
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../amr_research/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 6. Nâng cấp và nghiên cứu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 6. Nâng cấp và nghiên cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../amr_research/01_algorithm_upgrades/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 20. Nâng cấp thuật toán 4WD
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../amr_research/02_mecanum_wheel_branch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 21. Chuyển sang bánh Mecanum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tra cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tra cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../00_audit_inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bản kiểm kê nguồn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../yaml_parameters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tham số YAML của ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code chạy kèm sách
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.1. Kiến trúc hệ thống thực tế
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2. Giải phẫu thuật toán từng module
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="R2.2. Giải phẫu thuật toán từng module">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#clearance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.1. Hình học an toàn của một ô
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#whca" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.2. A* theo không gian và thời gian
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#timing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.3. Kế hoạch theo bước và chuyển động thật
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#dispatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.4. Giao việc và máy trạng thái
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spin-bug" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.5. Lỗi gốc: quay 180° dưới gầm máng
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tray" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.6. Khay nghiêng: "IK" một bậc tự do
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conveyor" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.2.7. Đồng bộ băng tải và cửa máng
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#frames-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.3. Hệ tọa độ, QoS, tần số và đồng bộ thời gian
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#faults" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.4. Lỗi tiềm ẩn, nút thắt và trường hợp biên
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roadmap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.5. Lộ trình nâng cấp 3 cấp độ
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#benchmark" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.6. Giao thức đo và so sánh
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mujoco" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        R2.7. Kiểm chứng chéo trên MuJoCo
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nguon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nguồn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="repo-2-oi-agv-phan-loai-hang-sorting-robot-sim">Repo 2. Đội AGV phân loại hàng (<code>sorting-robot-sim</code>)<a class="headerlink" href="#repo-2-oi-agv-phan-loai-hang-sorting-robot-sim" title="Permanent link">&para;</a></h1>
+<div class="admonition abstract">
+<p class="admonition-title">Bước 18/21 · Tầng 5: Ba robot thật</p>
+<ul>
+<li><strong>Cần có trước</strong>: A* (<a href="../../book/05_planning_control/#graph-search">mục 05.2</a>), động học vi sai (<a href="../../book/01_diff_drive_odometry/">Bước 4</a>).</li>
+<li><strong>Học xong làm được</strong>: lập đường cho nhiều robot theo thời gian, tìm nút thắt của cả đội.</li>
+<li><strong>Nối sang bước sau</strong>: Bước 19 rời mặt sàn: cùng cách mổ xẻ, nhưng cho một cánh tay.</li>
+</ul>
+</div>
+<p>Bốn mươi AGV hai bánh, sàn lưới 62 × 26 ô, 15 băng tải, robot nghiêng khay đổ kiện xuống lỗ. <strong>Không có cánh tay</strong>, không có camera nhận dạng, không có behavior tree. Cái khó của repo này nằm ở chỗ khác: cho 40 robot chạy chung một mặt sàn mà không đâm nhau. Trang này tìm ra nguyên nhân gốc của lần chạm khay đã ghi ở bản kiểm kê, và một giới hạn tải mà bản thiết kế chưa thấy.</p>
+<div class="admonition info">
+<p class="admonition-title">Mức kiểm chứng</p>
+<ul>
+<li><strong>Đã chạy</strong>: mã gốc của repo, không sửa file nào, qua <a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/scripts/repo_b_fleet_lab.py"><code>repo_b_fleet_lab.py</code></a>. Mọi biến thể là bản vá trong bộ nhớ. Mỗi cấu hình đội xe chạy 10 phút mô phỏng với 5 seed.</li>
+<li><strong>Chỉ đọc code</strong>: cầu nối ROS 2 (chưa chạy với ROS 2 thật).</li>
+<li><strong>Lời tác giả repo</strong>: 760 đến 800 kiện/giờ và khoảng cách nhỏ nhất 0.74 m (<code>_references/sorting-robot-sim/README.md:68</code>). Đo lại 10 phút, 5 seed: năng suất 736 ± 81, khớp một phần; khoảng cách nhỏ nhất 0.63, 0.64, 0.68, 0.76, 0.76 m, tức 3/5 lần thấp hơn con số của tác giả, xem <a href="#roadmap">R2.5</a>.</li>
+<li><strong>Chưa có</strong>: robot thật. Mọi thứ, kể cả "cảm biến", đọc từ trạng thái MuJoCo.</li>
+</ul>
+</div>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3<span class="w"> </span>docs/scripts/repo_b_fleet_lab.py<span class="w"> </span>--quick<span class="w">                     </span><span class="c1"># hình học, thời gian, khay, A*: khoảng 6 giây</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>python3<span class="w"> </span>docs/scripts/repo_b_fleet_lab.py<span class="w"> </span>--head-on<span class="w">                   </span><span class="c1"># hai robot qua logic cầu nối ROS: 5 giây</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>python3<span class="w"> </span>docs/scripts/repo_b_fleet_lab.py<span class="w"> </span>--minutes<span class="w"> </span><span class="m">10</span><span class="w"> </span>--variant<span class="w"> </span>base<span class="w"> </span><span class="c1"># 6 đến 8 phút máy; biến thể: reverse, waits, turns</span>
+</span></code></pre></div>
+<p><strong>Phần kế thừa, không viết lại ở đây:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Đã có ở</th>
+<th>Nội dung</th>
+<th>Trang này thêm gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../00_audit_inventory/#b-weak">Bản kiểm kê, mục 3</a></td>
+<td>B-01 đến B-09, số đo 8 phút</td>
+<td>Nguyên nhân gốc của B-05, định lượng B-02, B-04, B-07</td>
+</tr>
+<tr>
+<td><a href="../../book/05_planning_control/#graph-search">Mục 05.2</a></td>
+<td>A*, heuristic chấp nhận được</td>
+<td>A* theo thời gian, bảng giữ chỗ, luật một chiều</td>
+</tr>
+<tr>
+<td><a href="../../book/01_diff_drive_odometry/">Động học vi sai</a></td>
+<td><span class="arithmatex">\((v,\omega)\leftrightarrow(\omega_L,\omega_R)\)</span></td>
+<td>Luật bám đoạn thẳng của <code>AgvController</code></td>
+</tr>
+<tr>
+<td><a href="../../mujoco/02_physics_contacts_solvers/#friction">MuJoCo 02</a></td>
+<td>Khay nghiêng, ma sát lấy giá trị lớn hơn</td>
+<td>Mô-men xi lanh, tải tối đa</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ký hiệu chung</strong>: <span class="arithmatex">\(c=0.8\)</span> m cạnh ô, <span class="arithmatex">\(\Delta=0.8\)</span> s một bước kế hoạch (<code>_references/sorting-robot-sim/sim/traffic.py:19</code>), <span class="arithmatex">\(s=0.52\)</span> m cạnh khay, <span class="arithmatex">\(r=0.085\)</span> m, <span class="arithmatex">\(b=0.511\)</span> m bán kính bánh và khoảng cách bánh, <span class="arithmatex">\(\theta\)</span> (rad) góc nghiêng khay.</p>
+<h2 id="architecture">R2.1. Kiến trúc hệ thống thực tế<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h2>
+<p><strong>Tại sao cần.</strong> Có hai cách chạy repo này và chúng dùng <strong>hai bộ điều phối khác nhau</strong>. Không phân biệt thì sẽ tưởng cầu nối ROS 2 an toàn như bản chạy độc lập.</p>
+<p><strong>Hình dung.</strong> Ba tầng giống một thành phố: luật giao thông (đường một chiều), người lập lịch (ai đi qua ngã tư lúc nào), và đèn đỏ tại chỗ (không vào ô chưa khóa được). Cầu nối ROS 2 chỉ có xe và bản đồ, không có cả ba.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph CORE["Bản độc lập: tools/run_fleet.py"]
+      direction TB
+      O["Orders&lt;br/&gt;đơn hàng ngẫu nhiên"] --&gt; F["Feeder&lt;br/&gt;đặt kiện lên băng"]
+      F --&gt; D["Dispatcher, mỗi 40 ms&lt;br/&gt;giao việc, máy trạng thái"]
+      D --&gt; P["Traffic.plan&lt;br/&gt;A* theo (ô, hướng, thời điểm)"]
+      P --&gt; R["bảng giữ chỗ + khóa ô"]
+      R --&gt; D
+    end
+    subgraph ROSB["Cầu nối: sim_bridge.py, 50 Hz"]
+      direction TB
+      G["/Rxx/goal_cell&lt;br/&gt;geometry_msgs/Point"] --&gt; BFS["Agv.route_to&lt;br/&gt;BFS, không giữ chỗ"]
+    end
+    D --&gt;|"goto, face, tilt"| C["40 × AgvController, mỗi 4 ms"]
+    BFS --&gt;|goto| C
+    C --&gt;|"tốc độ bánh,&lt;br/&gt;áp suất xi lanh"| MJ["MuJoCo 4 ms:&lt;br/&gt;40 robot, 100 kiện, 15 cửa máng"]
+    MJ --&gt;|"xpos, xmat thật"| C
+    MJ --&gt;|"TF map → Rxx/base_link&lt;br/&gt;/map, /sim/markers"| RV["RViz"]</code></pre>
+<table>
+<thead>
+<tr>
+<th>Thành phần</th>
+<th>File</th>
+<th>Chu kỳ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vật lý</td>
+<td><code>_references/sorting-robot-sim/sim/scene.py:15</code></td>
+<td>4 ms</td>
+</tr>
+<tr>
+<td>Điều khiển robot</td>
+<td><code>_references/sorting-robot-sim/controller/agv.py:90</code></td>
+<td>4 ms</td>
+</tr>
+<tr>
+<td>Điều phối</td>
+<td><code>_references/sorting-robot-sim/tools/run_fleet.py:29</code></td>
+<td>40 ms, tối đa 3 lần lập kế hoạch mỗi chu kỳ (<code>_references/sorting-robot-sim/sim/dispatch.py:18</code>)</td>
+</tr>
+<tr>
+<td>Gỡ kẹt</td>
+<td><code>_references/sorting-robot-sim/sim/dispatch.py:361</code></td>
+<td>0.5 s</td>
+</tr>
+<tr>
+<td>Cầu nối ROS 2</td>
+<td><code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:93</code></td>
+<td>20 ms</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Những thứ đề bài hỏi mà repo không có</strong>: IK tay máy, quỹ đạo pick-and-place, behavior tree, Open-RMF, camera nhận dạng kiện. Tương ứng gần nhất: "IK" của khay là chiều dài xi lanh theo góc nghiêng (<a href="#tray">R2.2.6</a>), và máy trạng thái viết tay (<a href="#dispatch">R2.2.4</a>). <code>qr_cam</code> có trong mô hình nhưng không ai đọc ảnh của nó.</p>
+<p><strong>Tự đo trước khi tin</strong>: <code>ros2 topic echo /clock</code> không có gì, vì cầu nối không phát đồng hồ mô phỏng.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Bạn gửi hai lệnh <code>/R01/goal_cell</code> và <code>/R02/goal_cell</code> ngược chiều trên cùng một hàng ô. Chuyện gì xảy ra?</summary>
+<p>Chúng đâm nhau. Đã chạy: hai robot cách nhau 10 ô, chạm ở 3.87 s, lực tiếp xúc cực đại 2219 N, tâm cách nhau chỉ 0.49 m. BFS không biết robot kia tồn tại. Đây là B-02 bằng con số.</p>
+</details>
+<h2 id="modules">R2.2. Giải phẫu thuật toán từng module<a class="headerlink" href="#modules" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>File</th>
+<th>Code làm gì</th>
+<th>Lệch so với lý thuyết hoặc thực tế</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Định vị</td>
+<td><code>_references/sorting-robot-sim/controller/agv.py:49-52</code></td>
+<td>đọc pose thật của MuJoCo</td>
+<td>sai số 0, robot thật đọc QR mỗi 0.8 m</td>
+</tr>
+<tr>
+<td>Bám đoạn thẳng</td>
+<td><code>_references/sorting-robot-sim/controller/agv.py:105-128</code></td>
+<td>P trên sai lệch hướng và ngang</td>
+<td><span class="arithmatex">\(\zeta=0.75\)</span> ở 1.2 m/s, ổn định</td>
+</tr>
+<tr>
+<td>Lập kế hoạch</td>
+<td><code>_references/sorting-robot-sim/sim/traffic.py:144-213</code></td>
+<td>A* có cửa sổ 15 bước</td>
+<td>heuristic bỏ qua chi phí quay</td>
+</tr>
+<tr>
+<td>Thời gian một ô</td>
+<td><code>_references/sorting-robot-sim/sim/traffic.py:19-21</code></td>
+<td>0.8 s, quay 1.6 s, lùi 2.4 s</td>
+<td>dừng tới dừng cần 2.0 s</td>
+</tr>
+<tr>
+<td>Khóa ô</td>
+<td><code>_references/sorting-robot-sim/sim/traffic.py:293-334</code></td>
+<td>tối đa 3 ô phía trước</td>
+<td><code>waits_for</code> bỏ sót luật ô cụt</td>
+</tr>
+<tr>
+<td>Phát hiện kiện</td>
+<td><code>_references/sorting-robot-sim/sim/dispatch.py:129-146</code></td>
+<td>2 tia <code>mj_ray</code> ngang khay</td>
+<td>đúng nguyên lý ToF thật</td>
+</tr>
+<tr>
+<td>Băng tải</td>
+<td><code>_references/sorting-robot-sim/sim/conveyor.py:95-104</code></td>
+<td>gán đè <code>qvel</code> của kiện</td>
+<td>không có quán tính, không có trượt trên băng</td>
+</tr>
+<tr>
+<td>Khay</td>
+<td><code>_references/sorting-robot-sim/controller/agv.py:141-146</code></td>
+<td>mở van tới 36° hoặc hết 3 s</td>
+<td>hết giờ vẫn coi là xong</td>
+</tr>
+</tbody>
+</table>
+<h3 id="clearance">R2.2.1. Hình học an toàn của một ô<a class="headerlink" href="#clearance" title="Permanent link">&para;</a></h3>
+<p><strong>Tại sao cần.</strong> Mọi luật giữ chỗ đều dựa trên câu "mỗi ô một robot thì không va". Câu đó chỉ đúng khi robot ở gần tâm ô.</p>
+<p><strong>Giải phẫu.</strong> Khay vuông cạnh <span class="arithmatex">\(s\)</span> quay tại chỗ quét một đĩa bán kính <span class="arithmatex">\(\rho=s/\sqrt2=0.368\)</span> m. Robot bên cạnh đứng thẳng hàng chiếm nửa cạnh <span class="arithmatex">\(s/2=0.26\)</span> m. Hai tâm ô cách <span class="arithmatex">\(c\)</span>. Độ lệch tâm tối đa cho phép:</p>
+<div class="arithmatex">\[
+\delta_1=c-\frac{s}{\sqrt2}-\frac s2=0.8-0.368-0.26=0.172\ \text{m},\qquad
+\delta_2=c-\frac{2s}{\sqrt2}=0.065\ \text{m}
+\]</div>
+<p><span class="arithmatex">\(\delta_1\)</span> khi một robot quay, <span class="arithmatex">\(\delta_2\)</span> khi cả hai cùng quay.</p>
+<p><strong>Ví dụ số.</strong> Lần chạm khay B-05 xảy ra khi <code>R22</code> quay trong ô nhận hàng lúc lệch tâm <strong>17 cm</strong>, đúng bằng <span class="arithmatex">\(\delta_1\)</span>. Khoảng cách tâm lúc đó là <span class="arithmatex">\(0.8-0.172=0.628\)</span> m, đúng bằng con số 0.63 m đo được. Hai phép đo độc lập khớp công thức tới mm.</p>
+<div class="admonition warning">
+<p class="admonition-title">Bẫy</p>
+<p><code>_references/sorting-robot-sim/tools/run_fleet.py:100</code> in "&lt; 0.45 m mới có thể chạm". Ngưỡng đúng là <span class="arithmatex">\(2\rho=0.735\)</span> m khi cả hai có thể quay, 0.628 m khi chỉ một quay. Số 0.45 lấy theo thân xe, quên cái khay rộng hơn thân.</p>
+</div>
+<div class="language-python highlight"><span class="filename">docs/scripts/repo_b_fleet_lab.py</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">TRAY</span> <span class="o">=</span> <span class="mf">0.52</span>                       <span class="c1"># m, square tray, wider than the body</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">turn_radius</span><span class="p">(</span><span class="n">tray</span><span class="o">=</span><span class="n">TRAY</span><span class="p">):</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="sd">"""Half diagonal: the circle swept by the tray when the robot turns on the spot."""</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="k">return</span> <span class="n">tray</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="k">def</span><span class="w"> </span><span class="nf">slack</span><span class="p">(</span><span class="n">cell</span><span class="p">,</span> <span class="n">tray</span><span class="o">=</span><span class="n">TRAY</span><span class="p">,</span> <span class="n">turning</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span><span class="sd">"""How far one robot may be off its cell centre before trays of neighbour cells can touch."""</span>
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    <span class="n">other</span> <span class="o">=</span> <span class="n">turn_radius</span><span class="p">(</span><span class="n">tray</span><span class="p">)</span> <span class="k">if</span> <span class="n">turning</span> <span class="o">==</span> <span class="mi">2</span> <span class="k">else</span> <span class="n">tray</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>    <span class="k">return</span> <span class="n">cell</span> <span class="o">-</span> <span class="n">turn_radius</span><span class="p">(</span><span class="n">tray</span><span class="p">)</span> <span class="o">-</span> <span class="n">other</span>
+</span></code></pre></div>
+<h3 id="whca">R2.2.2. A* theo không gian và thời gian<a class="headerlink" href="#whca" title="Permanent link">&para;</a></h3>
+<p><strong>Tại sao cần.</strong> A* thường tìm đường ngắn nhất cho <strong>một</strong> robot trong thế giới đứng yên. Với 40 robot, ô trống bây giờ có thể có người sau 3 giây. Phải thêm thời gian vào trạng thái.</p>
+<p><strong>Hình dung.</strong> Đặt chỗ rạp phim: mỗi ghế là cặp (ô, thời điểm). Robot nào lập kế hoạch trước được đặt trước, robot sau đi vòng qua ghế đã bán.</p>
+<p><strong>Giải phẫu.</strong> Trạng thái <span class="arithmatex">\((\mathbf c,h,t)\)</span>: ô, hướng (4 giá trị), bước thời gian. Hành động và chi phí theo <code>_references/sorting-robot-sim/sim/traffic.py:179-189</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Hành động</th>
+<th>Chi phí (bước)</th>
+<th>Ô chiếm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tiến một ô</td>
+<td>1</td>
+<td>ô mới</td>
+</tr>
+<tr>
+<td>Quay 90°</td>
+<td>2</td>
+<td>ô đang đứng, trong 2 bước</td>
+</tr>
+<tr>
+<td>Lùi khỏi ô nhận hàng hoặc ô sạc</td>
+<td>3</td>
+<td>cả hai ô, trong 3 bước</td>
+</tr>
+<tr>
+<td>Chờ</td>
+<td>1</td>
+<td>ô đang đứng, chỉ trong cửa sổ</td>
+</tr>
+</tbody>
+</table>
+<p>Một bước hợp lệ khi không ô nào nó chiếm đã có người giữ, và không <strong>đổi chỗ</strong>: robot khác không đi từ ô đích của ta về ô của ta cùng lúc (<code>_references/sorting-robot-sim/sim/traffic.py:196-200</code>). Thiếu luật đổi chỗ, hai robot sẽ đi xuyên nhau giữa hai ô mà bảng giữ chỗ vẫn thấy hợp lệ.</p>
+<p>Bảng giữ chỗ chỉ có hiệu lực trong <span class="arithmatex">\(W=15\)</span> bước (12 s). Sau đó mọi robot khác coi như biến mất và trạng thái gộp theo <span class="arithmatex">\((\mathbf c,h)\)</span>. Đây là Windowed Cooperative A* (Silver, 2005).</p>
+<p><strong>Pseudocode</strong></p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>plan(start, heading, goal, t0):
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    h ← BFS ngược từ goal theo luật một chiều        # đã lưu lại theo goal
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    open ← {(start, heading, t0)}, f = h(start)
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    while open:
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>        lấy trạng thái f nhỏ nhất; nếu bằng nhau ưu tiên g lớn
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>        if ở goal và goal không ai cần sau đó: return đường đi
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>        for hành động in {chờ, quay trái, quay phải, tiến, lùi}:
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>            bỏ nếu phạm luật một chiều, ô đã giữ, hoặc đổi chỗ
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>            khóa trạng thái = (ô, hướng, t) nếu t ≤ t0 + W, ngược lại (ô, hướng)
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>            thêm vào open với f = g + h(ô)
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    return thất bại
+</span></code></pre></div>
+<p><strong>Heuristic thiếu gì.</strong> <code>h</code> đếm số ô, không đếm quay (<code>_references/sorting-robot-sim/sim/traffic.py:112-125</code>). Nó chấp nhận được nên vẫn đúng, nhưng quá lạc quan: mỗi góc cua thật tốn 2 bước mà <code>h</code> không biết. A* phải mở hết mọi trạng thái có <span class="arithmatex">\(f\)</span> nhỏ hơn chi phí thật.</p>
+<p>Còn một chi tiết làm mất tối ưu: <code>seen</code> được đánh dấu lúc <strong>thêm</strong> vào hàng đợi, không phải lúc lấy ra. Sau cửa sổ, trạng thái gộp <span class="arithmatex">\((\mathbf c,h)\)</span> bị khóa bởi đường tới <strong>đầu tiên</strong>, không phải đường rẻ nhất.</p>
+<p><strong>Sửa</strong>: chạy Dijkstra ngược trên <span class="arithmatex">\((\mathbf c,h)\)</span> với đúng chi phí quay và lùi. Kết quả là chi phí còn lại <strong>chính xác</strong> khi không có robot khác.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/repo_b_fleet_lab.py</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">turn_distance</span><span class="p">(</span><span class="n">traffic</span><span class="p">,</span> <span class="n">goal</span><span class="p">,</span> <span class="n">rot</span><span class="p">,</span> <span class="n">rev</span><span class="p">,</span> <span class="n">dirs</span><span class="p">):</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="sd">"""Exact time-to-go (steps) on (cell, heading), ignoring the other robots: backwards Dijkstra."""</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">grid</span><span class="p">,</span> <span class="n">allowed</span> <span class="o">=</span> <span class="n">traffic</span><span class="o">.</span><span class="n">G</span><span class="p">,</span> <span class="n">traffic</span><span class="o">.</span><span class="n">rules</span><span class="o">.</span><span class="n">allowed</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">dist</span> <span class="o">=</span> <span class="p">{(</span><span class="n">goal</span><span class="p">,</span> <span class="n">hd</span><span class="p">):</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">hd</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">)}</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">heap</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="n">goal</span><span class="p">,</span> <span class="n">hd</span><span class="p">)</span> <span class="k">for</span> <span class="n">hd</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">)]</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="k">while</span> <span class="n">heap</span><span class="p">:</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>        <span class="n">g</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">hd</span> <span class="o">=</span> <span class="n">heapq</span><span class="o">.</span><span class="n">heappop</span><span class="p">(</span><span class="n">heap</span><span class="p">)</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>        <span class="k">if</span> <span class="n">g</span> <span class="o">&gt;</span> <span class="n">dist</span><span class="p">[(</span><span class="n">c</span><span class="p">,</span> <span class="n">hd</span><span class="p">)]:</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>            <span class="k">continue</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>        <span class="n">before</span> <span class="o">=</span> <span class="p">[(</span><span class="n">c</span><span class="p">,</span> <span class="p">(</span><span class="n">hd</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="mi">4</span><span class="p">,</span> <span class="n">rot</span><span class="p">),</span> <span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="p">(</span><span class="n">hd</span> <span class="o">+</span> <span class="mi">3</span><span class="p">)</span> <span class="o">%</span> <span class="mi">4</span><span class="p">,</span> <span class="n">rot</span><span class="p">)]</span>          <span class="c1"># turned on the spot</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="k">if</span> <span class="n">grid</span><span class="o">.</span><span class="n">kind</span><span class="p">(</span><span class="o">*</span><span class="n">c</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"I"</span> <span class="ow">or</span> <span class="n">c</span> <span class="o">==</span> <span class="n">goal</span><span class="p">:</span>                              <span class="c1"># came forwards</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>            <span class="n">before</span><span class="o">.</span><span class="n">append</span><span class="p">(((</span><span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">dirs</span><span class="p">[</span><span class="n">hd</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">dirs</span><span class="p">[</span><span class="n">hd</span><span class="p">][</span><span class="mi">1</span><span class="p">]),</span> <span class="n">hd</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>        <span class="k">if</span> <span class="n">grid</span><span class="o">.</span><span class="n">kind</span><span class="p">(</span><span class="o">*</span><span class="n">c</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"I"</span><span class="p">:</span>                                           <span class="c1"># came backwards out of a dead end</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>            <span class="n">p</span> <span class="o">=</span> <span class="p">(</span><span class="n">c</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">dirs</span><span class="p">[</span><span class="n">hd</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">dirs</span><span class="p">[</span><span class="n">hd</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>            <span class="k">if</span> <span class="n">grid</span><span class="o">.</span><span class="n">kind</span><span class="p">(</span><span class="o">*</span><span class="n">p</span><span class="p">)</span> <span class="ow">in</span> <span class="s2">"IC"</span><span class="p">:</span>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>                <span class="n">before</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">p</span><span class="p">,</span> <span class="n">hd</span><span class="p">,</span> <span class="n">rev</span><span class="p">))</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>        <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">cost</span> <span class="ow">in</span> <span class="n">before</span><span class="p">:</span>
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>            <span class="k">if</span> <span class="n">p</span> <span class="o">!=</span> <span class="n">c</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">allowed</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">c</span><span class="p">):</span>
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>                <span class="k">continue</span>
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>            <span class="k">if</span> <span class="n">g</span> <span class="o">+</span> <span class="n">cost</span> <span class="o">&lt;</span> <span class="n">dist</span><span class="o">.</span><span class="n">get</span><span class="p">((</span><span class="n">p</span><span class="p">,</span> <span class="n">h</span><span class="p">),</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">):</span>
+</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>                <span class="n">dist</span><span class="p">[(</span><span class="n">p</span><span class="p">,</span> <span class="n">h</span><span class="p">)]</span> <span class="o">=</span> <span class="n">g</span> <span class="o">+</span> <span class="n">cost</span>
+</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>                <span class="n">heapq</span><span class="o">.</span><span class="n">heappush</span><span class="p">(</span><span class="n">heap</span><span class="p">,</span> <span class="p">(</span><span class="n">g</span> <span class="o">+</span> <span class="n">cost</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">h</span><span class="p">))</span>
+</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>    <span class="k">return</span> <span class="n">dist</span>
+</span></code></pre></div>
+<p><strong>Ví dụ số</strong> (đã chạy, 200 yêu cầu ngẫu nhiên từ ô nhận hàng tới lỗ, sàn trống):</p>
+<table>
+<thead>
+<tr>
+<th>Heuristic</th>
+<th>Trạng thái mở, trung bình</th>
+<th>p95</th>
+<th>Chi phí đường, trung bình</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BFS theo ô (gốc)</td>
+<td>826</td>
+<td>1256</td>
+<td>49.30 bước</td>
+</tr>
+<tr>
+<td>Có chi phí quay</td>
+<td><strong>43</strong></td>
+<td>59</td>
+<td><strong>48.34 bước</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Ít hơn 19 lần, và 48 % số đường gốc dài hơn mức cần thiết, tới 4 bước (3.2 s).</p>
+<p><strong>Độ phức tạp</strong>: với <span class="arithmatex">\(N\)</span> ô đi được, heuristic mới tốn <span class="arithmatex">\(O(4N\log 4N)\)</span> một lần cho mỗi đích, lưu lại. Trong thí nghiệm trên, thời gian trung bình gồm cả lần dựng đầu là 17 ms so với 12 ms, tức nó chỉ có lợi khi đích lặp lại. Ở đây có 15 ô nhận, 40 ô sạc và số ô cạnh lỗ hữu hạn, nên mọi đích đều lặp.</p>
+<h3 id="timing">R2.2.3. Kế hoạch theo bước và chuyển động thật<a class="headerlink" href="#timing" title="Permanent link">&para;</a></h3>
+<p><strong>Tại sao cần.</strong> Kế hoạch nói "bước 7 ở ô A, bước 8 ở ô B". Robot thật có gia tốc. Hai lịch lệch nhau thì bảng giữ chỗ mất ý nghĩa.</p>
+<p><strong>Giải phẫu.</strong> Đoạn dài <span class="arithmatex">\(d\)</span>, từ đứng yên tới đứng yên, giới hạn <span class="arithmatex">\(v_{\max}=1.2\)</span> m/s, <span class="arithmatex">\(a=0.8\)</span> m/s² (<code>_references/sorting-robot-sim/controller/agv.py:18-21</code>):</p>
+<div class="arithmatex">\[
+T(d)=\begin{cases}2\sqrt{d/a}, &amp; d\le v_{\max}^2/a=1.8\ \text{m}\\[2pt] d/v_{\max}+v_{\max}/a, &amp; d&gt;1.8\ \text{m}\end{cases}
+\]</div>
+<p>Quay với <span class="arithmatex">\(\omega=\min(2,\,3e)\)</span> rad/s: bão hòa tới <span class="arithmatex">\(e=2/3\)</span> rad, rồi giảm theo hàm mũ, nên <span class="arithmatex">\(T=\frac{\pi/2-2/3}{2}+\frac13\ln\frac{2/3}{e_{\text{tol}}}\)</span>.</p>
+<p><strong>Ví dụ số</strong> (đã chạy):</p>
+<table>
+<thead>
+<tr>
+<th>Chuyển động</th>
+<th>Thật</th>
+<th>Kế hoạch</th>
+<th>Tỉ lệ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 ô, dừng tới dừng</td>
+<td>2.00 s</td>
+<td>0.8 s</td>
+<td>2.5</td>
+</tr>
+<tr>
+<td>3 ô</td>
+<td>3.50 s</td>
+<td>2.4 s</td>
+<td>1.46</td>
+</tr>
+<tr>
+<td>10 ô</td>
+<td>8.17 s</td>
+<td>8.0 s</td>
+<td>1.02</td>
+</tr>
+<tr>
+<td>Quay 90° tới sai số 10°</td>
+<td>0.90 s</td>
+<td>1.6 s</td>
+<td>0.56</td>
+</tr>
+<tr>
+<td>Quay 90° tới sai số 2°</td>
+<td>1.44 s</td>
+<td>1.6 s</td>
+<td>0.90</td>
+</tr>
+</tbody>
+</table>
+<p>Đo trên cả đội: thời gian chạy thật bằng <strong>1.09 lần</strong> kế hoạch. Vượt nhau đủ để thứ tự qua ngã tư khác kế hoạch, nên tác giả <strong>không tin kế hoạch khi chạy</strong>. An toàn nằm ở tầng khóa ô: robot chỉ chạy vào ô mà nó đã khóa. Đây là lựa chọn đúng. Kế hoạch chỉ còn là gợi ý, khóa mới là luật.</p>
+<p>Khóa trước 3 ô là 2.4 m, quãng phanh từ 1.2 m/s là <span class="arithmatex">\(v^2/2a=0.9\)</span> m, dư 1.5 m.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/repo_b_fleet_lab.py</span><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">straight_time</span><span class="p">(</span><span class="n">dist</span><span class="p">,</span> <span class="n">v</span><span class="o">=</span><span class="mf">1.2</span><span class="p">,</span> <span class="n">a</span><span class="o">=</span><span class="mf">0.8</span><span class="p">):</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="sd">"""Rest to rest with limited speed and acceleration (s)."""</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="k">return</span> <span class="n">dist</span> <span class="o">/</span> <span class="n">v</span> <span class="o">+</span> <span class="n">v</span> <span class="o">/</span> <span class="n">a</span> <span class="k">if</span> <span class="n">dist</span> <span class="o">&gt;</span> <span class="n">v</span> <span class="o">*</span> <span class="n">v</span> <span class="o">/</span> <span class="n">a</span> <span class="k">else</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">dist</span> <span class="o">/</span> <span class="n">a</span><span class="p">)</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">turn_time</span><span class="p">(</span><span class="n">angle</span><span class="p">,</span> <span class="n">tol</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mf">3.0</span><span class="p">,</span> <span class="n">w</span><span class="o">=</span><span class="mf">2.0</span><span class="p">):</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">    </span><span class="sd">"""omega = min(w, k*err): saturated first, then exponential down to `tol` (s)."""</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    <span class="n">knee</span> <span class="o">=</span> <span class="n">w</span> <span class="o">/</span> <span class="n">k</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>    <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">angle</span> <span class="o">-</span> <span class="n">knee</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">/</span> <span class="n">w</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">angle</span><span class="p">,</span> <span class="n">knee</span><span class="p">)</span> <span class="o">/</span> <span class="n">tol</span><span class="p">)</span> <span class="o">/</span> <span class="n">k</span>
+</span></code></pre></div>
+<h3 id="dispatch">R2.2.4. Giao việc và máy trạng thái<a class="headerlink" href="#dispatch" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>stateDiagram-v2
+    direction TB
+    home --&gt; to_slot1: có đơn, dãy hai chỗ
+    home --&gt; to_pick: có đơn, ô nhận trống
+    to_slot1 --&gt; at_slot1
+    at_slot1 --&gt; to_pick: ô nhận vừa trống
+    to_pick --&gt; loading
+    loading --&gt; to_drop: cảm biến khay thấy kiện
+    to_drop --&gt; dropping: tới ô cạnh lỗ
+    dropping --&gt; free: nghiêng khay rồi hạ
+    free --&gt; to_home: không dãy nào cần
+    free --&gt; to_pick: có đơn
+    to_home --&gt; home</code></pre>
+<p>Quy tắc giao việc (<code>_references/sorting-robot-sim/sim/dispatch.py:219-262</code>): dãy có đơn cũ nhất trước, robot rảnh gần nhất theo luật một chiều, mỗi dãy tối đa 2 robot (dãy đi lên) hoặc 1 robot (dãy đi xuống).</p>
+<p><strong>Vì sao không đạt 1800 kiện/giờ?</strong> Dùng định luật Little: số robot đang ở một công đoạn bằng tốc độ nhân thời gian lưu, <span class="arithmatex">\(\bar n=\lambda\bar W\)</span>. Phân bố thời gian đo được của 40 robot (baseline, seed 11):</p>
+<table>
+<thead>
+<tr>
+<th>Công đoạn</th>
+<th>Tỉ lệ thời gian</th>
+<th>Robot trung bình</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>to_slot1</code>, <code>at_slot1</code>, <code>to_pick</code>, <code>loading</code></td>
+<td>39.7 %</td>
+<td>15.9</td>
+</tr>
+<tr>
+<td><code>to_drop</code>, <code>dropping</code></td>
+<td>26.8 %</td>
+<td>10.7</td>
+</tr>
+<tr>
+<td><code>to_home</code>, <code>home</code> (<strong>không có việc</strong>)</td>
+<td>33.3 %</td>
+<td><strong>13.3</strong></td>
+</tr>
+</tbody>
+</table>
+<p>118 chuyến trong 600 s cho <span class="arithmatex">\(\lambda=0.197\)</span>/s, nên một robot chiếm chỗ trong công đoạn lấy hàng <span class="arithmatex">\(\bar W=15.9/0.197=81\)</span> s. Có 8 dãy hai chỗ và 7 dãy một chỗ, tổng <span class="arithmatex">\(8\cdot2+7=23\)</span> chỗ. Trần lý thuyết:</p>
+<div class="arithmatex">\[
+\lambda_{\max}=\frac{23}{81}=0.284\ \text{s}^{-1}
+\]</div>
+<p>tức 1022 kiện mỗi giờ. Trần này thấp hơn 1800 dù một phần ba số robot đang rảnh. <strong>Nút thắt là chỗ bị giữ từ lúc giao việc</strong>, khi robot còn ở xa, chứ không phải số robot. Mua thêm robot không giúp gì.</p>
+<h3 id="spin-bug">R2.2.5. Lỗi gốc: quay 180° dưới gầm máng<a class="headerlink" href="#spin-bug" title="Permanent link">&para;</a></h3>
+<p><strong>Tại sao cần.</strong> Đây là lỗi đứng sau B-05.</p>
+<p><strong>Hình dung.</strong> Bản kế hoạch ghi "lùi ra một ô rồi mới quay". Tầng thực thi gộp mọi ô thẳng hàng thành một đoạn cho robot chạy mượt. Lùi một ô rồi đi tiếp cùng hướng cũng là "thẳng hàng".</p>
+<p><strong>Giải phẫu.</strong> <code>Dispatcher.drive</code> gộp các ô cùng hướng (<code>_references/sorting-robot-sim/sim/dispatch.py:182-205</code>). <code>AgvController</code> chỉ chạy lùi khi đích sau lưng <strong>và gần hơn 1.0 m</strong> (<code>_references/sorting-robot-sim/controller/agv.py:114</code>). Robot vừa nhận kiện khóa được 2 hoặc 3 ô phía sau, đích gộp thành 1.6 m hoặc 2.4 m, điều kiện lùi sai, nên robot <strong>quay tại chỗ 180°</strong> ngay trong ô nhận hàng, dưới gầm máng, cạnh robot khác cũng đang nhận hàng cách 0.8 m.</p>
+<p><strong>Ví dụ số</strong> (đã chạy, 10 phút, seed 11): tổng thời gian quay trong ô nhận hàng là <strong>73 s</strong> ở bản gốc, <strong>0 s</strong> sau khi sửa. Khoảng cách tâm nhỏ nhất ở seed này tăng từ 0.63 lên 0.76 m, qua ngưỡng an toàn 0.735 m. Seed 12 thì chưa: lùi đúng nhưng vẫn có 0.4 s chạm khay. Kết quả đủ 5 seed ở <a href="#roadmap">R2.5</a>.</p>
+<div class="language-diff highlight"><span class="filename">sim/dispatch.py, đã chạy bằng bản vá trong bộ nhớ</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="gd">-        while k + 1 &lt; len(ahead) and (ahead[k + 1][0] - ahead[k][0], ahead[k + 1][1] - ahead[k][1]) == d0:</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="gi">+        leaving = self.G.kind(*ahead[0]) in "IC"      # ô cụt: đi đúng một ô, và đi lùi</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="gi">+        while not leaving and k + 1 &lt; len(ahead) and (ahead[k + 1][0] - ahead[k][0], ahead[k + 1][1] - ahead[k][1]) == d0:</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w"> </span>            k += 1
+</span></code></pre></div>
+<h3 id="tray">R2.2.6. Khay nghiêng: "IK" một bậc tự do<a class="headerlink" href="#tray" title="Permanent link">&para;</a></h3>
+<p><strong>Tại sao cần.</strong> Xi lanh đẩy thẳng, khay thì quay. Muốn biết xi lanh có đủ sức không, phải biết cánh tay đòn ở từng góc.</p>
+<p><strong>Giải phẫu.</strong> Trong mặt phẳng <span class="arithmatex">\(yz\)</span> của robot: bản lề <span class="arithmatex">\(\mathbf h=(-0.24,\,0.27)\)</span>, chốt đáy <span class="arithmatex">\(\mathbf b=(-0.04,\,0.05)\)</span>, chốt đầu cần cách bản lề <span class="arithmatex">\(a=0.16\)</span> m và lệch vuông góc <span class="arithmatex">\(o=7.5\)</span> mm (<code>_references/sorting-robot-sim/tools/gen_robot.py:49-60</code>).</p>
+<div class="arithmatex">\[
+\mathbf p(\theta)=\mathbf h+\begin{bmatrix}a\cos\theta-o\sin\theta\\ a\sin\theta+o\cos\theta\end{bmatrix},\qquad
+\ell(\theta)=\lVert\mathbf p(\theta)-\mathbf b\rVert
+\]</div>
+<p>Bảo toàn công, <span class="arithmatex">\(F\,d\ell=\tau\,d\theta\)</span>, cho mô-men quanh bản lề <span class="arithmatex">\(\tau=F\,\dfrac{d\ell}{d\theta}\)</span>. Đạo hàm <span class="arithmatex">\(d\ell/d\theta\)</span> chính là cánh tay đòn, cũng là Jacobian <span class="arithmatex">\(1\times1\)</span> của cơ cấu này.</p>
+<p><strong>Ví dụ số.</strong> Xi lanh trong mô phỏng: Ø25 mm, 6 bar, <span class="arithmatex">\(F=6\cdot10^5\cdot4.909\cdot10^{-4}=294.5\)</span> N. Ở <span class="arithmatex">\(\theta=0\)</span> cánh tay đòn 158.9 mm, <span class="arithmatex">\(\tau=46.8\)</span> N·m. Khay 4.8 kg có trọng tâm cách bản lề 0.245 m. Tải tối đa <span class="arithmatex">\(m_p\)</span> nhấc được:</p>
+<div class="arithmatex">\[
+m_p=\frac{46.8}{9.81\cdot0.245}-4.8=14.7\ \text{kg}
+\]</div>
+<p>Cấu hình ghi <code>max_payload: 20.0</code> (<code>_references/sorting-robot-sim/config/robot.yaml:38</code>). Kiểm chứng bằng MuJoCo với <code>robot.xml</code> gốc: 14 kg nghiêng tới 40°, <strong>16 kg và 20 kg đứng yên ở 0°</strong>. Mô phỏng hiện không bộc lộ lỗi này vì kiện chỉ nặng 0.8 đến 3.0 kg (<code>_references/sorting-robot-sim/sim/conveyor.py:27-28</code>). Thiết kế thật hai xi lanh điện 500 N thì dư: 159 N·m so với 60 N·m cần.</p>
+<p>Kiện có trượt khỏi khay hay không là chuyện ma sát, đã phân tích ở <a href="../../mujoco/02_physics_contacts_solvers/#friction">MuJoCo 02.5</a>: MuJoCo lấy hệ số <strong>lớn hơn</strong> của hai mặt, nên <span class="arithmatex">\(\mu\)</span> thật trong mô phỏng là 1.0 chứ không phải 0.5 như báo cáo giả định.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/repo_b_fleet_lab.py</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">HINGE</span><span class="p">,</span> <span class="n">BASE</span><span class="p">,</span> <span class="n">ARM</span><span class="p">,</span> <span class="n">OFF</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mf">0.24</span><span class="p">,</span> <span class="mf">0.27</span><span class="p">),</span> <span class="p">(</span><span class="o">-</span><span class="mf">0.04</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">),</span> <span class="mf">0.16</span><span class="p">,</span> <span class="mf">0.0075</span>     <span class="c1"># m, (y, z) in the robot frame</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">rod</span><span class="p">(</span><span class="n">tilt</span><span class="p">):</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="sd">"""Distance base pin -&gt; rod pin for a tray angle (rad): the 'inverse kinematics' of the tray."""</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="n">y</span> <span class="o">=</span> <span class="n">HINGE</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">ARM</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">tilt</span><span class="p">)</span> <span class="o">-</span> <span class="n">OFF</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">tilt</span><span class="p">)</span> <span class="o">-</span> <span class="n">BASE</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="n">z</span> <span class="o">=</span> <span class="n">HINGE</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">ARM</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">tilt</span><span class="p">)</span> <span class="o">+</span> <span class="n">OFF</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">tilt</span><span class="p">)</span> <span class="o">-</span> <span class="n">BASE</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">)</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>
+</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">lever</span><span class="p">(</span><span class="n">tilt</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">):</span>
+</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="w">    </span><span class="sd">"""Moment arm dL/dtilt (m): torque on the hinge = force * lever."""</span>
+</span><span id="__span-6-13"><a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">rod</span><span class="p">(</span><span class="n">tilt</span> <span class="o">+</span> <span class="n">h</span><span class="p">)</span> <span class="o">-</span> <span class="n">rod</span><span class="p">(</span><span class="n">tilt</span> <span class="o">-</span> <span class="n">h</span><span class="p">))</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">h</span><span class="p">)</span>
+</span></code></pre></div>
+<h3 id="conveyor">R2.2.7. Đồng bộ băng tải và cửa máng<a class="headerlink" href="#conveyor" title="Permanent link">&para;</a></h3>
+<p>Ba khóa liên động, tất cả đọc từ <code>_references/sorting-robot-sim/sim/station.py:20-40</code> và <code>_references/sorting-robot-sim/sim/conveyor.py:95-104</code>:</p>
+<ol>
+<li>Cửa mở khi robot <strong>đứng yên</strong> trong ô nhận, có kiện chờ, và khay trống.</li>
+<li>Cửa đóng khi robot <strong>rời ô</strong>. Băng đứng thêm 1.5 s cho cửa hạ hết (<code>_references/sorting-robot-sim/sim/station.py:9</code>).</li>
+<li>Kiện trên băng chỉ tiến khi kiện trước cách hơn 0.75 m (zero-pressure accumulation).</li>
+</ol>
+<p>Băng chạy bằng cách ghi đè <code>qvel[0:2]</code> của kiện. Kiện dừng tức thì, không trượt trên băng. Điều đó đúng cho logic điều phối, <strong>sai</strong> nếu dùng mô phỏng này để chỉnh thời điểm cửa: kiện thật 0.3 m/s với <span class="arithmatex">\(\mu=0.5\)</span> còn trượt <span class="arithmatex">\(v^2/2\mu g=9\)</span> mm.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao không thể dựa vào kế hoạch A* để bảo đảm không va?</summary>
+<p>Robot chạy chậm hơn kế hoạch trung bình 9 %, một ô lẻ chậm 2.5 lần. Lịch lệch dần. Khóa ô mới bảo đảm.</p>
+</details>
+<details>
+<summary>Thêm 20 robot thì năng suất tăng bao nhiêu?</summary>
+<p>Gần như không. Chỗ ở dãy nhận là nút thắt, 13 robot đã rảnh sẵn.</p>
+</details>
+<details>
+<summary>Vì sao robot hết 3 s nghiêng khay vẫn chuyển sang <code>level</code>?</summary>
+<p><code>_references/sorting-robot-sim/controller/agv.py:145</code> coi hết giờ là xong. Với kiện quá nặng, robot "đổ" mà khay không nhúc nhích, rồi đi tiếp với kiện còn trên khay.</p>
+</details>
+<h2 id="frames-time">R2.3. Hệ tọa độ, QoS, tần số và đồng bộ thời gian<a class="headerlink" href="#frames-time" title="Permanent link">&para;</a></h2>
+<p><strong>REP-103 và REP-105</strong></p>
+<table>
+<thead>
+<tr>
+<th>Quy ước</th>
+<th>Kiểm tra</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(x\)</span> tới, <span class="arithmatex">\(y\)</span> trái, <span class="arithmatex">\(z\)</span> lên</td>
+<td>hai bánh đặt trên trục <span class="arithmatex">\(y\)</span></td>
+<td>đúng</td>
+</tr>
+<tr>
+<td>Đơn vị SI</td>
+<td>trừ <code>/Rxx/goal_cell</code> mang <strong>chỉ số ô</strong> trong <code>geometry_msgs/Point</code></td>
+<td>vi phạm: <code>Point</code> theo quy ước là mét</td>
+</tr>
+<tr>
+<td><code>map → odom → base_link</code></td>
+<td>phát thẳng <code>map → Rxx/base_link</code></td>
+<td>thiếu <code>odom</code>, chấp nhận được cho mô phỏng có pose thật</td>
+</tr>
+<tr>
+<td>Tên frame có tiền tố robot</td>
+<td><code>R01/base_link</code></td>
+<td>đúng</td>
+</tr>
+<tr>
+<td><code>use_sim_time</code>, <code>/clock</code></td>
+<td>không có; TF đóng dấu giờ máy (<code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:143</code>)</td>
+<td><strong>vi phạm</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hậu quả của việc thiếu <code>/clock</code>.</strong> Vòng mô phỏng chạy trong timer callback. Gọi <span class="arithmatex">\(\rho_t\)</span> là tỉ số thời gian mô phỏng trên thời gian thật. Khi máy không kịp, <span class="arithmatex">\(\rho_t&lt;1\)</span>, TF vẫn mang giờ máy, nên vận tốc suy ra từ TF là <span class="arithmatex">\(\rho_t v\)</span>: robot 1.2 m/s trông như 0.6 m/s nếu <span class="arithmatex">\(\rho_t=0.5\)</span>. Mọi bộ lọc nối vào sẽ học sai động học. Trên máy tôi (4 nhân, chạy song song nhiều tiến trình) <span class="arithmatex">\(\rho_t\approx1.5\)</span> cho bản độc lập, nên hiện tượng chưa lộ.</p>
+<p><strong>QoS</strong></p>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>QoS</th>
+<th>Nhận xét</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/map</code>, <code>/warehouse/markers</code>, <code>/robots/markers</code></td>
+<td>transient local</td>
+<td>đúng, RViz mở sau vẫn thấy</td>
+</tr>
+<tr>
+<td><code>/sim/markers</code></td>
+<td>reliable, depth 10, 10 Hz</td>
+<td>được</td>
+</tr>
+<tr>
+<td><code>/tf</code></td>
+<td>mặc định, 50 Hz × 40 robot trong một message</td>
+<td>được</td>
+</tr>
+<tr>
+<td><code>/Rxx/goal_cell</code></td>
+<td>reliable, depth 10</td>
+<td>lệnh mới <strong>nối thêm</strong> vào hàng đợi, không thay lệnh cũ</td>
+</tr>
+</tbody>
+</table>
+<p>Không có <code>/Rxx/odom</code>, <code>/Rxx/cmd_vel</code>, <code>/Rxx/scan</code>, nên Nav2 và RMF chưa cắm vào được.</p>
+<p><strong>Chuỗi trễ.</strong> Không có cảm biến và mạng nên trễ duy nhất là lấy mẫu: điều phối 40 ms, điều khiển 4 ms, bánh xe servo vận tốc. Robot thật thêm: ảnh QR 30 ms, Wi-Fi tới máy chủ 5 đến 50 ms, và quan trọng hơn cả là <strong>đi mù giữa hai mã QR</strong>. Với sai số hướng <span class="arithmatex">\(\varepsilon\)</span>, độ lệch ngang khi tới mã kế là</p>
+<div class="arithmatex">\[
+e_y=c\,\sin\varepsilon,\qquad \varepsilon=2°\Rightarrow e_y=0.8\cdot0.0349=28\ \text{mm}
+\]</div>
+<p>So với <span class="arithmatex">\(\delta_1=172\)</span> mm thì đọc sót một mã vẫn an toàn, sót <strong>sáu mã liên tiếp</strong> thì hết biên.</p>
+<p><strong>Ổn định của luật bám đường.</strong> Với <span class="arithmatex">\(\dot e=v\tilde\psi\)</span> và <span class="arithmatex">\(\omega=-4(\tilde\psi+1.5e)\)</span>:</p>
+<div class="arithmatex">\[
+\ddot e+4\dot e+6v\,e=0,\qquad \omega_n=\sqrt{6v},\qquad \zeta=\frac{4}{2\sqrt{6v}}
+\]</div>
+<p>Ở 1.2 m/s: <span class="arithmatex">\(\omega_n=2.68\)</span> rad/s, <span class="arithmatex">\(\zeta=0.75\)</span>. Ở 0.3 m/s: <span class="arithmatex">\(\zeta=1.49\)</span>. Ổn định với mọi <span class="arithmatex">\(v&gt;0\)</span> trong mô phỏng. Trễ cảm biến thật 100 ms ăn khoảng <span class="arithmatex">\(2.7\cdot0.1=15°\)</span> pha, vẫn được.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Gửi <code>/R01/goal_cell</code> lần hai khi robot đang chạy lệnh đầu. Robot đi đâu?</summary>
+<p>Đi hết đích thứ nhất, rồi đi tuyến thứ hai. Nhưng tuyến thứ hai được tính bằng BFS <strong>từ ô lúc nhận lệnh</strong>, không phải từ đích thứ nhất, nên đoạn nối giữa hai tuyến là một đường thẳng có thể cắt ngang lỗ. Phải hủy hàng đợi trước khi nhận lệnh mới.</p>
+</details>
+<h2 id="faults">R2.4. Lỗi tiềm ẩn, nút thắt và trường hợp biên<a class="headerlink" href="#faults" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Lỗi</th>
+<th>Vị trí</th>
+<th>Hậu quả đã đo</th>
+<th>Sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Cầu nối ROS không điều phối</td>
+<td><code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:117-123</code></td>
+<td>hai robot đâm nhau, 2219 N</td>
+<td>gọi <code>Dispatcher</code> hoặc <code>Traffic</code> trong bridge</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Quay trong ô nhận hàng</td>
+<td><code>_references/sorting-robot-sim/sim/dispatch.py:182-205</code></td>
+<td>73 s quay sai chỗ mỗi 10 phút, gốc của B-05</td>
+<td><a href="#spin-bug">R2.2.5</a></td>
+</tr>
+<tr>
+<td>3</td>
+<td>Chỗ ở dãy nhận bị giữ từ lúc giao việc</td>
+<td><code>_references/sorting-robot-sim/sim/dispatch.py:219-262</code></td>
+<td>trần 1022 kiện/giờ, 13 robot rảnh</td>
+<td><a href="#roadmap">R2.5</a></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Tải thiết kế 20 kg, xi lanh mô phỏng chỉ nhấc 14.7 kg</td>
+<td><code>_references/sorting-robot-sim/config/robot.yaml:38,46-50</code></td>
+<td>16 kg không nhúc nhích</td>
+<td>mô phỏng đúng 2 xi lanh điện</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Nghiêng hết giờ vẫn tính là xong</td>
+<td><code>_references/sorting-robot-sim/controller/agv.py:145</code></td>
+<td>giao hàng "thành công" giả</td>
+<td>kiểm tra khay trống trước khi về <code>free</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>Ngưỡng cảnh báo va chạm 0.45 m</td>
+<td><code>_references/sorting-robot-sim/tools/run_fleet.py:100</code></td>
+<td>báo an toàn khi khay đã chạm</td>
+<td>dùng 0.735 m hoặc đếm tiếp xúc</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>waits_for</code> bỏ sót luật ô cụt</td>
+<td><code>_references/sorting-robot-sim/sim/traffic.py:327-334</code></td>
+<td>gỡ kẹt không thấy robot đang bị chặn</td>
+<td>xem cảnh báo dưới</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Heuristic không tính quay</td>
+<td><code>_references/sorting-robot-sim/sim/traffic.py:112-125</code></td>
+<td>mở thêm 19 lần trạng thái, đường dài hơn</td>
+<td><a href="#whca">R2.2.2</a></td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>now</code> thay cho giờ mô phỏng</td>
+<td><code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:143</code></td>
+<td>vận tốc suy ra sai khi máy chậm</td>
+<td>phát <code>/clock</code></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Sửa đúng từng lỗi chưa chắc cả hệ tốt lên</p>
+<p>Tôi đã thử vá riêng lỗi 7. <code>waits_for</code> thấy đủ robot bị chặn, nên bộ gỡ kẹt chạy nhiều hơn: số lần gỡ kẹt tăng từ 78 lên 132, số lần lập kế hoạch thất bại từ 217 lên 410, và một robot đứng chờ <strong>363 s</strong>. Bản gốc "mù" với trường hợp này nhưng nhờ thế không tốn lượt lập kế hoạch vào việc vô ích: robot bị chặn bởi ô cụt chỉ cần chờ robot kia đi ra. Kết luận: <code>waits_for</code> nên phân biệt <strong>chờ có kết thúc</strong> (ô cụt đang được phục vụ) với <strong>chờ vòng tròn</strong>, chứ không gộp chung.</p>
+</div>
+<p><strong>Đã kiểm tra, không phải lỗi</strong>: rò bộ nhớ của bảng giữ chỗ (<code>cleanup</code> chạy định kỳ, <code>_references/sorting-robot-sim/sim/traffic.py:343</code>); race condition (mọi thứ chạy một luồng); trôi số (pose lấy từ MuJoCo mỗi bước, không tích phân).</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao khoảng cách tâm nhỏ nhất 0.76 m của bản đã sửa vẫn nhỏ hơn 0.8 m, dù mỗi ô chỉ có một robot?</summary>
+<p>Robot dừng trong dung sai 2 cm, cộng sai lệch ngang khi bám đường, nên hai robot ở hai ô kề có thể gần nhau hơn vài cm so với khoảng cách tâm ô. Điều quan trọng là so với 0.735 m chứ không phải với 0.8 m.</p>
+</details>
+<h2 id="roadmap">R2.5. Lộ trình nâng cấp 3 cấp độ<a class="headerlink" href="#roadmap" title="Permanent link">&para;</a></h2>
+<p>Mọi mục V1, V2 là <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Mảng</th>
+<th>Baseline</th>
+<th>V1, sửa nhanh</th>
+<th>V2, chuyên sâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rời ô nhận</td>
+<td>quay 180° tại chỗ</td>
+<td>lùi đúng một ô, 1 dòng ở <code>sim/dispatch.py</code></td>
+<td>dock hai đầu, vào xuôi ra xuôi</td>
+</tr>
+<tr>
+<td>Heuristic</td>
+<td>đếm ô</td>
+<td>Dijkstra trên (ô, hướng), <code>sim/traffic.py</code></td>
+<td>SIPP: gộp thời gian thành khoảng an toàn</td>
+</tr>
+<tr>
+<td>Lập kế hoạch đội</td>
+<td>ưu tiên theo thứ tự xin</td>
+<td>giữ</td>
+<td>PIBT hoặc RHCR: lập lại cho cả đội mỗi vài bước</td>
+</tr>
+<tr>
+<td>Giao việc</td>
+<td>gần nhất, giữ chỗ lúc giao</td>
+<td>cho robot thứ ba xuất phát khi thời gian đi dài hơn thời gian phục vụ</td>
+<td>gán tối ưu theo cửa sổ (Hungarian trên chi phí thời gian)</td>
+</tr>
+<tr>
+<td>Thời gian</td>
+<td>1 ô = 1 bước</td>
+<td>bảng thời gian theo độ dài đoạn thẳng</td>
+<td>MAPF-POST: xếp lịch có gia tốc</td>
+</tr>
+<tr>
+<td>ROS 2</td>
+<td>BFS, giờ máy</td>
+<td><code>Dispatcher</code> trong bridge, <code>/clock</code></td>
+<td>Open-RMF với fleet adapter</td>
+</tr>
+<tr>
+<td>Khay</td>
+<td>1 xi lanh khí, 14.7 kg</td>
+<td>2 actuator 500 N trong <code>tools/gen_robot.py</code></td>
+<td>phản hồi lực, phát hiện kẹt</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Lợi ích đo được của V1</strong> (đã chạy, 10 phút mô phỏng mỗi lần, 5 seed đơn hàng khác nhau):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Bản gốc</th>
+<th>Lùi khỏi ô nhận</th>
+<th>Heuristic tính quay</th>
+<th><strong>Cả hai</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kiện/giờ, seed 11 đến 15</td>
+<td>825, 705, 803, 728, 623</td>
+<td>870, 743, 833, 660, 623</td>
+<td>945, 788, 803, 660, <strong>360</strong></td>
+<td>795, 758, 818, 683, 713</td>
+</tr>
+<tr>
+<td>Trung bình ± độ lệch chuẩn</td>
+<td>736 ± 81</td>
+<td>746 ± 107</td>
+<td>711 ± 221</td>
+<td>753 ± 56</td>
+</tr>
+<tr>
+<td>Hiệu theo cặp so với bản gốc</td>
+<td></td>
+<td>+9 ± 21</td>
+<td>−26 ± 68</td>
+<td>+16 ± 25</td>
+</tr>
+<tr>
+<td>Quay sai chỗ mỗi 10 phút</td>
+<td>61 s</td>
+<td>0.2 s</td>
+<td>80 s</td>
+<td>0.2 s</td>
+</tr>
+<tr>
+<td>Khoảng cách tâm nhỏ nhất trong 5 lần</td>
+<td>0.63 m</td>
+<td>0.58 m</td>
+<td><strong>0.52 m</strong></td>
+<td><strong>0.70 m</strong></td>
+</tr>
+<tr>
+<td>Số lần chạy có khay chồng nhau</td>
+<td>0/5</td>
+<td>1/5 (0.4 s)</td>
+<td><strong>3/5</strong> (2.3, 2.5, 53.8 s)</td>
+<td><strong>0/5</strong></td>
+</tr>
+<tr>
+<td>Trạng thái A* mở mỗi lần thành công</td>
+<td>480</td>
+<td>483</td>
+<td>67</td>
+<td><strong>72</strong></td>
+</tr>
+<tr>
+<td>Chờ lâu nhất của một robot</td>
+<td>43 s</td>
+<td>28 s</td>
+<td>434 s</td>
+<td>35 s</td>
+</tr>
+</tbody>
+</table>
+<p>± ở hàng "theo cặp" là sai số chuẩn của trung bình. Đọc bảng:</p>
+<ul>
+<li><strong>Năng suất không đổi</strong> trong phạm vi đo được. Ai chỉ chạy seed 11 sẽ kết luận heuristic mới tăng 15 % (825 → 945).</li>
+<li><strong>Heuristic mới đứng một mình là có hại.</strong> Nó cho robot đi sát lịch hơn, và ở seed 15 một robot đang chạy gặp đúng lúc robot bên cạnh lệch hướng trong ô: hai khay mắc vào nhau 54 s, kẹt dây chuyền, năng suất còn 360. Lỗi quay sai chỗ vốn "ngủ" trong bản gốc bị đánh thức.</li>
+<li><strong>Cả hai cùng nhau</strong> là cấu hình duy nhất vừa không chạm trong cả 5 lần, vừa mở ít trạng thái hơn 6.7 lần. Lợi ích của V1 là <strong>an toàn và chi phí tính toán</strong>, không phải năng suất. Năm lần chạy không chạm chưa chứng minh được là không bao giờ chạm.</li>
+</ul>
+<p><strong>V1 cho giao việc, tính trước khi viết code.</strong> Số robot nên có mặt hoặc đang tới một dãy để dãy không đói là</p>
+<div class="arithmatex">\[
+n^\star=\Bigl\lceil\frac{T_{go}+T_{srv}}{T_{srv}}\Bigr\rceil
+\]</div>
+<p>Hiện thời gian lưu 81 s gồm khoảng 16 s phục vụ: 9.6 s ở trạng thái <code>loading</code> (đo: <span class="arithmatex">\(0.047\cdot40\cdot600/118\)</span>) cộng ước lượng 3 s vào ô và 3 s lùi ra. Phần còn lại là <span class="arithmatex">\(T_{go}\)</span>, nên <span class="arithmatex">\(n^\star=\lceil81/16\rceil=6\)</span> cho dãy đông nhất, trong khi code cho 2. Trần lý thuyết khi đó chuyển sang tốc độ phục vụ: <span class="arithmatex">\(15\cdot3600/16\approx3400\)</span> kiện/giờ. Con số thật sẽ thấp hơn vì hành lang trước ô nhận chỉ chứa được một robot chờ mỗi dãy, nên robot đang tới phải chờ ở trục chính. Chưa chạy.</p>
+<p><strong>V2, PIBT.</strong> Thay A* từng robot bằng một quy tắc mỗi bước: robot ưu tiên cao chọn ô tốt nhất, robot bị chắn <strong>thừa kế ưu tiên</strong> và phải nhường. Chi phí mỗi bước <span class="arithmatex">\(O(n\cdot\deg)\)</span> với <span class="arithmatex">\(n\)</span> robot, bảo đảm mọi robot tới đích trên đồ thị song liên thông. Lưu ý sàn này <strong>không</strong> song liên thông tại các ô cụt, nên phải giữ luật khóa ô cụt hiện có.</p>
+<p><strong>Chi phí tính toán đo được</strong>: điều phối chiếm 12 % thời gian máy, vật lý 65 %, điều khiển 19 %. Tối ưu A* không làm mô phỏng nhanh hơn đáng kể. Nó quan trọng khi tăng số robot, vì lần lập kế hoạch chậm nhất đã là 118 ms, gấp ba chu kỳ điều phối 40 ms.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao nâng số robot tối đa mỗi dãy từ 2 lên 3 phải làm <strong>sau</strong> khi sửa lỗi quay trong ô nhận hàng?</summary>
+<p>Nhiều robot hơn quanh dãy nhận nghĩa là nhiều cặp robot ở hai ô kề hơn. Lỗi quay 180° đang ăn hết biên 172 mm, nên tăng mật độ trước sẽ biến một lần chạm hiếm thành chạm thường xuyên.</p>
+</details>
+<h2 id="benchmark">R2.6. Giao thức đo và so sánh<a class="headerlink" href="#benchmark" title="Permanent link">&para;</a></h2>
+<p><strong>Tại sao cần.</strong> Hệ 40 robot là hệ hỗn loạn: đổi một dòng code làm mọi chuyến sau đó khác đi. Một lần chạy không nói lên gì.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Định nghĩa</th>
+<th>Baseline đo được</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Năng suất</td>
+<td>kiện vào đúng bao mỗi giờ, bỏ 2 phút khởi động</td>
+<td>736 ± 81 (5 seed)</td>
+</tr>
+<tr>
+<td>Thời gian chờ đơn</td>
+<td><span class="arithmatex">\(t_{pick}-t_{arr}\)</span>, trung bình và p90</td>
+<td>159 s, 276 s (seed 11)</td>
+</tr>
+<tr>
+<td>Tỉ lệ đúng bao</td>
+<td><code>right_bag / done</code></td>
+<td>100 %</td>
+</tr>
+<tr>
+<td>Khoảng cách nhỏ nhất, thời gian chồng khay</td>
+<td>kiểm tra hình vuông xoay, không dùng khoảng cách tâm</td>
+<td>0.63 m, 0 s (5 seed)</td>
+</tr>
+<tr>
+<td>Cycle time</td>
+<td>tổng thời gian robot chia số chuyến</td>
+<td>203 s</td>
+</tr>
+<tr>
+<td>Tỉ lệ lập kế hoạch thất bại</td>
+<td><code>fails / plans</code></td>
+<td>29 %</td>
+</tr>
+<tr>
+<td>Trạng thái A* mở mỗi lần thành công</td>
+<td></td>
+<td>477</td>
+</tr>
+<tr>
+<td>Tỉ lệ chạy thật trên kế hoạch</td>
+<td></td>
+<td>1.09</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Cách chạy lặp lại được:</strong></p>
+<ol>
+<li>Cố định <code>--seed</code> và <code>--minutes</code>. Mô phỏng tất định: cùng seed, cùng phiên bản MuJoCo cho cùng kết quả.</li>
+<li>So hai cấu hình <strong>theo cặp cùng seed</strong>, ít nhất 5 seed. Báo cáo hiệu theo cặp và độ lệch chuẩn của hiệu, không so hai trung bình riêng.</li>
+<li>Bỏ 120 s đầu. 10 phút vẫn ngắn: một chuyến dài 200 s nên mỗi robot chỉ chạy khoảng 3 chuyến.</li>
+<li>Chạy song song mỗi tiến trình một nhân, đặt <code>OMP_NUM_THREADS=1</code>.</li>
+</ol>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nv">OMP_NUM_THREADS</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>docs/scripts/repo_b_fleet_lab.py<span class="w"> </span>--minutes<span class="w"> </span><span class="m">10</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">12</span><span class="w"> </span>--variant<span class="w"> </span>reverse+turns
+</span></code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Bẫy</p>
+<p>Độ lệch giữa các seed của <strong>cùng một</strong> cấu hình lớn hơn lợi ích của hầu hết bản vá nhỏ. Seed 11 cho thấy heuristic mới tăng 15 %. Seed 15 cho thấy nó giảm 42 %. Chạy đủ 5 seed mới thấy điều quan trọng thật sự: nó làm robot chạm nhau (bảng ở <a href="#roadmap">R2.5</a>).</p>
+</div>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao so theo cặp cùng seed tốt hơn so hai trung bình riêng?</summary>
+<p>Cùng seed thì cùng chuỗi đơn hàng. Phần dao động do đơn hàng dễ hay khó xuất hiện ở cả hai bên và triệt tiêu khi lấy hiệu. Phần còn lại là tác dụng của bản vá cộng nhiễu do thứ tự sự kiện.</p>
+</details>
+<h2 id="mujoco">R2.7. Kiểm chứng chéo trên MuJoCo<a class="headerlink" href="#mujoco" title="Permanent link">&para;</a></h2>
+<p>Repo này đã là MuJoCo, nên "twin" ở đây nghĩa là: <strong>mô phỏng khác robot thật ở đâu, và phải sửa gì trước khi tin nó</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Chi tiết</th>
+<th>Trong repo</th>
+<th>Phải làm để thành twin</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Định vị</td>
+<td>pose thật mỗi 4 ms</td>
+<td>chỉ cập nhật pose tại tâm ô, giữa các ô tích phân encoder và gyro có nhiễu</td>
+</tr>
+<tr>
+<td>Ma sát khay và kiện</td>
+<td><span class="arithmatex">\(\max(0.5,\,1.0)=1.0\)</span></td>
+<td>đặt <code>priority="1"</code> cho geom <code>tray</code> để giá trị 0.5 có hiệu lực</td>
+</tr>
+<tr>
+<td>Băng tải</td>
+<td>ghi đè <code>qvel</code></td>
+<td>mặt băng có vận tốc tiếp tuyến (<a href="../../mujoco/02_physics_contacts_solvers/#wheels">MuJoCo 02.7</a>)</td>
+</tr>
+<tr>
+<td>Xi lanh</td>
+<td>1 khí nén</td>
+<td>2 actuator <code>position</code> hoặc <code>motor</code> 500 N, tốc độ 0.07 m/s</td>
+</tr>
+<tr>
+<td>Bánh xe</td>
+<td>servo vận tốc <code>kv=10</code>, chặn ±12 N·m</td>
+<td>thêm giới hạn dòng, sụt áp theo dung lượng pin</td>
+</tr>
+<tr>
+<td>Cảm biến</td>
+<td>tắt bằng <code>mjDSBL_SENSOR</code> để chạy nhanh</td>
+<td>gọi <code>mj_sensorPos</code> theo chu kỳ cảm biến thật</td>
+</tr>
+<tr>
+<td><code>timestep</code></td>
+<td>4 ms cho cả đội, 2 ms trong file gốc</td>
+<td>kiểm tra tiếp xúc khay ở 2 ms trước khi kết luận về trượt</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Thứ tự kiểm chứng một robot thật đầu tiên:</strong></p>
+<ol>
+<li>Một robot, một đoạn thẳng 8 m: so <span class="arithmatex">\(T(d)\)</span> đo được với 8.17 s.</li>
+<li>Quay 90° tại tâm ô 20 lần: đo độ lệch tâm tích lũy, so với <span class="arithmatex">\(\delta_1=172\)</span> mm và <span class="arithmatex">\(\delta_2=65\)</span> mm.</li>
+<li>Nghiêng khay với 5, 10, 15, 20 kg: ghi góc cuối và thời gian.</li>
+<li>Hai robot ở hai ô kề, một quay: đo khe hở bằng thước lá.</li>
+<li>Chỉ sau bốn bước trên mới chạy đội.</li>
+</ol>
+<p>Cấu hình bộ giải và tiếp xúc khởi điểm cho robot này: <a href="../../mujoco/02_physics_contacts_solvers/#presets">MuJoCo 02.8</a>.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Mô phỏng nói 0 lần rơi kiện. Bạn có tin con số đó không?</summary>
+<p>Không. Pose hoàn hảo, băng tải không có quán tính, ma sát khay gấp đôi giá trị thiết kế, và kiện nhẹ hơn tải thiết kế 7 lần. Cả bốn đều làm mô phỏng <strong>dễ</strong> hơn thật.</p>
+</details>
+<h2 id="nguon">Nguồn<a class="headerlink" href="#nguon" title="Permanent link">&para;</a></h2>
+<ul>
+<li>D. Silver, <em>Cooperative Pathfinding</em>, AIIDE 2005.</li>
+<li>M. Phillips, M. Likhachev, <em>SIPP: Safe Interval Path Planning for Dynamic Environments</em>, ICRA 2011.</li>
+<li>W. Hönig và cộng sự, <em>Multi-Agent Path Finding with Kinematic Constraints</em>, ICAPS 2016 (MAPF-POST).</li>
+<li>K. Okumura và cộng sự, <em>Priority Inheritance with Backtracking for Iterative Multi-agent Path Finding</em>, IJCAI 2019.</li>
+<li>J. Li và cộng sự, <em>Lifelong Multi-Agent Path Finding in Large-Scale Warehouses</em>, AAAI 2021 (RHCR).</li>
+<li>J. D. C. Little, <em>A Proof for the Queuing Formula L = λW</em>, Operations Research, 1961.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Trở lại mục lục
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Chân trang" >
+        
+          
+          <a href="../01_esp32_4wd_amr_deep_dive/" class="md-footer__link md-footer__link--prev" aria-label="Trước: Bước 17. Xe AMR dùng ESP32">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Trước
+              </span>
+              <div class="md-ellipsis">
+                Bước 17. Xe AMR dùng ESP32
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../03_esp32_eye_in_hand_arm_deep_dive/" class="md-footer__link md-footer__link--next" aria-label="Sau: Bước 19. Tay máy có camera ở cổ tay">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Sau
+              </span>
+              <div class="md-ellipsis">
+                Bước 19. Tay máy có camera ở cổ tay
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "toc.follow", "content.code.copy", "content.code.annotate", "content.tabs.link", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u0110\u00e3 sao ch\u00e9p", "clipboard.copy": "Sao ch\u00e9p v\u00e0o b\u1ed9 nh\u1edb t\u1ea1m", "search.result.more.one": "1 t\u1eeb kh\u00e1c trong trang", "search.result.more.other": "# t\u1eeb kh\u00e1c trong trang", "search.result.none": "Kh\u00f4ng t\u00ecm th\u1ea5y t\u00e0i li\u1ec7u li\u00ean quan", "search.result.one": "1 t\u00e0i li\u1ec7u li\u00ean quan", "search.result.other": "# t\u00e0i li\u1ec7u li\u00ean quan", "search.result.placeholder": "Nh\u1eadp \u0111\u1ec3 b\u1eaft \u0111\u1ea7u t\u00ecm ki\u1ebfm", "search.result.term.missing": "Kh\u00f4ng", "select.version": "Ch\u1ecdn phi\u00ean b\u1ea3n"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

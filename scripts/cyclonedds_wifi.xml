@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Cyclone DDS (0.10.x, ROS 2 Humble) for a robot on Wi-Fi.
+     export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+     export CYCLONEDDS_URI=file:///absolute/path/cyclonedds_wifi.xml -->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain id="any">
+    <General>
+      <!-- only the first "hello" uses multicast, all data goes unicast -->
+      <AllowMulticast>spdp</AllowMulticast>
+      <!-- one UDP datagram fits in one Wi-Fi frame: no IP fragmentation -->
+      <MaxMessageSize>1400B</MaxMessageSize>
+      <FragmentSize>1200B</FragmentSize>
+    </General>
+    <Discovery>
+      <!-- known machines, for access points that drop multicast: change these addresses -->
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>60</MaxAutoParticipantIndex>
+      <Peers>
+        <Peer Address="localhost"/>
+        <Peer Address="192.168.50.10"/>
+        <Peer Address="192.168.50.20"/>
+      </Peers>
+    </Discovery>
+    <Internal>
+      <!-- needs net.core.rmem_max >= 2 MB, or every node refuses to start -->
+      <SocketReceiveBufferSize min="2MB"/>
+    </Internal>
+  </Domain>
+</CycloneDDS>

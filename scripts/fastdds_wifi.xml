@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fast DDS (2.6.x, ROS 2 Humble) for a robot on Wi-Fi.
+     export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+     export FASTRTPS_DEFAULT_PROFILES_FILE=/absolute/path/fastdds_wifi.xml -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>wifi_udp</transport_id>
+      <type>UDPv4</type>
+      <!-- one UDP datagram fits in one Wi-Fi frame: no IP fragmentation -->
+      <maxMessageSize>1400</maxMessageSize>
+      <!-- needs net.core.rmem_max >= 2 MB to take full effect -->
+      <receiveBufferSize>2097152</receiveBufferSize>
+      <sendBufferSize>2097152</sendBufferSize>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="wifi_participant" is_default_profile="true">
+    <rtps>
+      <!-- UDP only: this also removes the shared-memory trap between containers -->
+      <useBuiltinTransports>false</useBuiltinTransports>
+      <userTransports>
+        <transport_id>wifi_udp</transport_id>
+      </userTransports>
+      <builtin>
+        <!-- keep multicast discovery and also call the known machines: change these addresses -->
+        <initialPeersList>
+          <locator><udpv4><address>239.255.0.1</address></udpv4></locator>
+          <locator><udpv4><address>127.0.0.1</address></udpv4></locator>
+          <locator><udpv4><address>192.168.50.10</address></udpv4></locator>
+          <locator><udpv4><address>192.168.50.20</address></udpv4></locator>
+        </initialPeersList>
+      </builtin>
+    </rtps>
+  </participant>
+</profiles>

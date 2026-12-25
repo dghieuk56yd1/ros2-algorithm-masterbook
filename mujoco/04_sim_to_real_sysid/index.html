@@ -1,0 +1,3746 @@
+
+<!doctype html>
+<html lang="vi" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Giáo trình thuật toán robotics và điều khiển trên ROS 2 Humble (Ubuntu 22.04)">
+      
+      
+      
+        <link rel="canonical" href="https://dghieuk56yd1.github.io/ros2-algorithm-masterbook/mujoco/04_sim_to_real_sysid/">
+      
+      
+        <link rel="prev" href="../03_python_cpp_ros2_bridge/">
+      
+      
+        <link rel="next" href="../../repos/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>Bước 16. Từ mô phỏng ra robot thật - ROS 2 Algorithm Masterbook</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#mujoco-04-tu-mo-phong-ra-robot-that" class="md-skip">
+          Bỏ qua
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Đầu trang">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-header__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROS 2 Algorithm Masterbook
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Bước 16. Từ mô phỏng ra robot thật
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền tối"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền tối" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền sáng"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền sáng" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Tìm kiếm" placeholder="Tìm kiếm" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Tìm kiếm">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Xoá" aria-label="Xoá" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Thanh điều hướng" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-nav__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ROS 2 Algorithm Masterbook
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../.." class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bắt đầu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Bắt đầu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lộ trình 12 tuần
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 1. Công cụ và nền ROS 2
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 1. Công cụ và nền ROS 2
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../01_linux_ubuntu_from_zero/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 1. Linux và Ubuntu từ số 0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../02_ros2_cli_from_zero/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 2. Dòng lệnh ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/01_architecture_dds_tf2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 3. Kiến trúc ROS 2, DDS, TF2 (01)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 2. Chiếc xe đầu tiên
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 2. Chiếc xe đầu tiên
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/01_diff_drive_odometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 4. Động học vi sai, odometry (chương 1)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/02_wheel_speed_pid/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 5. PID tốc độ bánh (chương 2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/03_lidar_deskew/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 6. LiDAR và khử méo (chương 3)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/04_amcl/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 7. Định vị bằng AMCL (chương 4)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../book/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 3. Thuật toán tổng quát
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_4" id="__nav_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 3. Thuật toán tổng quát
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/02_kinematics_dynamics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 8. Động học và động lực học (02)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/03_estimation_localization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 9. Ước lượng và định vị (03)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/04_slam_mapping/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 10. SLAM và lập bản đồ (04)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/05_planning_control/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 11. Lập kế hoạch và điều khiển (05)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../book/06_perception_microros/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 12. Thị giác và micro-ROS (06)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 4. Mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_5" id="__nav_5_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 4. Mô phỏng
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_mjcf_modeling_urdf2mjcf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 13. Mô hình MJCF từ URDF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_physics_contacts_solvers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 14. Tiếp xúc và bộ giải
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_python_cpp_ros2_bridge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 15. Cầu nối ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 16. Từ mô phỏng ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 16. Từ mô phỏng ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1. Quy trình và nguyên tắc
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.1. Quy trình và nguyên tắc">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0411-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0412-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0413-giai-phau-o-bang-gi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.3. Giải phẫu: đo bằng gì
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0414-vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.4. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0415-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0416-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#joint-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2. Khớp và bánh: armature, damping, frictionloss
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.2. Khớp và bánh: armature, damping, frictionloss">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0421-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.1. Bài toán
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0422-mo-hinh-toan-va-chung-minh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.2. Mô hình toán và chứng minh
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0423-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0424-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0425-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0426-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0427-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.7. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#delay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3. Độ trễ
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.3. Độ trễ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0431-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0432-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0433-giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0434-vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.4. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0435-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0436-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#noise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4. Nhiễu cảm biến: encoder và IMU
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.4. Nhiễu cảm biến: encoder và IMU">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0441-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0442-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0443-giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0444-vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.4. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0445-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0446-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#randomization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5. Ngẫu nhiên hóa mô phỏng (domain randomization)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.5. Ngẫu nhiên hóa mô phỏng (domain randomization)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0451-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0452-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0453-giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0454-vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.4. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0455-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0456-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6. Gazebo, MuJoCo hay Isaac Sim
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.6. Gazebo, MuJoCo hay Isaac Sim">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0461-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0462-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0463-giai-phau-so-sanh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.3. Giải phẫu: so sánh
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0464-vi-du-chon-cho-ba-robot-trong-_references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.4. Ví dụ: chọn cho ba robot trong _references/
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0465-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0466-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.7. Danh sách nghiệm thu
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nguon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nguồn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../repos/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 5. Ba robot thật
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6" id="__nav_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 5. Ba robot thật
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/01_esp32_4wd_amr_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 17. Xe AMR dùng ESP32
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/02_sorting_robot_sim_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 18. Đội AGV phân loại hàng
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/03_esp32_eye_in_hand_arm_deep_dive/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 19. Tay máy có camera ở cổ tay
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../amr_research/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tầng 6. Nâng cấp và nghiên cứu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7" id="__nav_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tầng 6. Nâng cấp và nghiên cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../amr_research/01_algorithm_upgrades/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 20. Nâng cấp thuật toán 4WD
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../amr_research/02_mecanum_wheel_branch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bước 21. Chuyển sang bánh Mecanum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tra cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tra cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../00_audit_inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bản kiểm kê nguồn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/yaml_parameters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tham số YAML của ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code chạy kèm sách
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1. Quy trình và nguyên tắc
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.1. Quy trình và nguyên tắc">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0411-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0412-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0413-giai-phau-o-bang-gi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.3. Giải phẫu: đo bằng gì
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0414-vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.4. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0415-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0416-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.1.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#joint-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2. Khớp và bánh: armature, damping, frictionloss
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.2. Khớp và bánh: armature, damping, frictionloss">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0421-bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.1. Bài toán
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0422-mo-hinh-toan-va-chung-minh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.2. Mô hình toán và chứng minh
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0423-ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0424-code-chay-uoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0425-phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0426-vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0427-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.2.7. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#delay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3. Độ trễ
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.3. Độ trễ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0431-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0432-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0433-giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0434-vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.4. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0435-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0436-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.3.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#noise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4. Nhiễu cảm biến: encoder và IMU
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.4. Nhiễu cảm biến: encoder và IMU">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0441-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0442-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0443-giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0444-vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.4. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0445-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0446-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.4.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#randomization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5. Ngẫu nhiên hóa mô phỏng (domain randomization)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.5. Ngẫu nhiên hóa mô phỏng (domain randomization)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0451-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0452-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0453-giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0454-vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.4. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0455-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0456-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.5.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6. Gazebo, MuJoCo hay Isaac Sim
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="04.6. Gazebo, MuJoCo hay Isaac Sim">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#0461-tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0462-hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0463-giai-phau-so-sanh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.3. Giải phẫu: so sánh
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0464-vi-du-chon-cho-ba-robot-trong-_references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.4. Ví dụ: chọn cho ba robot trong _references/
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0465-bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.5. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#0466-tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.6.6. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checklist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        04.7. Danh sách nghiệm thu
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#nguon" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nguồn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="mujoco-04-tu-mo-phong-ra-robot-that">MuJoCo 04. Từ mô phỏng ra robot thật<a class="headerlink" href="#mujoco-04-tu-mo-phong-ra-robot-that" title="Permanent link">&para;</a></h1>
+<div class="admonition abstract">
+<p class="admonition-title">Bước 16/21 · Tầng 4: Mô phỏng</p>
+<ul>
+<li><strong>Cần có trước</strong>: nhận dạng động cơ (<a href="../../book/02_wheel_speed_pid/#identify">mục 2.2</a>), <a href="../03_python_cpp_ros2_bridge/">Bước 15</a>.</li>
+<li><strong>Học xong làm được</strong>: đo ma sát, độ trễ, nhiễu của robot rồi đưa vào mô phỏng.</li>
+<li><strong>Nối sang bước sau</strong>: bạn có đủ lý thuyết và chỗ thử. Tầng 5 dùng cả hai để mổ xẻ ba robot thật.</li>
+</ul>
+</div>
+<p>Hệ số <span class="arithmatex">\(k_p\)</span> tốt nhất trong mô phỏng lý tưởng là 10. Thêm 120 ms trễ Wi-Fi, giới hạn ổn định tụt xuống 9.7, và robot lắc mãi không dừng. Mô phỏng không nói dối, nó chỉ không được hỏi về độ trễ. Trang này đo những thứ mô phỏng không biết, ghi chúng vào MJCF, và <strong>ngẫu nhiên hóa</strong> phần không đo được.</p>
+<div class="admonition info">
+<p class="admonition-title">Mức kiểm chứng</p>
+<ul>
+<li><strong>Đã chạy</strong>: <a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/scripts/mujoco_sysid.py"><code>mujoco_sysid.py</code></a>, 13 test, trên MuJoCo 3.17.0 và 4.2.0.</li>
+<li><strong>Không có robot thật</strong>: "robot" trong mọi thí nghiệm là một mô hình MuJoCo có tham số <strong>giấu</strong> khỏi thuật toán khớp, log bằng xung encoder nguyên ở 50 Hz như ESP32 của repo A. Kết quả chứng minh <strong>phương pháp</strong> đúng, không phải số liệu của robot nào.</li>
+<li><strong>Chỉ đọc</strong>: <code>mujoco.sysid</code>, tài liệu Gazebo, Isaac Sim, MuJoCo Warp. Không chạy Gazebo hay Isaac Sim khi viết trang này.</li>
+</ul>
+</div>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># chạy tất cả, khoảng 10 giây</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>python3<span class="w"> </span>docs/scripts/mujoco_sysid.py
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="c1"># hoặc từng mục: hand scale fit delay allan stale random heading</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>python3<span class="w"> </span>docs/scripts/mujoco_sysid.py<span class="w"> </span>fit<span class="w"> </span>delay
+</span></code></pre></div>
+<p><strong>Phần kế thừa, không viết lại ở đây:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Đã có ở</th>
+<th>Nội dung</th>
+<th>Trang này thêm gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../book/02_wheel_speed_pid/#identify">PID, mục 2.2</a></td>
+<td>Khớp <span class="arithmatex">\(K\)</span>, <span class="arithmatex">\(u_0\)</span>, <span class="arithmatex">\(\tau\)</span> của bánh <strong>có tải</strong></td>
+<td>Tách thành <code>armature</code>, <code>damping</code>, <code>frictionloss</code></td>
+</tr>
+<tr>
+<td><a href="../../book/02_wheel_speed_pid/#speed">PID, mục 2.3</a></td>
+<td>Lượng tử hóa encoder, trễ bộ lọc</td>
+<td>Đưa đúng lượng tử đó vào mô phỏng</td>
+</tr>
+<tr>
+<td><a href="../../book/01_diff_drive_odometry/#calibration">Odometry, mục 1.5</a></td>
+<td>Hiệu chỉnh bán kính, khoảng cách bánh</td>
+<td>Dùng ngay kết quả cho MJCF</td>
+</tr>
+<tr>
+<td><a href="../../book/03_estimation_localization/#imu">Bộ lọc IMU, mục 03.6</a></td>
+<td>Dùng <span class="arithmatex">\(\sigma_g\)</span>, <span class="arithmatex">\(\sigma_{bg}\)</span></td>
+<td>Cách <strong>đo</strong> chúng bằng Allan variance</td>
+</tr>
+<tr>
+<td><a href="../01_mjcf_modeling_urdf2mjcf/#worldbody">MJCF, mục 01.3</a></td>
+<td>Ý nghĩa ba tham số khớp</td>
+<td>Đo chúng</td>
+</tr>
+</tbody>
+</table>
+<h2 id="pipeline">04.1. Quy trình và nguyên tắc<a class="headerlink" href="#pipeline" title="Permanent link">&para;</a></h2>
+<h3 id="0411-tai-sao-can">04.1.1. Tại sao cần<a class="headerlink" href="#0411-tai-sao-can" title="Permanent link">&para;</a></h3>
+<p>MJCF của một xe 2 bánh có hàng chục con số vật lý. Khớp tất cả cùng lúc thì luôn ra được đường cong đẹp và bộ số vô nghĩa. Cần thứ tự: đo trực tiếp được thì đo, không đo được thì khớp, không khớp được thì ngẫu nhiên hóa.</p>
+<h3 id="0412-hinh-dung">04.1.2. Hình dung<a class="headerlink" href="#0412-hinh-dung" title="Permanent link">&para;</a></h3>
+<p>May áo: số đo vai, eo lấy bằng thước. Độ co giãn của vải thì phải mặc thử rồi chỉnh. Hôm nay người mặc ăn no hay đói thì không đo được, nên chừa đường may.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph S1["Đo từng phần"]
+        direction LR
+        A["1. Thước, cân&lt;br/&gt;khối lượng, trọng tâm"] --&gt; B["2. Từng khớp&lt;br/&gt;ma sát, quán tính, trễ"] --&gt; C["3. Tiếp xúc&lt;br/&gt;ma sát sàn"] --&gt; D["4. Cảm biến&lt;br/&gt;Allan, encoder"]
+    end
+    S1 --&gt; E{"5. Phát lại log lạ:&lt;br/&gt;sai số nằm trong nhiễu?"}
+    E --&gt;|"không"| S1
+    E --&gt;|"có"| F["6. Ngẫu nhiên hóa phần còn lại"]</code></pre>
+<h3 id="0413-giai-phau-o-bang-gi">04.1.3. Giải phẫu: đo bằng gì<a class="headerlink" href="#0413-giai-phau-o-bang-gi" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Tham số MJCF</th>
+<th>Cách đo</th>
+<th>Sai số thường gặp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mass</code></td>
+<td>cân nhà bếp, cân cả robot rồi từng cụm</td>
+<td>1 g</td>
+</tr>
+<tr>
+<td>trọng tâm (<code>ipos</code>)</td>
+<td>cân ở từng điểm tựa, công thức dưới</td>
+<td>1–2 mm</td>
+</tr>
+<tr>
+<td>bán kính, khoảng cách bánh</td>
+<td>chạy thẳng, xoay vòng, <a href="../../book/01_diff_drive_odometry/#calibration">mục 1.5</a></td>
+<td>0.2 %</td>
+</tr>
+<tr>
+<td><code>armature</code>, <code>damping</code>, <code>frictionloss</code>, gain, trễ</td>
+<td>log duty và encoder, <a href="#joint-id">mục 04.2</a></td>
+<td>1–5 %</td>
+</tr>
+<tr>
+<td>ma sát sàn</td>
+<td>kéo ngang bằng cân lò xo, bánh khóa: <span class="arithmatex">\(\mu=F/N\)</span></td>
+<td>10 %</td>
+</tr>
+<tr>
+<td>ma sát khay, máng</td>
+<td>nghiêng tới khi trượt: <span class="arithmatex">\(\mu=\tan\theta\)</span></td>
+<td>5 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\chi\)</span> skid-steer</td>
+<td>xoay 10 vòng, đếm encoder</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td><code>solref</code></td>
+<td>khó đo, chỉnh cho độ lún và số bánh chạm đất hợp lý</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trọng tâm từ hai lần cân.</strong> Robot tựa ở <span class="arithmatex">\(x_1\)</span> và <span class="arithmatex">\(x_2\)</span> (m), cân tại <span class="arithmatex">\(x_2\)</span> chỉ <span class="arithmatex">\(m_2\)</span> (kg), khối lượng tổng <span class="arithmatex">\(m\)</span>. Cân bằng mô-men quanh <span class="arithmatex">\(x_1\)</span>: <span class="arithmatex">\(m\,(x_c-x_1)=m_2(x_2-x_1)\)</span>, suy ra</p>
+<div class="arithmatex">\[
+x_c=x_1+\frac{m_2}m(x_2-x_1)
+\]</div>
+<p><strong>Nguyên tắc nhận dạng được</strong> (identifiability): chỉ khớp tổ hợp tham số mà thí nghiệm <strong>phân biệt</strong> được. Nếu hai bộ số cho cùng một log thì không thuật toán nào chọn được giữa chúng.</p>
+<h3 id="0414-vi-du-so">04.1.4. Ví dụ số<a class="headerlink" href="#0414-vi-du-so" title="Permanent link">&para;</a></h3>
+<p>URDF repo A, mô phỏng đặt xe lên sàn: hai bánh tại <span class="arithmatex">\(x=0\)</span> mỗi bên đỡ 0.304 kg, bi đỡ tại <span class="arithmatex">\(x=0.18\)</span> m đỡ 0.626 kg, tổng 1.234 kg.</p>
+<div class="arithmatex">\[
+x_c=0+\frac{0.626}{1.234}\cdot0.18=0.0913\ \text{m}
+\]</div>
+<p>Khớp với <code>subtree_com</code> của MuJoCo (0.0913 m). Tức là theo URDF, bi đỡ gánh <strong>hơn nửa</strong> xe, hai bánh kéo chỉ còn 49 % lực bám. Đặt bi đỡ của xe thật lên cân. Nếu không ra khoảng 626 g thì phân bố khối lượng trong URDF là sai.</p>
+<h3 id="0415-bay-hay-gap">04.1.5. Bẫy hay gặp<a class="headerlink" href="#0415-bay-hay-gap" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Khớp bằng chính log dùng để kiểm tra.</strong> Luôn giữ lại một log mà thuật toán chưa từng thấy.</li>
+<li><strong>Dùng sai số odometry làm thước đo</strong> khi chưa khớp bánh: ba nguyên nhân (bán kính, trượt, trễ) trộn vào nhau.</li>
+<li><strong>Khớp cho hết sai số</strong>: khi phần dư đã bằng lượng tử của encoder, mọi cải thiện thêm là khớp nhiễu.</li>
+</ul>
+<h3 id="0416-tu-kiem-tra">04.1.6. Tự kiểm tra<a class="headerlink" href="#0416-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>Chỉ cho xe chạy thẳng đều. Khớp được khối lượng thân xe không?</summary>
+<p>Không. Chạy đều thì gia tốc bằng 0, khối lượng chỉ xuất hiện qua tải lên ma sát. Phải có đoạn tăng tốc và giảm tốc.</p>
+</details>
+<h2 id="joint-id">04.2. Khớp và bánh: <code>armature</code>, <code>damping</code>, <code>frictionloss</code><a class="headerlink" href="#joint-id" title="Permanent link">&para;</a></h2>
+<h3 id="0421-bai-toan">04.2.1. Bài toán<a class="headerlink" href="#0421-bai-toan" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Vào</strong>: log của một khớp quay tự do (bánh <strong>nhấc khỏi sàn</strong>): duty <span class="arithmatex">\(u_k\)</span> mỗi 20 ms và số xung encoder <span class="arithmatex">\(n_k\)</span>.</li>
+<li><strong>Ra</strong>: độ khuếch đại <span class="arithmatex">\(k\)</span> (N·m ứng với duty 1), <code>damping</code> <span class="arithmatex">\(b\)</span> (N·m·s/rad), <code>frictionloss</code> <span class="arithmatex">\(f\)</span> (N·m), <code>armature</code> <span class="arithmatex">\(I_a\)</span> (kg·m²), trễ <span class="arithmatex">\(L\)</span> (s).</li>
+</ul>
+<p><strong>Tại sao nhấc bánh?</strong> <a href="../../book/02_wheel_speed_pid/#identify">Mục 2.2</a> khuyên đo khi <strong>có</strong> tải, vì firmware cần tham số lúc chạy thật. MuJoCo thì ngược lại: trọng lượng xe, ma sát sàn do bộ mô phỏng tự tính. Khớp khi có tải rồi đưa vào MJCF là tính tải hai lần.</p>
+<p><strong>Hình dung.</strong> Con quay trên bàn: đẩy một phát rồi buông. Quán tính quyết định nó quay <strong>bao lâu</strong>, cản nhớt quyết định nó chậm lại theo <strong>đường cong</strong>, ma sát khô quyết định nó <strong>dừng hẳn</strong> thay vì chậm mãi.</p>
+<pre class="mermaid"><code>flowchart LR
+    U["duty u(t)"] --&gt; L["trễ L"] --&gt; K["× k"] --&gt; S(("+"))
+    S --&gt; J["1 / (I + Iₐ)"] --&gt; W["ω"] --&gt; E["encoder&lt;br/&gt;800 xung/vòng"]
+    W --&gt;|"− b·ω"| S
+    W --&gt;|"− f·sign ω"| S</code></pre>
+<h3 id="0422-mo-hinh-toan-va-chung-minh">04.2.2. Mô hình toán và chứng minh<a class="headerlink" href="#0422-mo-hinh-toan-va-chung-minh" title="Permanent link">&para;</a></h3>
+<p>Với <span class="arithmatex">\(J=I+I_a\)</span> (<span class="arithmatex">\(I\)</span> là quán tính bánh đã biết từ URDF):</p>
+<div class="arithmatex">\[
+J\dot\omega=k\,u(t-L)-b\,\omega-f\operatorname{sign}\omega
+\]</div>
+<p><strong>Động cơ DC gộp vào đâu?</strong> Từ <a href="../../book/02_wheel_speed_pid/#identify">mục 2.2</a>, mô-men là <span class="arithmatex">\(\frac{k_t}R(V_bu-k_e\omega)\)</span>. Phần <span class="arithmatex">\(-\frac{k_tk_e}R\omega\)</span> là cản nhớt, nên <span class="arithmatex">\(k=\frac{k_tV_b}R\)</span> và <span class="arithmatex">\(b=b_\text{mech}+\frac{k_tk_e}R\)</span>. Phần điện thường chiếm phần lớn <span class="arithmatex">\(b\)</span>. Hệ quả: pin yếu đi làm giảm <span class="arithmatex">\(k\)</span> nhưng <strong>không</strong> đổi <span class="arithmatex">\(b\)</span>.</p>
+<p><strong>a) Tốc độ ổn định</strong> (<span class="arithmatex">\(\dot\omega=0\)</span>, <span class="arithmatex">\(u&gt;0\)</span>): <span class="arithmatex">\(k\,u=b\,\omega_{ss}+f\)</span>. Vẽ <span class="arithmatex">\(ku\)</span> theo <span class="arithmatex">\(\omega_{ss}\)</span> được đường thẳng, dốc <span class="arithmatex">\(b\)</span>, cắt trục tung tại <span class="arithmatex">\(f\)</span>.</p>
+<p><strong>b) Thả trôi</strong> (tắt điện khi đang quay <span class="arithmatex">\(\omega_0\)</span>): <span class="arithmatex">\(\dot\omega=-\frac{b\omega+f}J\)</span>. Đặt <span class="arithmatex">\(y=\omega+\frac fb\)</span> thì <span class="arithmatex">\(\dot y=-\frac bJy\)</span>, nên</p>
+<div class="arithmatex">\[
+\omega(t)=\left(\omega_0+\frac fb\right)e^{-bt/J}-\frac fb,\qquad t_\text{stop}=\frac Jb\ln\left(1+\frac{b\,\omega_0}f\right)
+\]</div>
+<p>Tích phân <span class="arithmatex">\(J\dot\omega=-b\omega-f\)</span> từ 0 tới <span class="arithmatex">\(t_\text{stop}\)</span> cho góc trôi <span class="arithmatex">\(\Delta\theta\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\ J\,\omega_0=b\,\Delta\theta+f\,t_\text{stop}\ }
+\]</div>
+<p>Chỉ còn một ẩn <span class="arithmatex">\(J\)</span>. Góc <span class="arithmatex">\(\Delta\theta\)</span> đọc thẳng từ encoder, không cần đạo hàm.</p>
+<p><strong>c) Vì sao phải biết trước <span class="arithmatex">\(k\)</span>.</strong> <em>Mệnh đề: từ log duty và góc, không thể tìm được cả bốn số <span class="arithmatex">\(k\)</span>, <span class="arithmatex">\(b\)</span>, <span class="arithmatex">\(f\)</span>, <span class="arithmatex">\(J\)</span>.</em> Chứng minh: nhân cả bốn với cùng hằng số <span class="arithmatex">\(c&gt;0\)</span>, phương trình chuyển động chia cho <span class="arithmatex">\(c\)</span> trở về như cũ, nên quỹ đạo giống hệt. Mọi log đều khớp với vô số bộ số. ∎</p>
+<p>Hai cách phá thế bí:</p>
+<ol>
+<li>Đo <span class="arithmatex">\(k\)</span> bằng cân: kẹp bánh, cấp duty <span class="arithmatex">\(u\)</span>, cân lò xo ở bán kính <span class="arithmatex">\(r\)</span> chỉ <span class="arithmatex">\(F\)</span> (N), <span class="arithmatex">\(k=\frac{Fr}u\)</span>.</li>
+<li>Chạy lần hai với một <strong>đĩa quán tính đã biết</strong> <span class="arithmatex">\(\Delta J\)</span> gắn thêm. Khi đó <span class="arithmatex">\(c\)</span> phải thỏa <span class="arithmatex">\(c\,(J+\Delta J)=cJ+\Delta J\)</span>, chỉ còn <span class="arithmatex">\(c=1\)</span>.</li>
+</ol>
+<p><strong>d) Khớp tự động.</strong> Gọi <span class="arithmatex">\(\mathbf p\)</span> là logarit của năm tham số, <span class="arithmatex">\(\boldsymbol\theta(\mathbf p)\)</span> góc mô phỏng tại các mẫu, <span class="arithmatex">\(\mathbf r=\boldsymbol\theta_\text{meas}-\boldsymbol\theta(\mathbf p)\)</span>. Tối thiểu <span class="arithmatex">\(\lVert\mathbf r\rVert^2\)</span> bằng Levenberg–Marquardt:</p>
+<div class="arithmatex">\[
+\left(\mathbf S^\top\mathbf S+\lambda\operatorname{diag}(\mathbf S^\top\mathbf S)\right)\Delta\mathbf p=\mathbf S^\top\mathbf r,\qquad \mathbf S=\frac{\partial\boldsymbol\theta}{\partial\mathbf p}
+\]</div>
+<ul>
+<li><em>Vì sao logarit</em>: tham số luôn dương, và bước nhảy là <strong>tỉ lệ</strong>, nên <span class="arithmatex">\(10^{-3}\)</span> và <span class="arithmatex">\(0.5\)</span> được đối xử như nhau.</li>
+<li><em>Vì sao so góc, không so tốc độ</em>: encoder đo góc. Lấy hiệu để ra tốc độ làm nhiễu tăng, xem <a href="../../book/02_wheel_speed_pid/#speed">mục 2.3</a>.</li>
+<li><em>Độ tin cậy</em>: hiệp phương sai <span class="arithmatex">\(\approx\sigma^2(\mathbf S^\top\mathbf S)^{-1}\)</span>. Trị kỳ dị nhỏ của <span class="arithmatex">\(\mathbf S\)</span> chỉ ra hướng không nhận dạng được.</li>
+<li><em>Trễ phải khớp trơn</em>: lệnh bậc thang trễ đi 0.3 ms không đổi gì nếu bước mô phỏng là 1 ms, đạo hàm bằng 0. Hàm <code>held</code> lấy <strong>trung bình</strong> lệnh trong từng bước nên trơn theo <span class="arithmatex">\(L\)</span>.</li>
+</ul>
+<h3 id="0423-ma-gia">04.2.3. Mã giả<a class="headerlink" href="#0423-ma-gia" title="Permanent link">&para;</a></h3>
+<div class="arithmatex">\[
+\begin{array}{l}
+\textbf{FitJoint}(\text{logs},\ \mathbf p_0):\\
+\quad \mathbf p\leftarrow\log\mathbf p_0,\ \lambda\leftarrow10^{-2}\\
+\quad \textbf{repeat}\\
+\qquad \mathbf r\leftarrow\boldsymbol\theta_\text{meas}-\texttt{rollout}(\mathbf p),\quad \mathbf S\leftarrow\text{central differences of }\texttt{rollout}\\
+\qquad \Delta\leftarrow(\mathbf S^\top\mathbf S+\lambda\operatorname{diag}\mathbf S^\top\mathbf S)^{-1}\mathbf S^\top\mathbf r\\
+\qquad \textbf{if } \lVert\mathbf r(\mathbf p+\Delta)\rVert&lt;\lVert\mathbf r\rVert:\ \mathbf p\leftarrow\mathbf p+\Delta,\ \lambda\leftarrow\lambda/5\\
+\qquad \textbf{else } \lambda\leftarrow5\lambda\\
+\quad \textbf{return } e^{\mathbf p},\ \sigma^2(\mathbf S^\top\mathbf S)^{-1}
+\end{array}
+\]</div>
+<h3 id="0424-code-chay-uoc">04.2.4. Code chạy được<a class="headerlink" href="#0424-code-chay-uoc" title="Permanent link">&para;</a></h3>
+<p>Mô hình bánh và cách ghi log:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">plant</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">added</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">0.001</span><span class="p">):</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="sd">"""Lifted wheel on a motor: gear k (N.m per unit duty) + the three joint parameters."""</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="n">j</span> <span class="o">=</span> <span class="n">WHEEL</span> <span class="o">+</span> <span class="n">added</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="k">return</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjModel</span><span class="o">.</span><span class="n">from_xml_string</span><span class="p">(</span><span class="sa">f</span><span class="s2">"""&lt;mujoco&gt;</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="s2">      &lt;option timestep="</span><span class="si">{</span><span class="n">h</span><span class="si">}</span><span class="s2">" integrator="implicitfast" gravity="0 0 0"/&gt;</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="s2">      &lt;worldbody&gt;&lt;body&gt;&lt;joint name="w" axis="0 1 0" armature="</span><span class="si">{</span><span class="n">p</span><span class="p">[</span><span class="s1">'armature'</span><span class="p">]</span><span class="si">}</span><span class="s2">" damping="</span><span class="si">{</span><span class="n">p</span><span class="p">[</span><span class="s1">'damping'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="s2">        frictionloss="</span><span class="si">{</span><span class="n">p</span><span class="p">[</span><span class="s1">'frictionloss'</span><span class="p">]</span><span class="si">}</span><span class="s2">"/&gt;&lt;inertial pos="0 0 0" mass="0.05" diaginertia="</span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">"/&gt;&lt;/body&gt;&lt;/worldbody&gt;</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="s2">      &lt;actuator&gt;&lt;motor joint="w" gear="</span><span class="si">{</span><span class="n">p</span><span class="p">[</span><span class="s1">'k'</span><span class="p">]</span><span class="si">}</span><span class="s2">"/&gt;&lt;/actuator&gt;&lt;/mujoco&gt;"""</span><span class="p">)</span>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">held</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">delay</span><span class="p">,</span> <span class="n">h</span><span class="p">):</span>
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">    </span><span class="sd">"""The duty sequence (one value per LOOP) as seen by the motor `delay` seconds later, averaged over each step."""</span>
+</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>    <span class="n">edges</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">duty</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">LOOP</span>
+</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>    <span class="n">area</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([[</span><span class="mi">0</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">duty</span><span class="p">)</span> <span class="o">*</span> <span class="n">LOOP</span><span class="p">])</span>               <span class="c1"># integral of the command</span>
+</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>    <span class="n">t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">duty</span><span class="p">)</span> <span class="o">*</span> <span class="n">LOOP</span> <span class="o">/</span> <span class="n">h</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">h</span> <span class="o">-</span> <span class="n">delay</span>
+</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">interp</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">edges</span><span class="p">,</span> <span class="n">area</span><span class="p">))</span> <span class="o">/</span> <span class="n">h</span>                      <span class="c1"># smooth in `delay`: needed for the fit</span>
+</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>
+</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>
+</span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="k">def</span><span class="w"> </span><span class="nf">angle</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">duty</span><span class="p">,</span> <span class="n">added</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">0.001</span><span class="p">):</span>
+</span><span id="__span-1-20"><a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="w">    </span><span class="sd">"""Wheel angle (rad) at the end of every LOOP."""</span>
+</span><span id="__span-1-21"><a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">plant</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">added</span><span class="p">,</span> <span class="n">h</span><span class="p">)</span>
+</span><span id="__span-1-22"><a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjData</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+</span><span id="__span-1-23"><a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>    <span class="n">start</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">mujoco</span><span class="o">.</span><span class="n">mj_stateSize</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mjtState</span><span class="o">.</span><span class="n">mjSTATE_FULLPHYSICS</span><span class="p">))</span>
+</span><span id="__span-1-24"><a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>    <span class="n">states</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">rollout</span><span class="o">.</span><span class="n">rollout</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">held</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">p</span><span class="p">[</span><span class="s2">"delay"</span><span class="p">],</span> <span class="n">h</span><span class="p">)[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:,</span> <span class="kc">None</span><span class="p">])</span>
+</span><span id="__span-1-25"><a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>    <span class="n">every</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">LOOP</span> <span class="o">/</span> <span class="n">h</span><span class="p">)</span>
+</span><span id="__span-1-26"><a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>    <span class="k">return</span> <span class="n">states</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="n">every</span> <span class="o">-</span> <span class="mi">1</span><span class="p">::</span><span class="n">every</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>                              <span class="c1"># columns: time, qpos, qvel, ...</span>
+</span><span id="__span-1-27"><a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a>
+</span><span id="__span-1-28"><a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a>
+</span><span id="__span-1-29"><a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a><span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="n">TRUE</span><span class="p">,</span> <span class="n">added</span><span class="o">=</span><span class="mf">0.0</span><span class="p">):</span>
+</span><span id="__span-1-30"><a id="__codelineno-1-30" name="__codelineno-1-30" href="#__codelineno-1-30"></a><span class="w">    </span><span class="sd">"""What the ESP32 would log: whole encoder ticks."""</span>
+</span><span id="__span-1-31"><a id="__codelineno-1-31" name="__codelineno-1-31" href="#__codelineno-1-31"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">angle</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">duty</span><span class="p">,</span> <span class="n">added</span><span class="p">)</span> <span class="o">/</span> <span class="n">TICK</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Ba thí nghiệm làm tay:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">by_hand</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">levels</span><span class="o">=</span><span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.7</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">),</span> <span class="n">p</span><span class="o">=</span><span class="n">TRUE</span><span class="p">):</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""Three experiments, no optimiser. k comes from a spring scale: k = F * r / duty at stall."""</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">speed</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">levels</span><span class="p">:</span>                                                   <span class="c1"># 1. steady speed at a few duties</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>        <span class="n">ticks</span> <span class="o">=</span> <span class="n">record</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">150</span><span class="p">,</span> <span class="n">u</span><span class="p">),</span> <span class="n">p</span><span class="p">)</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>        <span class="n">speed</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">ticks</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">ticks</span><span class="p">[</span><span class="o">-</span><span class="mi">51</span><span class="p">])</span> <span class="o">*</span> <span class="n">TICK</span> <span class="o">/</span> <span class="p">(</span><span class="mi">50</span> <span class="o">*</span> <span class="n">LOOP</span><span class="p">))</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">slope</span><span class="p">,</span> <span class="n">offset</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">polyfit</span><span class="p">(</span><span class="n">speed</span><span class="p">,</span> <span class="n">k</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">levels</span><span class="p">),</span> <span class="mi">1</span><span class="p">)</span>         <span class="c1"># k u = b w + f</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="n">duty</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">100</span><span class="p">)])</span>          <span class="c1"># 2. cut the power, watch it coast</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="n">ticks</span> <span class="o">=</span> <span class="n">record</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span> <span class="o">*</span> <span class="n">TICK</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">w0</span> <span class="o">=</span> <span class="p">(</span><span class="n">ticks</span><span class="p">[</span><span class="mi">99</span><span class="p">]</span> <span class="o">-</span> <span class="n">ticks</span><span class="p">[</span><span class="mi">89</span><span class="p">])</span> <span class="o">/</span> <span class="p">(</span><span class="mi">10</span> <span class="o">*</span> <span class="n">LOOP</span><span class="p">)</span>
+</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="n">turned</span> <span class="o">=</span> <span class="n">ticks</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">ticks</span><span class="p">[</span><span class="mi">99</span><span class="p">]</span> <span class="o">-</span> <span class="n">w0</span> <span class="o">*</span> <span class="n">p</span><span class="p">[</span><span class="s2">"delay"</span><span class="p">]</span>                   <span class="c1"># angle after the power really went off</span>
+</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>    <span class="c1"># J dw/dt = -b w - f  integrated until standstill: J w0 = b * turned + f * t_stop, t_stop from the closed form</span>
+</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>    <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="mf">1e-6</span><span class="p">,</span> <span class="mf">1.0</span>
+</span><span id="__span-2-14"><a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">60</span><span class="p">):</span>
+</span><span id="__span-2-15"><a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>        <span class="n">inertia</span> <span class="o">=</span> <span class="p">(</span><span class="n">lo</span> <span class="o">+</span> <span class="n">hi</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-2-16"><a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>        <span class="n">t_stop</span> <span class="o">=</span> <span class="n">inertia</span> <span class="o">/</span> <span class="n">slope</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">slope</span> <span class="o">*</span> <span class="n">w0</span> <span class="o">/</span> <span class="n">offset</span><span class="p">)</span>
+</span><span id="__span-2-17"><a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a>        <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="p">(</span><span class="n">inertia</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span> <span class="k">if</span> <span class="n">slope</span> <span class="o">*</span> <span class="n">turned</span> <span class="o">+</span> <span class="n">offset</span> <span class="o">*</span> <span class="n">t_stop</span> <span class="o">&gt;</span> <span class="n">inertia</span> <span class="o">*</span> <span class="n">w0</span> <span class="k">else</span> <span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">inertia</span><span class="p">)</span>
+</span><span id="__span-2-18"><a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">damping</span><span class="o">=</span><span class="n">slope</span><span class="p">,</span> <span class="n">frictionloss</span><span class="o">=</span><span class="n">offset</span><span class="p">,</span> <span class="n">armature</span><span class="o">=</span><span class="n">inertia</span> <span class="o">-</span> <span class="n">WHEEL</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Khớp tự động:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">sensitivities</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">logs</span><span class="p">,</span> <span class="n">names</span><span class="p">):</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">    </span><span class="sd">"""d(angle)/d(log parameter), stacked over all experiments; rows: samples, columns: parameters."""</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">columns</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">:</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>        <span class="n">up</span><span class="p">,</span> <span class="n">down</span> <span class="o">=</span> <span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="o">**</span><span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="n">p</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">s</span><span class="p">)})</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">1e-3</span><span class="p">,</span> <span class="o">-</span><span class="mf">1e-3</span><span class="p">))</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>        <span class="n">columns</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([(</span><span class="n">angle</span><span class="p">(</span><span class="n">up</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="o">-</span> <span class="n">angle</span><span class="p">(</span><span class="n">down</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">a</span><span class="p">))</span> <span class="o">/</span> <span class="mf">2e-3</span> <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">logs</span><span class="p">]))</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">columns</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="k">def</span><span class="w"> </span><span class="nf">fit</span><span class="p">(</span><span class="n">logs</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="n">NAMES</span><span class="p">,</span> <span class="n">rounds</span><span class="o">=</span><span class="mi">30</span><span class="p">):</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">    </span><span class="sd">"""Levenberg-Marquardt on log parameters. logs: [(duty, ticks, added inertia)]. Returns (p, relative sigma, rms)."""</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>    <span class="n">p</span><span class="p">,</span> <span class="n">lam</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">start</span><span class="p">),</span> <span class="mf">1e-2</span>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>    <span class="n">measured</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([(</span><span class="n">t</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">*</span> <span class="n">TICK</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">logs</span><span class="p">])</span>          <span class="c1"># centre of the tick, not its edge</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>    <span class="n">error</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">q</span><span class="p">:</span> <span class="n">measured</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">angle</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">logs</span><span class="p">])</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>    <span class="n">r</span> <span class="o">=</span> <span class="n">error</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">rounds</span><span class="p">):</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>        <span class="n">s</span> <span class="o">=</span> <span class="n">sensitivities</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">logs</span><span class="p">,</span> <span class="n">names</span><span class="p">)</span>
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>        <span class="n">a</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">s</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">r</span>
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>        <span class="n">step</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">a</span> <span class="o">+</span> <span class="n">lam</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">a</span><span class="p">))</span> <span class="o">+</span> <span class="mf">1e-12</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)),</span> <span class="n">g</span><span class="p">)</span>
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>        <span class="n">trial</span> <span class="o">=</span> <span class="n">p</span> <span class="o">|</span> <span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="n">p</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">step</span><span class="p">)}</span>
+</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>        <span class="n">new</span> <span class="o">=</span> <span class="n">error</span><span class="p">(</span><span class="n">trial</span><span class="p">)</span>
+</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>        <span class="k">if</span> <span class="n">new</span> <span class="o">@</span> <span class="n">new</span> <span class="o">&lt;</span> <span class="n">r</span> <span class="o">@</span> <span class="n">r</span><span class="p">:</span>
+</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>            <span class="n">p</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">lam</span> <span class="o">=</span> <span class="n">trial</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">lam</span> <span class="o">/</span> <span class="mi">5</span>
+</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a>            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">step</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mf">1e-5</span><span class="p">:</span>
+</span><span id="__span-3-25"><a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a>                <span class="k">break</span>
+</span><span id="__span-3-26"><a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a>        <span class="k">else</span><span class="p">:</span>
+</span><span id="__span-3-27"><a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a>            <span class="n">lam</span> <span class="o">*=</span> <span class="mi">5</span>
+</span><span id="__span-3-28"><a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a>    <span class="n">s</span> <span class="o">=</span> <span class="n">sensitivities</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">logs</span><span class="p">,</span> <span class="n">names</span><span class="p">)</span>
+</span><span id="__span-3-29"><a id="__codelineno-3-29" name="__codelineno-3-29" href="#__codelineno-3-29"></a>    <span class="n">noise</span> <span class="o">=</span> <span class="n">r</span> <span class="o">@</span> <span class="n">r</span> <span class="o">/</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">))</span>
+</span><span id="__span-3-30"><a id="__codelineno-3-30" name="__codelineno-3-30" href="#__codelineno-3-30"></a>    <span class="k">return</span> <span class="n">p</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">noise</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">pinv</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">s</span><span class="p">))))),</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">r</span><span class="o">**</span><span class="mi">2</span><span class="p">))</span>
+</span></code></pre></div>
+<p><strong>Làm trên robot thật.</strong> Firmware repo A in <code>duty</code> và <code>tick</code> mỗi giây một lần (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/main.cpp:73-85</code>), quá thưa. Cần ghi vào RAM mỗi chu kỳ 20 ms rồi in ra sau khi thử xong: 210 mẫu × 8 byte cho 4.2 s. <code>[Đề xuất mới - chưa có trong repo gốc]</code></p>
+<p><code>mujoco.sysid</code> (<code>pip install "mujoco[sysid]"</code>, từ 3.5) làm cùng việc này cho mô hình nhiều khớp: Gauss–Newton, sai phân hữu hạn, <code>rollout</code> song song, có khớp cả quán tính 10 tham số. Viết tay một lần để hiểu, sau đó dùng thư viện.</p>
+<h3 id="0425-phan-tich">04.2.5. Phân tích<a class="headerlink" href="#0425-phan-tich" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: mỗi vòng <span class="arithmatex">\(2n_p+1\)</span> lần mô phỏng cho mỗi log. 5 tham số, 2 log, 4.2 s dữ liệu: khoảng 4 s cho cả quá trình trên một nhân CPU.</li>
+<li><strong>Tham số chỉnh</strong>: lệnh kích thích. Phải có nhiều mức duty (tách <span class="arithmatex">\(b\)</span> khỏi <span class="arithmatex">\(f\)</span>), có đoạn tắt điện (thấy <span class="arithmatex">\(f\)</span>), có đảo chiều, có nhảy bậc (thấy <span class="arithmatex">\(J\)</span> và <span class="arithmatex">\(L\)</span>).</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Duty chỉ một mức</strong>: <span class="arithmatex">\(b\)</span> và <span class="arithmatex">\(f\)</span> dính nhau.</li>
+<li><strong>Ma sát tĩnh lớn hơn ma sát động</strong> (stiction, hiệu ứng Stribeck): MuJoCo chỉ có một <code>frictionloss</code>. Hộp số giun rẻ tiền lệch rõ ở duty thấp. Khớp trong vùng tốc độ bạn thật sự dùng.</li>
+<li><strong>Khe hở bánh răng</strong> (backlash): góc động cơ khác góc bánh. Triệu chứng là phần dư nhảy bậc mỗi lần đảo chiều.</li>
+<li><strong>Pin tụt trong lúc đo</strong>: <span class="arithmatex">\(k\)</span> trôi. Ghi điện áp, chia duty cho nó.</li>
+</ul>
+</li>
+</ul>
+<h3 id="0426-vi-du-tinh-so">04.2.6. Ví dụ tính số<a class="headerlink" href="#0426-vi-du-tinh-so" title="Permanent link">&para;</a></h3>
+<p>Robot giấu tham số: <span class="arithmatex">\(k=0.45\)</span>, <span class="arithmatex">\(b=0.021\)</span>, <span class="arithmatex">\(f=0.055\)</span>, <span class="arithmatex">\(I_a=0.0021\)</span>, <span class="arithmatex">\(L=34\)</span> ms.</p>
+<p><strong>a) Làm tay.</strong> <span class="arithmatex">\(k=0.45\)</span> biết từ cân lò xo.</p>
+<p><em>Bước 1</em>, bốn mức duty, tốc độ ổn định:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(u\)</span></th>
+<th>0.3</th>
+<th>0.5</th>
+<th>0.7</th>
+<th>0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(ku\)</span> (N·m)</td>
+<td>0.135</td>
+<td>0.225</td>
+<td>0.315</td>
+<td>0.405</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\omega_{ss}\)</span> (rad/s)</td>
+<td>3.809</td>
+<td>8.097</td>
+<td>12.386</td>
+<td>16.666</td>
+</tr>
+</tbody>
+</table>
+<p>Độ dốc <span class="arithmatex">\(b=\frac{0.405-0.135}{16.666-3.809}=0.0210\)</span>. Cắt trục: <span class="arithmatex">\(f=0.135-0.0210\cdot3.809=0.0550\)</span>.</p>
+<p><em>Bước 2</em>, duty 1 rồi tắt: <span class="arithmatex">\(\omega_0=18.81\)</span> rad/s, encoder đếm thêm 257 xung, tức 2.018 rad. Trừ phần quay trong lúc lệnh tắt còn đang trễ: <span class="arithmatex">\(18.81\cdot0.034=0.640\)</span>, còn <span class="arithmatex">\(\Delta\theta=1.379\)</span> rad.</p>
+<p><em>Bước 3</em>, giải <span class="arithmatex">\(J\omega_0=b\Delta\theta+f\,t_\text{stop}(J)\)</span>. Thử <span class="arithmatex">\(J=2.176\cdot10^{-3}\)</span>:</p>
+<ul>
+<li><span class="arithmatex">\(t_\text{stop}=\frac{2.176\cdot10^{-3}}{0.021}\ln\left(1+\frac{0.021\cdot18.81}{0.055}\right)=0.1036\cdot2.102=0.2178\)</span> s</li>
+<li>vế phải <span class="arithmatex">\(0.021\cdot1.379+0.055\cdot0.2178=0.04094\)</span>, vế trái <span class="arithmatex">\(2.176\cdot10^{-3}\cdot18.81=0.04093\)</span>. Khớp.</li>
+</ul>
+<p><span class="arithmatex">\(I_a=2.176\cdot10^{-3}-7.6\cdot10^{-5}=2.10\cdot10^{-3}\)</span> kg·m². Đúng giá trị giấu.</p>
+<p><code>armature</code> lớn gấp <strong>28 lần</strong> quán tính bánh ghi trong URDF. Bỏ nó đi thì bánh mô phỏng tăng tốc nhanh gấp 29 lần bánh thật.</p>
+<p><strong>b) Không biết <span class="arithmatex">\(k\)</span>.</strong> Trị kỳ dị nhỏ nhất của <span class="arithmatex">\(\mathbf S\)</span> (đã chuẩn hóa cột): một log ra <strong>0.0000</strong>, hướng yếu nhất gồm <span class="arithmatex">\(k\)</span>, <span class="arithmatex">\(b\)</span>, <span class="arithmatex">\(f\)</span>, <span class="arithmatex">\(I_a\)</span> cùng chiều, đúng như mệnh đề. Thêm log thứ hai với đĩa <span class="arithmatex">\(\Delta J=0.002\)</span> kg·m²: 0.0185.</p>
+<p><strong>c) Khớp tự động</strong> từ điểm xuất phát sai 2–3 lần, hai log 4.2 s:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Xuất phát</th>
+<th>Tìm được</th>
+<th>Thật</th>
+<th>Sai</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(k\)</span></td>
+<td>0.8</td>
+<td>0.45016</td>
+<td>0.45</td>
+<td><span class="arithmatex">\(+0.0\,\%\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(b\)</span></td>
+<td>0.01</td>
+<td>0.02101</td>
+<td>0.021</td>
+<td><span class="arithmatex">\(+0.0\,\%\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(f\)</span></td>
+<td>0.02</td>
+<td>0.05503</td>
+<td>0.055</td>
+<td><span class="arithmatex">\(+0.0\,\%\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(I_a\)</span></td>
+<td>0.006</td>
+<td>0.00210</td>
+<td>0.0021</td>
+<td><span class="arithmatex">\(+0.2\,\%\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(L\)</span></td>
+<td>10 ms</td>
+<td>33.8 ms</td>
+<td>34 ms</td>
+<td><span class="arithmatex">\(-0.5\,\%\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Phần dư RMS 0.28 xung, sát giới hạn lý thuyết <span class="arithmatex">\(\frac1{\sqrt{12}}=0.289\)</span> xung của encoder: không còn gì để khớp thêm. Trên một log lạ: bộ số ban đầu sai 915 xung, bộ số đã khớp sai <strong>0.31 xung</strong>.</p>
+<p>Sai số thật của <span class="arithmatex">\(I_a\)</span> gấp 3 lần độ lệch chuẩn mà công thức báo (0.06 %). Công thức giả định nhiễu các mẫu độc lập, còn nhiễu lượng tử thì không. Nhân đôi, nhân ba con số đó khi dùng.</p>
+<h3 id="0427-tu-kiem-tra">04.2.7. Tự kiểm tra<a class="headerlink" href="#0427-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>Tay repo C dùng servo PWM, không có encoder ngoài. Khớp <code>armature</code> cho khớp vai thế nào?</summary>
+<p>Cần nguồn đo góc độc lập: quay video chậm có thước góc, hoặc gắn IMU lên khâu rồi so <span class="arithmatex">\(\dot q\)</span>. Firmware giới hạn tốc độ lệnh theo <code>max_speed_dps</code> cho từng servo, nên trong mô hình phải có bộ giới hạn tốc độ <strong>trước</strong> servo <code>position</code>, nếu không sẽ gán nhầm sự chậm chạp đó cho <code>armature</code>.</p>
+</details>
+<details>
+<summary>Khớp ra <code>frictionloss</code> 0.055 và <code>damping</code> 0.021. Bánh có tự quay được ở duty 0.1 không?</summary>
+<p><span class="arithmatex">\(ku=0.045&lt;0.055\)</span> N·m: không. Ngưỡng là <span class="arithmatex">\(u_0=\frac fk=0.122\)</span>. Đây chính là <code>min_duty</code> của feedforward ở <a href="../../book/02_wheel_speed_pid/#identify">mục 2.2</a>, nhưng đo lúc không tải.</p>
+</details>
+<h2 id="delay">04.3. Độ trễ<a class="headerlink" href="#delay" title="Permanent link">&para;</a></h2>
+<h3 id="0431-tai-sao-can">04.3.1. Tại sao cần<a class="headerlink" href="#0431-tai-sao-can" title="Permanent link">&para;</a></h3>
+<p>Trễ là lý do số một khiến bộ điều khiển đẹp trong mô phỏng lại lắc trên robot. Nó không nằm trong URDF, không nằm trong MJCF mặc định, và cách đo hay dùng nhất (tương quan chéo) cho kết quả <strong>sai gấp đôi</strong>.</p>
+<h3 id="0432-hinh-dung">04.3.2. Hình dung<a class="headerlink" href="#0432-hinh-dung" title="Permanent link">&para;</a></h3>
+<p>Tắm vòi nóng lạnh ở khách sạn cũ: vặn, chờ, chưa thấy nóng, vặn thêm, rồi bỏng. Người vặn mạnh tay (<span class="arithmatex">\(k_p\)</span> lớn) bỏng nặng hơn. Ống càng dài càng phải vặn nhẹ.</p>
+<pre class="mermaid"><code>flowchart LR
+    PC["laptop&lt;br/&gt;tính lệnh"] --&gt;|"Wi-Fi 5–100 ms"| ESP["ESP32&lt;br/&gt;chờ chu kỳ 0–20 ms"]
+    ESP --&gt;|"PWM, cuộn dây ~1 ms"| M["động cơ"]
+    M --&gt; EN["encoder&lt;br/&gt;lọc 10–30 ms"]
+    EN --&gt;|"Wi-Fi 5–100 ms"| PC</code></pre>
+<h3 id="0433-giai-phau">04.3.3. Giải phẫu<a class="headerlink" href="#0433-giai-phau" title="Permanent link">&para;</a></h3>
+<p><strong>a) Đo bằng tương quan chéo thì được gì?</strong> Tìm độ dịch làm tín hiệu lệnh giống tín hiệu tốc độ nhất. Nhưng bánh có quán tính, tốc độ trễ sau lệnh <strong>thêm</strong> một lượng cỡ <span class="arithmatex">\(\frac Jb\)</span>. Kết quả là trễ cộng quán tính. Sửa bằng cách so với <strong>mô hình không trễ</strong> thay vì so với lệnh: phần quán tính có mặt ở cả hai bên và triệt tiêu.</p>
+<p><strong>b) Giới hạn ổn định.</strong> Vòng hướng của repo A nhìn từ laptop: <span class="arithmatex">\(\omega_\text{cmd}=k_p(\psi_\text{ref}-\psi)\)</span>. Vòng hở gồm tích phân, trễ <span class="arithmatex">\(L\)</span>, giữ mẫu <span class="arithmatex">\(T_s\)</span> (trễ thêm <span class="arithmatex">\(\frac{T_s}2\)</span>), và vòng tốc độ có hằng số thời gian <span class="arithmatex">\(T\)</span>:</p>
+<div class="arithmatex">\[
+G(s)=\frac{k_p\,e^{-s(L+T_s/2)}}{s\,(1+sT)}
+\]</div>
+<p>Pha tại <span class="arithmatex">\(\omega\)</span> là <span class="arithmatex">\(-\frac\pi2-\omega\left(L+\frac{T_s}2\right)-\arctan\omega T\)</span>. Mất ổn định khi pha chạm <span class="arithmatex">\(-\pi\)</span> mà biên độ còn bằng 1:</p>
+<div class="arithmatex">\[
+\boxed{\ \omega_u\left(L+\tfrac{T_s}2\right)+\arctan\omega_uT=\frac\pi2,\qquad k_{p,\text{max}}=\omega_u\sqrt{1+\omega_u^2T^2}\ }
+\]</div>
+<p>Khi <span class="arithmatex">\(T\to0\)</span> và <span class="arithmatex">\(T_s\to0\)</span>: <span class="arithmatex">\(k_{p,\text{max}}=\frac\pi{2L}\)</span>. Quy tắc nhớ: <strong>gấp đôi trễ, chia đôi gain</strong>. Cùng lập luận cho pure pursuit ở <a href="../../book/05_planning_control/">chương 05</a>.</p>
+<p><strong>c) Đưa trễ vào MuJoCo</strong> (từ 3.5):</p>
+<div class="language-xml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">&lt;velocity</span><span class="w"> </span><span class="na">joint=</span><span class="s">"yaw"</span><span class="w"> </span><span class="na">kv=</span><span class="s">"0.4"</span><span class="w"> </span><span class="na">delay=</span><span class="s">"0.12"</span><span class="w"> </span><span class="na">nsample=</span><span class="s">"150"</span><span class="nt">/&gt;</span>
+</span></code></pre></div>
+<ul>
+<li><code>delay</code> (s): đọc <code>ctrl</code> từ quá khứ. <code>nsample</code>: số ô nhớ, chọn <span class="arithmatex">\(\lceil L_\text{max}/h\rceil\)</span>.</li>
+<li><code>sensor</code> cũng có <code>delay</code> và <code>interval</code> (chu kỳ lấy mẫu).</li>
+<li>Đổi lúc chạy qua <code>m.actuator_delay[i]</code>, miễn không vượt <span class="arithmatex">\(h\cdot\)</span><code>nsample</code>.</li>
+<li>Bộ nhớ chỉ được đọc mỗi bước một lần, nên trễ thực tế là bội số của <span class="arithmatex">\(h\)</span>.</li>
+</ul>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">correlation_delay</span><span class="p">(</span><span class="n">command</span><span class="p">,</span> <span class="n">response</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="sd">"""Lag (s) of the best correlation between a command and the measured speed, parabola through the peak."""</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="n">c</span><span class="p">,</span> <span class="n">r</span> <span class="o">=</span> <span class="n">command</span> <span class="o">-</span> <span class="n">command</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="n">response</span> <span class="o">-</span> <span class="n">response</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="n">lags</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">40</span><span class="p">)</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">score</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">c</span><span class="p">[:</span><span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">-</span> <span class="n">k</span><span class="p">]</span> <span class="o">@</span> <span class="n">r</span><span class="p">[</span><span class="n">k</span><span class="p">:]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">lags</span><span class="p">])</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="n">k</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">score</span><span class="p">))</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">e</span> <span class="o">=</span> <span class="n">score</span><span class="p">[</span><span class="nb">max</span><span class="p">(</span><span class="n">k</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="n">score</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">score</span><span class="p">[</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="n">e</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">a</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b</span> <span class="o">+</span> <span class="n">e</span><span class="p">))</span> <span class="o">*</span> <span class="n">dt</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>
+</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">delayed_model</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">reserve</span><span class="o">=</span><span class="mf">0.2</span><span class="p">):</span>
+</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">    </span><span class="sd">"""The identified latency written into the model: MuJoCo keeps the history buffer itself."""</span>
+</span><span id="__span-5-13"><a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>    <span class="n">spec</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjSpec</span><span class="p">()</span>
+</span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>    <span class="n">spec</span><span class="o">.</span><span class="n">option</span><span class="o">.</span><span class="n">timestep</span><span class="p">,</span> <span class="n">spec</span><span class="o">.</span><span class="n">option</span><span class="o">.</span><span class="n">integrator</span> <span class="o">=</span> <span class="n">h</span><span class="p">,</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mjtIntegrator</span><span class="o">.</span><span class="n">mjINT_IMPLICITFAST</span>
+</span><span id="__span-5-15"><a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a>    <span class="n">body</span> <span class="o">=</span> <span class="n">spec</span><span class="o">.</span><span class="n">worldbody</span><span class="o">.</span><span class="n">add_body</span><span class="p">()</span>
+</span><span id="__span-5-16"><a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>    <span class="n">body</span><span class="o">.</span><span class="n">mass</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">inertia</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">explicitinertial</span> <span class="o">=</span> <span class="mf">0.05</span><span class="p">,</span> <span class="p">[</span><span class="n">WHEEL</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span><span class="p">,</span> <span class="kc">True</span>
+</span><span id="__span-5-17"><a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a>    <span class="n">body</span><span class="o">.</span><span class="n">add_joint</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"w"</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">armature</span><span class="o">=</span><span class="n">p</span><span class="p">[</span><span class="s2">"armature"</span><span class="p">],</span> <span class="n">damping</span><span class="o">=</span><span class="p">[</span><span class="n">p</span><span class="p">[</span><span class="s2">"damping"</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span>
+</span><span id="__span-5-18"><a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a>                   <span class="n">frictionloss</span><span class="o">=</span><span class="n">p</span><span class="p">[</span><span class="s2">"frictionloss"</span><span class="p">])</span>
+</span><span id="__span-5-19"><a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a>    <span class="n">motor</span> <span class="o">=</span> <span class="n">spec</span><span class="o">.</span><span class="n">add_actuator</span><span class="p">(</span><span class="n">target</span><span class="o">=</span><span class="s2">"w"</span><span class="p">,</span> <span class="n">trntype</span><span class="o">=</span><span class="n">mujoco</span><span class="o">.</span><span class="n">mjtTrn</span><span class="o">.</span><span class="n">mjTRN_JOINT</span><span class="p">,</span> <span class="n">gear</span><span class="o">=</span><span class="p">[</span><span class="n">p</span><span class="p">[</span><span class="s2">"k"</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
+</span><span id="__span-5-20"><a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a>    <span class="n">steps</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="s2">"delay"</span><span class="p">]</span> <span class="o">/</span> <span class="n">h</span><span class="p">)</span>                                       <span class="c1"># the buffer is read once per step anyway</span>
+</span><span id="__span-5-21"><a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a>    <span class="n">motor</span><span class="o">.</span><span class="n">delay</span><span class="p">,</span> <span class="n">motor</span><span class="o">.</span><span class="n">nsample</span> <span class="o">=</span> <span class="p">(</span><span class="n">steps</span> <span class="o">-</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">*</span> <span class="n">h</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">ceil</span><span class="p">(</span><span class="n">reserve</span> <span class="o">/</span> <span class="n">h</span><span class="p">)</span>       <span class="c1"># half a step: safe from rounding</span>
+</span><span id="__span-5-22"><a id="__codelineno-5-22" name="__codelineno-5-22" href="#__codelineno-5-22"></a>    <span class="k">return</span> <span class="n">spec</span><span class="o">.</span><span class="n">compile</span><span class="p">()</span>
+</span></code></pre></div>
+<h3 id="0434-vi-du-so">04.3.4. Ví dụ số<a class="headerlink" href="#0434-vi-du-so" title="Permanent link">&para;</a></h3>
+<p><strong>a) Đo trễ</strong>, giá trị thật 34 ms, <span class="arithmatex">\(\frac Jb=104\)</span> ms, lệnh sóng vuông ngẫu nhiên 7 s:</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>tương quan lệnh với tốc độ</td>
+<td><strong>81 ms</strong></td>
+</tr>
+<tr>
+<td>tương quan mô hình không trễ với tốc độ</td>
+<td>34.0 ms</td>
+</tr>
+<tr>
+<td>khớp chung với các tham số khác, <a href="#joint-id">mục 04.2</a></td>
+<td>33.8 ms</td>
+</tr>
+</tbody>
+</table>
+<p><strong>b) Giới hạn <span class="arithmatex">\(k_p\)</span></strong>, repo A xoay tại chỗ, <span class="arithmatex">\(T=36\)</span> ms, lệnh 25 Hz:</p>
+<table>
+<thead>
+<tr>
+<th>Trễ <span class="arithmatex">\(L\)</span></th>
+<th>0</th>
+<th>50 ms</th>
+<th>120 ms</th>
+<th>180 ms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(k_{p,\text{max}}\)</span>, công thức</td>
+<td>55.5</td>
+<td>17.9</td>
+<td>9.7</td>
+<td>7.0</td>
+</tr>
+</tbody>
+</table>
+<p>Kiểm bằng mô phỏng: ở 93 % giới hạn dao động tắt, ở 107 % dao động lớn dần, cho cả ba mức trễ khác 0.</p>
+<h3 id="0435-bay-hay-gap">04.3.5. Bẫy hay gặp<a class="headerlink" href="#0435-bay-hay-gap" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>delay</code> đúng bằng bội của <code>timestep</code></strong>: <span class="arithmatex">\(0.154-0.034\)</span> có thể ra <span class="arithmatex">\(0.11999\ldots\)</span> và đọc nhầm ô bên cạnh, trễ thêm một bước. Đo được sai lệch 0.028 rad. Đặt <span class="arithmatex">\((n-\frac12)h\)</span> thay cho <span class="arithmatex">\(nh\)</span> thì khớp tới <span class="arithmatex">\(10^{-14}\)</span>.</li>
+<li><strong>Đo trễ bằng cách trừ <code>header.stamp</code></strong> của hai máy chưa đồng bộ giờ: ra cả số âm. Xem <a href="../../book/06_perception_microros/#timing">mục 06.7</a>.</li>
+<li><strong>Chỉ lấy trung bình</strong>: Wi-Fi có đuôi dài. Ghi p50 và p99, dùng p99 để chọn gain.</li>
+<li><strong>Bù trễ bằng cách tăng <code>kd</code></strong>: đạo hàm của tín hiệu trễ cũng trễ. Giảm <span class="arithmatex">\(k_p\)</span>, hoặc chuyển vòng kín xuống ESP32.</li>
+</ul>
+<h3 id="0436-tu-kiem-tra">04.3.6. Tự kiểm tra<a class="headerlink" href="#0436-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>Vì sao repo A đặt PID tốc độ bánh trên ESP32 mà không đặt trên laptop?</summary>
+<p>Vòng tốc độ cần băng thông cao, tức gain lớn. Trễ Wi-Fi 50–100 ms khống chế gain ở mức thấp. Trên ESP32 trễ chỉ khoảng một chu kỳ 20 ms. Laptop chỉ gửi mục tiêu, là vòng ngoài chậm.</p>
+</details>
+<h2 id="noise">04.4. Nhiễu cảm biến: encoder và IMU<a class="headerlink" href="#noise" title="Permanent link">&para;</a></h2>
+<h3 id="0441-tai-sao-can">04.4.1. Tại sao cần<a class="headerlink" href="#0441-tai-sao-can" title="Permanent link">&para;</a></h3>
+<p>Bộ lọc chạy hoàn hảo với cảm biến sạch rồi trôi 5° mỗi phút trên robot thật. EKF hỏi "nhiễu bao nhiêu", và phần lớn người dùng điền số đoán. Allan variance cho con số đó từ một log <strong>đứng yên</strong>, không cần thiết bị chuẩn.</p>
+<h3 id="0442-hinh-dung">04.4.2. Hình dung<a class="headerlink" href="#0442-hinh-dung" title="Permanent link">&para;</a></h3>
+<p>Lấy trung bình nhiều mẫu thì nhiễu nhanh triệt tiêu, nhưng nếu trung bình quá lâu thì <strong>sự trôi</strong> của cảm biến bắt đầu lộ ra. Allan deviation vẽ đường "trung bình bao lâu thì tốt nhất": đi xuống, chạm đáy, rồi đi lên.</p>
+<pre class="mermaid"><code>flowchart LR
+    R["log đứng yên&lt;br/&gt;1 giờ, 100 Hz"] --&gt; A["chia khối dài τ,&lt;br/&gt;lấy trung bình"] --&gt; D["so hai khối&lt;br/&gt;liền nhau"] --&gt; S["σ(τ)"]
+    S --&gt;|"dốc −1/2"| N["N: nhiễu trắng"]
+    S --&gt;|"dốc +1/2"| K["K: bias trôi"]</code></pre>
+<h3 id="0443-giai-phau">04.4.3. Giải phẫu<a class="headerlink" href="#0443-giai-phau" title="Permanent link">&para;</a></h3>
+<p><strong>Mô hình</strong>: <span class="arithmatex">\(\omega_\text{meas}=\omega+b(t)+n(t)\)</span>, <span class="arithmatex">\(n\)</span> là nhiễu trắng mật độ <span class="arithmatex">\(N\)</span> (rad/s/√Hz), <span class="arithmatex">\(\dot b\)</span> là nhiễu trắng mật độ <span class="arithmatex">\(K\)</span> (rad/s/√s).</p>
+<p><strong>Định nghĩa.</strong> <span class="arithmatex">\(\bar\omega_i\)</span> là trung bình của khối thứ <span class="arithmatex">\(i\)</span> dài <span class="arithmatex">\(\tau\)</span> (s):</p>
+<div class="arithmatex">\[
+\sigma^2(\tau)=\tfrac12\left\langle(\bar\omega_{i+1}-\bar\omega_i)^2\right\rangle
+\]</div>
+<p>Với góc tích lũy <span class="arithmatex">\(\theta\)</span>, <span class="arithmatex">\(\bar\omega_i=\frac{\theta(t+\tau)-\theta(t)}\tau\)</span>, nên chỉ cần <strong>sai phân bậc hai</strong> của <span class="arithmatex">\(\theta\)</span>: <span class="arithmatex">\(\theta(t+2\tau)-2\theta(t+\tau)+\theta(t)\)</span>. Bản "overlapping" cho <span class="arithmatex">\(t\)</span> chạy từng mẫu để dùng hết dữ liệu.</p>
+<p><strong>Nhiễu trắng.</strong> Trung bình của nhiễu trắng trong <span class="arithmatex">\(\tau\)</span> có phương sai <span class="arithmatex">\(\frac{N^2}\tau\)</span>. Hai khối độc lập, hiệu có phương sai <span class="arithmatex">\(\frac{2N^2}\tau\)</span>, nhân <span class="arithmatex">\(\frac12\)</span> ra <span class="arithmatex">\(\sigma=\frac N{\sqrt\tau}\)</span>.</p>
+<p><strong>Bias trôi.</strong> Hiệu hai trung bình là <span class="arithmatex">\(\frac1\tau\int_0^\tau[b(t+\tau)-b(t)]\,dt\)</span>. Viết theo <span class="arithmatex">\(\dot b\)</span>: trọng số là hình tam giác cao 1, đáy <span class="arithmatex">\(2\tau\)</span>. Phương sai bằng <span class="arithmatex">\(K^2\)</span> nhân tích phân bình phương tam giác, <span class="arithmatex">\(\int=\frac{2\tau}3\)</span>. Nhân <span class="arithmatex">\(\frac12\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\ \sigma^2(\tau)=\frac{N^2}\tau+\frac{K^2\tau}3\ }
+\]</div>
+<p>Đó là điều cần chứng minh. ∎</p>
+<p>Đáy ở <span class="arithmatex">\(\tau^*=\frac{\sqrt3N}K\)</span>. Đọc nhanh: <span class="arithmatex">\(N\)</span> là giá trị của đoạn dốc <span class="arithmatex">\(-\frac12\)</span> tại <span class="arithmatex">\(\tau=1\)</span> s, <span class="arithmatex">\(K\)</span> là giá trị của đoạn dốc <span class="arithmatex">\(+\frac12\)</span> tại <span class="arithmatex">\(\tau=3\)</span> s.</p>
+<p>IMU thật có thêm đáy phẳng (bias instability) giữa hai đoạn. EKF bậc thấp không mô hình được nó, nên cách làm thông thường là nâng <span class="arithmatex">\(K\)</span> lên một chút.</p>
+<p><strong>Đưa vào mô phỏng</strong> với chu kỳ <span class="arithmatex">\(\Delta t\)</span>: nhiễu trắng mỗi mẫu có độ lệch chuẩn <span class="arithmatex">\(\frac N{\sqrt{\Delta t}}\)</span>, bias mỗi mẫu nhích <span class="arithmatex">\(K\sqrt{\Delta t}\)</span>. Nhầm hai căn này là lỗi phổ biến nhất.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">imu_noise</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">white</span><span class="p">,</span> <span class="n">walk</span><span class="p">,</span> <span class="n">rng</span><span class="p">):</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="sd">"""Rate noise: white density (rad/s/sqrt(Hz)) + bias random walk (rad/s/sqrt(s))."""</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    <span class="n">bias</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">walk</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">dt</span><span class="p">)</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">standard_normal</span><span class="p">(</span><span class="n">n</span><span class="p">))</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="k">return</span> <span class="n">bias</span> <span class="o">+</span> <span class="n">white</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">dt</span><span class="p">)</span> <span class="o">*</span> <span class="n">rng</span><span class="o">.</span><span class="n">standard_normal</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">allan</span><span class="p">(</span><span class="n">rate</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="mi">30</span><span class="p">):</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">    </span><span class="sd">"""Overlapping Allan deviation. Returns (tau, sigma)."""</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    <span class="n">theta</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([[</span><span class="mi">0</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">rate</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt</span><span class="p">])</span>                 <span class="c1"># the integral does all averages at once</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>    <span class="n">sizes</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">logspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">log10</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">rate</span><span class="p">)</span> <span class="o">/</span> <span class="mi">10</span><span class="p">),</span> <span class="n">points</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">))</span>
+</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>    <span class="n">sigma</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">sizes</span><span class="p">:</span>
+</span><span id="__span-6-13"><a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>        <span class="n">second</span> <span class="o">=</span> <span class="n">theta</span><span class="p">[</span><span class="mi">2</span> <span class="o">*</span> <span class="n">k</span><span class="p">:]</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">theta</span><span class="p">[</span><span class="n">k</span><span class="p">:</span><span class="o">-</span><span class="n">k</span><span class="p">]</span> <span class="o">+</span> <span class="n">theta</span><span class="p">[:</span><span class="o">-</span><span class="mi">2</span> <span class="o">*</span> <span class="n">k</span><span class="p">]</span>
+</span><span id="__span-6-14"><a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>        <span class="n">sigma</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">second</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">k</span> <span class="o">*</span> <span class="n">dt</span><span class="p">))</span>
+</span><span id="__span-6-15"><a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>    <span class="k">return</span> <span class="n">sizes</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">sigma</span><span class="p">)</span>
+</span><span id="__span-6-16"><a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a>
+</span><span id="__span-6-17"><a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a>
+</span><span id="__span-6-18"><a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">fit_allan</span><span class="p">(</span><span class="n">tau</span><span class="p">,</span> <span class="n">sigma</span><span class="p">):</span>
+</span><span id="__span-6-19"><a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a><span class="w">    </span><span class="sd">"""sigma^2 = N^2 / tau + K^2 tau / 3 by weighted least squares. Returns (N, K)."""</span>
+</span><span id="__span-6-20"><a id="__codelineno-6-20" name="__codelineno-6-20" href="#__codelineno-6-20"></a>    <span class="n">w</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">tau</span><span class="p">)</span>                                                <span class="c1"># long averages: few samples, little trust</span>
+</span><span id="__span-6-21"><a id="__codelineno-6-21" name="__codelineno-6-21" href="#__codelineno-6-21"></a>    <span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([</span><span class="mi">1</span> <span class="o">/</span> <span class="n">tau</span><span class="p">,</span> <span class="n">tau</span> <span class="o">/</span> <span class="mi">3</span><span class="p">],</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">sigma</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span><span class="o">**</span><span class="mi">2</span>
+</span><span id="__span-6-22"><a id="__codelineno-6-22" name="__codelineno-6-22" href="#__codelineno-6-22"></a>    <span class="n">n2</span><span class="p">,</span> <span class="n">k2</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">w</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">w</span><span class="p">,</span> <span class="n">rcond</span><span class="o">=</span><span class="kc">None</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-6-23"><a id="__codelineno-6-23" name="__codelineno-6-23" href="#__codelineno-6-23"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">n2</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">k2</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+</span><span id="__span-6-24"><a id="__codelineno-6-24" name="__codelineno-6-24" href="#__codelineno-6-24"></a>
+</span><span id="__span-6-25"><a id="__codelineno-6-25" name="__codelineno-6-25" href="#__codelineno-6-25"></a>
+</span><span id="__span-6-26"><a id="__codelineno-6-26" name="__codelineno-6-26" href="#__codelineno-6-26"></a><span class="k">class</span><span class="w"> </span><span class="nc">NoisyImu</span><span class="p">:</span>
+</span><span id="__span-6-27"><a id="__codelineno-6-27" name="__codelineno-6-27" href="#__codelineno-6-27"></a><span class="w">    </span><span class="sd">"""Drop-in for the bridge: call once per IMU message with the clean gyro and accelerometer readings."""</span>
+</span><span id="__span-6-28"><a id="__codelineno-6-28" name="__codelineno-6-28" href="#__codelineno-6-28"></a>
+</span><span id="__span-6-29"><a id="__codelineno-6-29" name="__codelineno-6-29" href="#__codelineno-6-29"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">gyro</span><span class="o">=</span><span class="p">(</span><span class="mf">1.5e-4</span><span class="p">,</span> <span class="mf">3e-5</span><span class="p">),</span> <span class="n">accel</span><span class="o">=</span><span class="p">(</span><span class="mf">2e-3</span><span class="p">,</span> <span class="mf">3e-4</span><span class="p">),</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
+</span><span id="__span-6-30"><a id="__codelineno-6-30" name="__codelineno-6-30" href="#__codelineno-6-30"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">rng</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">gyro</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">accel</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="n">seed</span><span class="p">),</span> <span class="n">dt</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">accel</span>
+</span><span id="__span-6-31"><a id="__codelineno-6-31" name="__codelineno-6-31" href="#__codelineno-6-31"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">bias</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span>
+</span><span id="__span-6-32"><a id="__codelineno-6-32" name="__codelineno-6-32" href="#__codelineno-6-32"></a>
+</span><span id="__span-6-33"><a id="__codelineno-6-33" name="__codelineno-6-33" href="#__codelineno-6-33"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">clean_gyro</span><span class="p">,</span> <span class="n">clean_accel</span><span class="p">):</span>
+</span><span id="__span-6-34"><a id="__codelineno-6-34" name="__codelineno-6-34" href="#__codelineno-6-34"></a>        <span class="n">white</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">gyro</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">accel</span><span class="p">[</span><span class="mi">0</span><span class="p">]],</span> <span class="mi">3</span><span class="p">)</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span>
+</span><span id="__span-6-35"><a id="__codelineno-6-35" name="__codelineno-6-35" href="#__codelineno-6-35"></a>        <span class="n">walk</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">gyro</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">accel</span><span class="p">[</span><span class="mi">1</span><span class="p">]],</span> <span class="mi">3</span><span class="p">)</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span>
+</span><span id="__span-6-36"><a id="__codelineno-6-36" name="__codelineno-6-36" href="#__codelineno-6-36"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">bias</span> <span class="o">+=</span> <span class="n">walk</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">rng</span><span class="o">.</span><span class="n">standard_normal</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span>
+</span><span id="__span-6-37"><a id="__codelineno-6-37" name="__codelineno-6-37" href="#__codelineno-6-37"></a>        <span class="n">out</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">clean_gyro</span><span class="p">,</span> <span class="n">clean_accel</span><span class="p">])</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">bias</span> <span class="o">+</span> <span class="n">white</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">rng</span><span class="o">.</span><span class="n">standard_normal</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span>
+</span><span id="__span-6-38"><a id="__codelineno-6-38" name="__codelineno-6-38" href="#__codelineno-6-38"></a>        <span class="k">return</span> <span class="n">out</span><span class="p">[:</span><span class="mi">3</span><span class="p">],</span> <span class="n">out</span><span class="p">[</span><span class="mi">3</span><span class="p">:]</span>
+</span></code></pre></div>
+<p><strong>Encoder</strong> không cần đo: repo A có <span class="arithmatex">\(\delta=\frac{2\pi}{800}\)</span>, sai số phân bố đều, <span class="arithmatex">\(\sigma=\frac\delta{\sqrt{12}}\)</span>. Bridge ở <a href="../03_python_cpp_ros2_bridge/#bridge">mục 03.7</a> đếm xung nguyên nên đã có sẵn nhiễu này. Hai encoder của repo A chạy <strong>một kênh</strong> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:14-15</code>), không biết chiều quay. Bánh bị đẩy ngược vẫn đếm tiến. Muốn thử tình huống đó phải mô phỏng cả lỗi này.</p>
+<h3 id="0444-vi-du-so">04.4.4. Ví dụ số<a class="headerlink" href="#0444-vi-du-so" title="Permanent link">&para;</a></h3>
+<p>Gyro giả <span class="arithmatex">\(N=1.5\cdot10^{-4}\)</span> rad/s/√Hz (0.0086 °/s/√Hz, cỡ IMU tiêu dùng), <span class="arithmatex">\(K=3\cdot10^{-5}\)</span> rad/s/√s, đứng yên 1 giờ ở 100 Hz:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\tau\)</span> (s)</th>
+<th><span class="arithmatex">\(\sigma\)</span> đo</th>
+<th><span class="arithmatex">\(\sigma\)</span> công thức</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.12</td>
+<td><span class="arithmatex">\(4.32\cdot10^{-4}\)</span></td>
+<td><span class="arithmatex">\(4.33\cdot10^{-4}\)</span></td>
+</tr>
+<tr>
+<td>1.10</td>
+<td><span class="arithmatex">\(1.42\cdot10^{-4}\)</span></td>
+<td><span class="arithmatex">\(1.44\cdot10^{-4}\)</span></td>
+</tr>
+<tr>
+<td>9.66</td>
+<td><span class="arithmatex">\(7.20\cdot10^{-5}\)</span></td>
+<td><span class="arithmatex">\(7.23\cdot10^{-5}\)</span></td>
+</tr>
+<tr>
+<td>84.7</td>
+<td><span class="arithmatex">\(1.49\cdot10^{-4}\)</span></td>
+<td><span class="arithmatex">\(1.60\cdot10^{-4}\)</span></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Khớp ngược: <span class="arithmatex">\(N=1.50\cdot10^{-4}\)</span> (đúng), <span class="arithmatex">\(K=2.71\cdot10^{-5}\)</span> (thiếu 10 %). Qua 12 lần thử, <span class="arithmatex">\(N\)</span> dao động 0.1 %, <span class="arithmatex">\(K\)</span> dao động 4 % và thiên nhỏ 5 %. <span class="arithmatex">\(K\)</span> chỉ lộ ra ở <span class="arithmatex">\(\tau\)</span> dài, nơi 1 giờ dữ liệu chỉ có vài chục khối.</li>
+<li>Đáy: <span class="arithmatex">\(\tau^*=\sqrt3\cdot\frac{1.5\cdot10^{-4}}{3\cdot10^{-5}}=8.7\)</span> s. Đứng yên lấy bias lúc khởi động 5–10 s là hợp lý, lâu hơn không lợi thêm.</li>
+<li>Tích phân gyro 60 s: <span class="arithmatex">\(\sigma_\psi=\sqrt{N^2t+\frac{K^2t^3}3}=\sqrt{1.35\cdot10^{-6}+6.48\cdot10^{-5}}=0.0081\)</span> rad <span class="arithmatex">\(=0.47°\)</span>. Mô phỏng 400 lần: 0.0081 rad. Phần bias trôi chiếm 98 % phương sai.</li>
+</ul>
+<h3 id="0445-bay-hay-gap">04.4.5. Bẫy hay gặp<a class="headerlink" href="#0445-bay-hay-gap" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Thuộc tính <code>noise</code> của <code>&lt;sensor&gt;</code></strong> trong MJCF <strong>không</strong> thêm nhiễu khi <code>mj_step</code>. Phải tự cộng, hoặc dùng <code>mujoco_ros2_control</code> (plugin đó có đọc thuộc tính này).</li>
+<li><strong>Dùng thẳng số trong datasheet</strong>: đó là phần trắng, ở 25 °C, không rung. Động cơ quay làm nhiễu gia tốc kế tăng hàng chục lần. Đo thêm một log lúc bánh quay trên không.</li>
+<li><strong><code>angular_velocity_covariance</code> trong message là <span class="arithmatex">\(\sigma^2\)</span> mỗi mẫu</strong>, tức <span class="arithmatex">\(\frac{N^2}{\Delta t}\)</span>, không phải <span class="arithmatex">\(N\)</span> hay <span class="arithmatex">\(N^2\)</span>.</li>
+<li><strong>Nhiễu LiDAR</strong>: cộng vào <strong>khoảng cách</strong>, không cộng vào điểm <span class="arithmatex">\((x,y)\)</span>. Kèm vài phần nghìn tia mất hẳn (<code>inf</code>).</li>
+</ul>
+<h3 id="0446-tu-kiem-tra">04.4.6. Tự kiểm tra<a class="headerlink" href="#0446-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>Datasheet ghi 0.005 °/s/√Hz. IMU chạy 200 Hz, không lọc. Độ lệch chuẩn mỗi mẫu là bao nhiêu?</summary>
+<p><span class="arithmatex">\(0.005\cdot\sqrt{200}=0.071\)</span> °/s <span class="arithmatex">\(=1.2\cdot10^{-3}\)</span> rad/s. Covariance đưa vào message: <span class="arithmatex">\(1.5\cdot10^{-6}\)</span> (rad/s)².</p>
+</details>
+<h2 id="randomization">04.5. Ngẫu nhiên hóa mô phỏng (domain randomization)<a class="headerlink" href="#randomization" title="Permanent link">&para;</a></h2>
+<h3 id="0451-tai-sao-can">04.5.1. Tại sao cần<a class="headerlink" href="#0451-tai-sao-can" title="Permanent link">&para;</a></h3>
+<p>Đo kỹ tới đâu cũng còn thứ thay đổi theo ngày: pin, sàn gạch hay thảm, nhiệt độ mỡ bánh răng, độ trễ Wi-Fi của giờ ăn trưa. Tối ưu trên <strong>một</strong> mô hình là tối ưu cho một ngày không bao giờ lặp lại.</p>
+<h3 id="0452-hinh-dung">04.5.2. Hình dung<a class="headerlink" href="#0452-hinh-dung" title="Permanent link">&para;</a></h3>
+<p>Học lái xe chỉ trên một chiếc, một con đường, trời nắng: thuộc lòng chứ chưa biết lái. Đổi xe, đổi đường, đổi thời tiết mỗi buổi thì học được phần <strong>chung</strong>.</p>
+<pre class="mermaid"><code>flowchart LR
+    M["mô hình đã khớp"] --&gt; R1["m₁: nặng hơn, trễ 40 ms"]
+    M --&gt; R2["m₂: trơn hơn, trễ 110 ms"]
+    M --&gt; R3["m₃: tối hơn, lệch trọng tâm"]
+    R1 --&gt; O["chọn tham số có&lt;br/&gt;chi phí trung bình nhỏ nhất"]
+    R2 --&gt; O
+    R3 --&gt; O
+    O --&gt; X["robot thật:&lt;br/&gt;chỉ là một mẫu nữa"]</code></pre>
+<h3 id="0453-giai-phau">04.5.3. Giải phẫu<a class="headerlink" href="#0453-giai-phau" title="Permanent link">&para;</a></h3>
+<p>Thay cho <span class="arithmatex">\(\min_\pi C(\pi;\,m_0)\)</span>, giải</p>
+<div class="arithmatex">\[
+\min_\pi\ \mathbb E_{m\sim\mathcal D}\left[C(\pi;\,m)\right]\approx\min_\pi\frac1M\sum_{i=1}^MC(\pi;\,m_i)
+\]</div>
+<p><span class="arithmatex">\(\pi\)</span>: bộ điều khiển hoặc chính sách, <span class="arithmatex">\(\mathcal D\)</span>: phân phối quanh mô hình đã khớp. Độ rộng của <span class="arithmatex">\(\mathcal D\)</span> lấy từ <strong>độ bất định đo được</strong>, không lấy theo cảm hứng.</p>
+<table>
+<thead>
+<tr>
+<th>Nhóm</th>
+<th>Trường của <code>mjModel</code></th>
+<th>Khoảng gợi ý</th>
+<th>Lưu ý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>khối lượng</td>
+<td><code>body_mass</code>, <code>body_inertia</code></td>
+<td>±15 %</td>
+<td>nhân <strong>cùng</strong> hệ số cho cả hai</td>
+</tr>
+<tr>
+<td>trọng tâm</td>
+<td><code>body_ipos</code></td>
+<td>±1 cm</td>
+<td>chỉ thân chính</td>
+</tr>
+<tr>
+<td>ma sát sàn</td>
+<td><code>geom_friction[:, 0]</code></td>
+<td>±30 %</td>
+<td>nhớ quy tắc max, <a href="../02_physics_contacts_solvers/#friction">mục 02.5</a></td>
+</tr>
+<tr>
+<td>khớp</td>
+<td><code>dof_damping</code>, <code>dof_frictionloss</code>, <code>dof_armature</code></td>
+<td>3 lần <span class="arithmatex">\(\sigma\)</span> của phép khớp, tối thiểu ±20 %</td>
+<td></td>
+</tr>
+<tr>
+<td>trễ</td>
+<td><code>actuator_delay</code></td>
+<td>p5 đến p99 đo được</td>
+<td>cần <code>nsample</code> đủ lớn</td>
+</tr>
+<tr>
+<td>camera</td>
+<td><code>cam_fovy</code>, <code>cam_pos</code>, <code>cam_quat</code></td>
+<td>±3 %, ±3 mm, ±1°</td>
+<td>bằng sai số hiệu chuẩn</td>
+</tr>
+<tr>
+<td>ánh sáng, màu</td>
+<td><code>light_pos</code>, <code>light_diffuse</code>, <code>geom_rgba</code></td>
+<td>rộng</td>
+<td>rẻ, cứ làm rộng</td>
+</tr>
+<tr>
+<td>cảm biến</td>
+<td><span class="arithmatex">\(N\)</span>, <span class="arithmatex">\(K\)</span>, tỉ lệ tia mất</td>
+<td>×0.5 đến ×2</td>
+<td>cộng ở phía bridge</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>mj_setConst</code></strong> phải gọi sau khi đổi khối lượng, quán tính, trọng tâm hoặc <code>armature</code>. MuJoCo tính sẵn nhiều đại lượng lúc biên dịch, trong đó có <span class="arithmatex">\(\hat A\)</span> của <a href="../02_physics_contacts_solvers/#contact">mục 02.3</a>. Không cập nhật thì độ cứng tiếp xúc sai theo.</p>
+<p><em>Vì sao phải nhân quán tính cùng khối lượng.</em> Quán tính là <span class="arithmatex">\(\int\rho(\ldots)dV\)</span>. Nhân <span class="arithmatex">\(\rho\)</span> với <span class="arithmatex">\(c\)</span> thì khối lượng và cả ba quán tính chính cùng nhân <span class="arithmatex">\(c\)</span>, bất đẳng thức tam giác giữ nguyên. Xê dịch riêng từng quán tính có thể tạo vật thể không tồn tại.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">randomize</span><span class="p">(</span><span class="n">nominal</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">mass</span><span class="o">=</span><span class="mf">0.15</span><span class="p">,</span> <span class="n">com</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">friction</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">joint</span><span class="o">=</span><span class="mf">0.4</span><span class="p">,</span> <span class="n">latency</span><span class="o">=</span><span class="p">(</span><span class="mf">0.02</span><span class="p">,</span> <span class="mf">0.12</span><span class="p">)):</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="sd">"""A perturbed copy of a compiled model. mass, friction, joint: relative; com: m; latency: s."""</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">nominal</span><span class="p">)</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">scale</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">mass</span><span class="p">,</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">mass</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">nbody</span><span class="p">)</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">m</span><span class="o">.</span><span class="n">body_mass</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">scale</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>    <span class="n">m</span><span class="o">.</span><span class="n">body_inertia</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">scale</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span>                                 <span class="c1"># same shape, other density: stays valid</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>    <span class="n">m</span><span class="o">.</span><span class="n">body_ipos</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">+=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="n">com</span><span class="p">,</span> <span class="n">com</span><span class="p">,</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">nbody</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span> <span class="o">*</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">body_mass</span><span class="p">[</span><span class="mi">1</span><span class="p">:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.2</span><span class="p">)</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="n">m</span><span class="o">.</span><span class="n">geom_friction</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">*=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">friction</span><span class="p">,</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">friction</span><span class="p">)</span>    <span class="c1"># one floor, one draw for all geoms</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">dof_damping</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">dof_frictionloss</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">dof_armature</span><span class="p">):</span>
+</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>        <span class="n">field</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">joint</span><span class="p">,</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">joint</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">nv</span><span class="p">)</span>
+</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>    <span class="k">if</span> <span class="n">m</span><span class="o">.</span><span class="n">nu</span> <span class="ow">and</span> <span class="n">m</span><span class="o">.</span><span class="n">actuator_delay</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>        <span class="n">m</span><span class="o">.</span><span class="n">actuator_delay</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">*</span><span class="n">latency</span><span class="p">)</span>
+</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>    <span class="k">if</span> <span class="n">m</span><span class="o">.</span><span class="n">nlight</span><span class="p">:</span>
+</span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a>        <span class="n">m</span><span class="o">.</span><span class="n">light_pos</span><span class="p">[:]</span> <span class="o">+=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">light_pos</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+</span><span id="__span-7-15"><a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a>        <span class="n">m</span><span class="o">.</span><span class="n">light_diffuse</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.3</span><span class="p">)</span>
+</span><span id="__span-7-16"><a id="__codelineno-7-16" name="__codelineno-7-16" href="#__codelineno-7-16"></a>    <span class="n">m</span><span class="o">.</span><span class="n">geom_rgba</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">geom_rgba</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">+</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="mf">0.15</span><span class="p">,</span> <span class="mf">0.15</span><span class="p">,</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">ngeom</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-7-17"><a id="__codelineno-7-17" name="__codelineno-7-17" href="#__codelineno-7-17"></a>    <span class="n">m</span><span class="o">.</span><span class="n">cam_fovy</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mf">0.97</span><span class="p">,</span> <span class="mf">1.03</span><span class="p">)</span>
+</span><span id="__span-7-18"><a id="__codelineno-7-18" name="__codelineno-7-18" href="#__codelineno-7-18"></a>    <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_setConst</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjData</span><span class="p">(</span><span class="n">m</span><span class="p">))</span>                             <span class="c1"># recompute everything derived from masses</span>
+</span><span id="__span-7-19"><a id="__codelineno-7-19" name="__codelineno-7-19" href="#__codelineno-7-19"></a>    <span class="k">return</span> <span class="n">m</span>
+</span></code></pre></div>
+<h3 id="0454-vi-du-so">04.5.4. Ví dụ số<a class="headerlink" href="#0454-vi-du-so" title="Permanent link">&para;</a></h3>
+<p><strong>a) Quên <code>mj_setConst</code>.</strong> Bi 0.1 kg đổi thành 1 kg: lún 1962 µm nếu quên, 367 µm nếu gọi. 367 µm là con số đúng, vì độ lún không phụ thuộc khối lượng (<a href="../02_physics_contacts_solvers/#contact">mục 02.3</a>).</p>
+<p><strong>b) Chọn <span class="arithmatex">\(k_p\)</span> cho vòng hướng repo A</strong> (<a href="#delay">mục 04.3</a>), chi phí <span class="arithmatex">\(\int t\,\lvert e\rvert\,dt\)</span> khi xoay 1 rad:</p>
+<ul>
+<li>Tối ưu trên mô hình lý tưởng, không trễ: <span class="arithmatex">\(k_p=10\)</span>.</li>
+<li>Tối ưu trên 12 mô hình, trễ 20–200 ms, quán tính ±20 %: <span class="arithmatex">\(k_p=3.5\)</span>.</li>
+</ul>
+<p>Đem thử với các độ trễ cụ thể:</p>
+<table>
+<thead>
+<tr>
+<th>Trễ thật</th>
+<th><span class="arithmatex">\(k_p=10\)</span>: chi phí / vọt lố</th>
+<th><span class="arithmatex">\(k_p=3.5\)</span>: chi phí / vọt lố</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 ms</td>
+<td><strong>0.046</strong> / 2.3°</td>
+<td>0.116 / 0.0°</td>
+</tr>
+<tr>
+<td>50 ms</td>
+<td>0.096 / 10.2°</td>
+<td>0.103 / 0.0°</td>
+</tr>
+<tr>
+<td>120 ms</td>
+<td>1.097 / 21.7°</td>
+<td><strong>0.116</strong> / 5.1°</td>
+</tr>
+<tr>
+<td>180 ms</td>
+<td>1.585 / 32.1°</td>
+<td><strong>0.249</strong> / 14.0°</td>
+</tr>
+</tbody>
+</table>
+<p>Trong phòng lab lý tưởng, bộ số ngẫu nhiên hóa <strong>thua</strong> 2.5 lần. Khi trễ 120 ms, nó thắng 9.5 lần, còn <span class="arithmatex">\(k_p=10\)</span> thì lắc biên độ 38° và sau 60 s vẫn chưa dừng.</p>
+<p><strong>c) Đừng ngẫu nhiên hóa thứ vô ích.</strong> 20 xe mẫu với khối lượng, ma sát, trọng tâm khác nhau, cùng <code>/cmd_vel</code> trong 3 s: điểm cuối chỉ tản 4–5 mm và 0.7°. Vòng tốc độ bánh đã triệt tiêu gần hết. Với bài toán này, trễ và sai bán kính bánh đáng ngẫu nhiên hóa hơn khối lượng.</p>
+<h3 id="0455-bay-hay-gap">04.5.5. Bẫy hay gặp<a class="headerlink" href="#0455-bay-hay-gap" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Khoảng quá rộng</strong>: bộ điều khiển trở nên rụt rè, chậm ở mọi nơi. Thu hẹp bằng phép đo rồi mới nới.</li>
+<li><strong>Khoảng không chứa robot thật</strong>: trung bình trên 1000 mô hình sai cùng một kiểu vẫn sai. Khớp trước, ngẫu nhiên sau.</li>
+<li><strong>Đổi tham số giữa chừng một lượt chạy</strong>: ma sát nhảy bậc sinh xung lực. Chỉ đổi lúc <code>reset</code>.</li>
+<li><strong>Sửa thẳng mô hình gốc</strong>: sai số cộng dồn qua mỗi lượt. Luôn sao chép từ bản danh định, như <code>randomize</code> làm.</li>
+</ul>
+<h3 id="0456-tu-kiem-tra">04.5.6. Tự kiểm tra<a class="headerlink" href="#0456-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>Huấn luyện YOLO cho repo C bằng ảnh MuJoCo. Nên ngẫu nhiên hóa nhóm nào trước?</summary>
+<p>Ánh sáng, màu, vân bề mặt, nền, <code>fovy</code> và vị trí camera, rồi nhiễu và nhòe ảnh cộng thêm sau khi vẽ. Khối lượng và ma sát không ảnh hưởng tới ảnh. Vẫn cần vài chục ảnh thật để kiểm tra, vì MuJoCo không mô phỏng ống kính và ISP của webcam.</p>
+</details>
+<details>
+<summary>Có 12 mô hình ngẫu nhiên và bộ số tốt trên cả 12. Làm sao biết nó không chỉ hợp với 12 cái đó?</summary>
+<p>Thử trên mẫu mới chưa dùng để chọn, giống tập validation. Bảng ở phần b dùng bốn độ trễ không nằm trong tập 12 mô hình.</p>
+</details>
+<h2 id="tools">04.6. Gazebo, MuJoCo hay Isaac Sim<a class="headerlink" href="#tools" title="Permanent link">&para;</a></h2>
+<h3 id="0461-tai-sao-can">04.6.1. Tại sao cần<a class="headerlink" href="#0461-tai-sao-can" title="Permanent link">&para;</a></h3>
+<p>Chọn sai công cụ tốn vài tuần. Câu hỏi đúng không phải "cái nào tốt nhất" mà là "bài toán của <strong>robot này</strong> hỏng ở đâu": ở tiếp xúc, ở cảm biến, hay ở phần mềm ROS.</p>
+<h3 id="0462-hinh-dung">04.6.2. Hình dung<a class="headerlink" href="#0462-hinh-dung" title="Permanent link">&para;</a></h3>
+<p>Gazebo là <strong>xưởng lắp ráp</strong>: mọi dây cắm ROS có sẵn. MuJoCo là <strong>phòng thí nghiệm lực học</strong>: tiếp xúc chính xác, nhanh, nhưng dây tự nối. Isaac Sim là <strong>phim trường</strong>: hình ảnh thật nhất, nghìn cảnh song song, và cần cả một trạm phát điện.</p>
+<pre class="mermaid"><code>flowchart TB
+    Q{"Rủi ro chính ở đâu?"} --&gt;|"tích hợp ROS, Nav2, nhiều cảm biến"| G["Gazebo"]
+    Q --&gt;|"tiếp xúc, kẹp, điều khiển, sysid"| M["MuJoCo"]
+    Q --&gt;|"ảnh thật, RL nghìn môi trường, có GPU RTX"| I["Isaac Sim / Isaac Lab"]</code></pre>
+<h3 id="0463-giai-phau-so-sanh">04.6.3. Giải phẫu: so sánh<a class="headerlink" href="#0463-giai-phau-so-sanh" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Gazebo (Sim)</th>
+<th>MuJoCo</th>
+<th>Isaac Sim</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vật lý mặc định</td>
+<td>DART, tọa độ suy rộng</td>
+<td>tọa độ suy rộng, tiếp xúc mềm lồi</td>
+<td>PhysX 5, articulation tọa độ rút gọn</td>
+</tr>
+<tr>
+<td>Phần cứng</td>
+<td>CPU, GPU thường</td>
+<td>CPU, laptop cũ chạy tốt</td>
+<td>GPU RTX, tối thiểu RTX 4080 16 GB theo tài liệu bản mới nhất</td>
+</tr>
+<tr>
+<td>Song song hàng nghìn</td>
+<td>không</td>
+<td>CPU đa luồng, hoặc MJX, MuJoCo Warp trên GPU</td>
+<td>có, qua Isaac Lab</td>
+</tr>
+<tr>
+<td>ROS 2 Humble</td>
+<td>tốt nhất: Fortress là cặp chính thức, cài bằng apt</td>
+<td>tự viết bridge hoặc <code>mujoco_ros2_control</code></td>
+<td>đang rút: gói <code>IsaacSim-ros_workspaces</code> 6.13.0 (29/10/2026) <strong>đã bỏ</strong> workspace Humble</td>
+</tr>
+<tr>
+<td>LiDAR, camera, IMU</td>
+<td>plugin có sẵn, có nhiễu</td>
+<td>có hàm gốc, tự ghép</td>
+<td>đẹp nhất: ray tracing</td>
+</tr>
+<tr>
+<td>Skid-steer, Mecanum</td>
+<td>có plugin động học sẵn</td>
+<td>làm được đúng vật lý, <a href="../02_physics_contacts_solvers/#wheels">mục 02.7</a></td>
+<td>làm được, tự dựng con lăn</td>
+</tr>
+<tr>
+<td>Kẹp vật</td>
+<td>hay trượt, rung, cần chỉnh</td>
+<td>mạnh nhất, <a href="../02_physics_contacts_solvers/#slip">mục 02.6</a></td>
+<td>tốt</td>
+</tr>
+<tr>
+<td>Khớp tham số</td>
+<td>tự viết</td>
+<td><code>mujoco.sysid</code> có sẵn</td>
+<td>tự viết</td>
+</tr>
+<tr>
+<td>Mô hình robot</td>
+<td>SDF, URDF</td>
+<td>MJCF, URDF</td>
+<td>USD, URDF</td>
+</tr>
+</tbody>
+</table>
+<p>Các ô về cảm biến và kẹp vật của Gazebo, Isaac Sim là nhận định từ tài liệu và kinh nghiệm chung, <strong>không</strong> phải phép đo của trang này. Fortress được hỗ trợ tới 5/2027 theo trang phát hành của Gazebo. Gazebo Classic đã hết hạn từ 1/2025, đừng bắt đầu dự án mới với nó.</p>
+<h3 id="0464-vi-du-chon-cho-ba-robot-trong-_references">04.6.4. Ví dụ: chọn cho ba robot trong <code>_references/</code><a class="headerlink" href="#0464-vi-du-chon-cho-ba-robot-trong-_references" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Robot</th>
+<th>Việc</th>
+<th>Chọn</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Repo A</strong>, xe 2 bánh, SLAM, Nav2</td>
+<td>thử launch, costmap, tham số Nav2</td>
+<td><strong>Gazebo Fortress</strong></td>
+<td>phần khó là tích hợp, vật lý đơn giản. Repo chưa có file Gazebo: thêm plugin DiffDrive và LiDAR vào URDF <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td></td>
+<td>chỉnh PID, bù trễ, sai số odometry, méo LiDAR</td>
+<td><strong>MuJoCo</strong>, <a href="../03_python_cpp_ros2_bridge/#bridge">bridge 03.7</a></td>
+<td>cần trễ, encoder nguyên xung, thời gian chính xác</td>
+</tr>
+<tr>
+<td><strong>Repo B</strong>, đội AGV, băng tải, khay lật</td>
+<td>tất cả</td>
+<td><strong>MuJoCo</strong> (đang dùng)</td>
+<td>tiếp xúc hàng–khay là cốt lõi. Cả kho chạy trên CPU với bước 2 ms, 4 ms khi chạy cả đội (<code>_references/sorting-robot-sim/sim/scene.py:15</code>)</td>
+</tr>
+<tr>
+<td></td>
+<td>huấn luyện nhìn mã QR với ảnh thật</td>
+<td>Isaac Sim, nếu có GPU</td>
+<td>chất lượng ảnh</td>
+</tr>
+<tr>
+<td><strong>Repo C</strong>, tay 5 bậc, camera cổ tay, IBVS</td>
+<td>kẹp vật, động lực học, servo</td>
+<td><strong>MuJoCo</strong> với <code>mujoco_ros2_control</code></td>
+<td>đã có <code>ros2_control</code>, đổi một plugin</td>
+</tr>
+<tr>
+<td></td>
+<td>sinh ảnh huấn luyện YOLO</td>
+<td>Isaac Sim, hoặc MuJoCo với ngẫu nhiên hóa mạnh</td>
+<td>tùy GPU</td>
+</tr>
+<tr>
+<td></td>
+<td>học chính sách RL</td>
+<td>MuJoCo Warp hoặc Isaac Lab</td>
+<td>song song trên GPU</td>
+</tr>
+</tbody>
+</table>
+<p>Đề xuất cho repo A và C trên một laptop không có RTX: <strong>MuJoCo cho vật lý, Gazebo cho diễn tập hệ thống, robot thật cho phần còn lại</strong>.</p>
+<h3 id="0465-bay-hay-gap">04.6.5. Bẫy hay gặp<a class="headerlink" href="#0465-bay-hay-gap" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Chép tham số ma sát giữa các công cụ.</strong> Mỗi engine có mô hình tiếp xúc riêng. Chép <strong>phép đo</strong> (góc trượt, <span class="arithmatex">\(\chi\)</span>, độ lún), rồi khớp lại.</li>
+<li><strong>Đánh giá bằng video đẹp.</strong> Đánh giá bằng sai số khi phát lại log thật.</li>
+<li><strong>Cài Gazebo Harmonic trên Humble</strong> từ <code>packages.osrfoundation.org</code>: theo tài liệu Gazebo, gói đó xung đột với <code>ros-humble-ros-gz*</code>. Dùng Fortress, hoặc container riêng.</li>
+<li><strong>MuJoCo Warp chưa bằng MuJoCo CPU</strong>: README của dự án ghi chưa hỗ trợ <code>PGS</code> và một số tổ hợp <code>noslip</code>. Đọc danh sách đó trước khi chuyển bài toán kẹp lên GPU.</li>
+</ul>
+<h3 id="0466-tu-kiem-tra">04.6.6. Tự kiểm tra<a class="headerlink" href="#0466-tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>Sinh viên có laptop không GPU rời, muốn làm luận văn "Nav2 cho xe repo A với MPPI". Chọn gì?</summary>
+<p>Gazebo Fortress để chạy Nav2 đầy đủ, vì mọi plugin đã có. Thêm một mô hình MuJoCo có trễ và odometry lượng tử để kiểm tra độ bền của tham số MPPI, chạy nhanh hơn thời gian thực nhiều lần (<a href="../03_python_cpp_ros2_bridge/#cpp">mục 03.5</a> đo được 105 lần). Isaac Sim không chạy được trên máy này.</p>
+</details>
+<h2 id="checklist">04.7. Danh sách nghiệm thu<a class="headerlink" href="#checklist" title="Permanent link">&para;</a></h2>
+<ul class="task-list">
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Khối lượng, trọng tâm đo bằng cân. Lực lên từng bánh trong mô phỏng khớp với cân dưới 5 %.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Mỗi khớp có <code>armature</code> khác 0, đo hoặc ước lượng có ghi nguồn.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Phát lại một log lạ: sai số góc bánh cỡ 1–3 xung encoder cho mỗi giây.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Trễ đo được p50, p99, đã ghi vào <code>actuator_delay</code>.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Số bánh chạm sàn trung bình bằng số bánh thật, <span class="arithmatex">\(\chi\)</span> khớp với phép xoay 10 vòng dưới 5 %.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> <span class="arithmatex">\(N\)</span>, <span class="arithmatex">\(K\)</span> của IMU từ log của <strong>chính con IMU đó</strong>.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Gain cuối cùng thử trên các mẫu ngẫu nhiên chưa dùng để chỉnh.</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled/><span class="task-list-indicator"></span></label> Lần chạy thật đầu tiên: tốc độ 30 %, tay để trên nút dừng.</li>
+</ul>
+<h2 id="nguon">Nguồn<a class="headerlink" href="#nguon" title="Permanent link">&para;</a></h2>
+<ul>
+<li>MuJoCo 4.2.0: mục <a href="https://mujoco.readthedocs.io/en/stable/modeling.html">Delays</a> và README của <a href="https://github.com/google-deepmind/mujoco/tree/main/python/mujoco/sysid"><code>mujoco.sysid</code></a>.</li>
+<li>IEEE Std 952. <em>Specification Format Guide and Test Procedure for Single-Axis Interferometric Fiber Optic Gyros</em>, phụ lục về Allan variance.</li>
+<li>J. Tobin và cộng sự. <a href="https://arxiv.org/abs/1703.06907"><em>Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World</em></a>. IROS 2017.</li>
+<li><a href="https://gazebosim.org/docs/all/releases">Gazebo Releases</a>, <a href="https://gazebosim.org/docs/all/ros_installation">Installing Gazebo with ROS</a>, <a href="https://github.com/gazebosim/ros_gz">ros_gz README</a>.</li>
+<li><a href="https://docs.isaacsim.omniverse.nvidia.com/latest/installation/requirements.html">Isaac Sim Requirements</a> (đọc qua kết quả tìm kiếm, 12/2026), <a href="https://github.com/isaac-sim/IsaacSim-ros_workspaces/blob/main/CHANGELOG.md">IsaacSim-ros_workspaces CHANGELOG</a>.</li>
+<li><a href="https://github.com/google-deepmind/mujoco_warp">MuJoCo Warp README</a>.</li>
+<li>Firmware và URDF của các repo trong <code>_references/</code>, đường dẫn ghi tại chỗ.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Trở lại mục lục
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Chân trang" >
+        
+          
+          <a href="../03_python_cpp_ros2_bridge/" class="md-footer__link md-footer__link--prev" aria-label="Trước: Bước 15. Cầu nối ROS 2">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Trước
+              </span>
+              <div class="md-ellipsis">
+                Bước 15. Cầu nối ROS 2
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../../repos/" class="md-footer__link md-footer__link--next" aria-label="Sau: Ba robot thật">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Sau
+              </span>
+              <div class="md-ellipsis">
+                Ba robot thật
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.indexes", "navigation.footer", "navigation.top", "toc.follow", "content.code.copy", "content.code.annotate", "content.tabs.link", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u0110\u00e3 sao ch\u00e9p", "clipboard.copy": "Sao ch\u00e9p v\u00e0o b\u1ed9 nh\u1edb t\u1ea1m", "search.result.more.one": "1 t\u1eeb kh\u00e1c trong trang", "search.result.more.other": "# t\u1eeb kh\u00e1c trong trang", "search.result.none": "Kh\u00f4ng t\u00ecm th\u1ea5y t\u00e0i li\u1ec7u li\u00ean quan", "search.result.one": "1 t\u00e0i li\u1ec7u li\u00ean quan", "search.result.other": "# t\u00e0i li\u1ec7u li\u00ean quan", "search.result.placeholder": "Nh\u1eadp \u0111\u1ec3 b\u1eaft \u0111\u1ea7u t\u00ecm ki\u1ebfm", "search.result.term.missing": "Kh\u00f4ng", "select.version": "Ch\u1ecdn phi\u00ean b\u1ea3n"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

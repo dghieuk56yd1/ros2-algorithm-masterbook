@@ -1,0 +1,17 @@
+# /etc/systemd/system/amr-bringup.service : start the bringup of repo A when the computer boots
+[Unit]
+Description=AMR bringup (repo A)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=robot
+Environment=ROS_DOMAIN_ID=14
+ExecStart=/bin/bash -lc 'source /opt/ros/humble/setup.bash && source ~/esp32-4wd-amr-ros2-humble/ros2_ws/install/setup.bash && exec ros2 launch amr_bringup bringup.launch.py agent:=none rviz:=false'
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
