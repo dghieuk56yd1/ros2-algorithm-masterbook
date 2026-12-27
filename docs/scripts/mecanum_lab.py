@@ -22,7 +22,7 @@ from bench_metrics import ate, rpe  # noqa: E402
 R, LX, LY = 0.05, 0.10, 0.1115            # 100 mm wheels, wheelbase 0.20 m, track of repo A (robot_config.h:4) [m]
 K = LX + LY
 MASS, MU, MU_ROLL, G = 3.5, 0.6, 0.06, 9.81   # assumed: rubber on tile, bearing and deformation loss of the rollers
-W_MAX = 10.0                              # wheel speed of the motor model of chapter 2 [rad/s]
+W_MAX = 10.0                              # wheel speed of the motor model of chapter 8 [rad/s]
 TICK = 2 * math.pi * R / 800              # 800 counts per wheel turn (robot_config.h of repo A) [m]
 POS = np.array([(LX, LY), (LX, -LY), (-LX, LY), (-LX, -LY)])
 C = math.sqrt(0.5)
@@ -623,7 +623,7 @@ def show_track(seeds=3):
 
 
 def skid_spin_power(w, chi_geom, track, base, loads, mu=MU):
-    """Friction power of a four-wheel skid-steer turning on the spot (chapter 02.8)."""
+    """Friction power of a four-wheel skid-steer turning on the spot (lesson 7.5)."""
     s = np.array([w * track / 2 * (chi_geom - 1), w * base / 2])
     return float(mu * np.sum(loads) * np.hypot(*s))
 
@@ -703,7 +703,7 @@ def show_mujoco():
 
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     kinds = ("rollers", "skate", "force")
-    print("  position error mm, heading error deg, distance ratio, shake mm, us per step (3 s, 8 kg model of MuJoCo 02.7)")
+    print("  position error mm, heading error deg, distance ratio, shake mm, us per step (3 s, 8 kg model of section 25.7.1)")
     for name, t in MJ_TESTS.items():
         for kind in kinds:
             r = mujoco_motion(kind, t)

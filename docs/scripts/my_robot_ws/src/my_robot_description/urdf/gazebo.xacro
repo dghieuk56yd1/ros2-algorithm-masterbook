@@ -1,0 +1,85 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- Everything here is for the simulator (Gazebo Fortress, the version that goes with Humble). -->
+  <!-- -8<- [start:lidar] -->
+  <gazebo reference="laser_frame">
+    <sensor name="lidar" type="gpu_lidar">
+      <topic>$(arg prefix)scan</topic>
+      <ignition_frame_id>$(arg prefix)laser_frame</ignition_frame_id>
+      <update_rate>10</update_rate>
+      <lidar>
+        <scan><horizontal>
+          <samples>360</samples><min_angle>-3.14159</min_angle><max_angle>3.12414</max_angle>
+        </horizontal></scan>
+        <range><min>0.12</min><max>8.0</max></range>
+        <noise><type>gaussian</type><mean>0</mean><stddev>0.01</stddev></noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+  <!-- -8<- [end:lidar] -->
+
+  <!-- -8<- [start:imu] -->
+  <gazebo reference="base_link">
+    <sensor name="imu" type="imu">
+      <topic>$(arg prefix)imu</topic>
+      <ignition_frame_id>$(arg prefix)base_link</ignition_frame_id>
+      <update_rate>100</update_rate>
+      <imu>
+        <angular_velocity><z><noise type="gaussian"><mean>0</mean><stddev>0.005</stddev>
+          <bias_mean>0.003</bias_mean><bias_stddev>0.001</bias_stddev></noise></z></angular_velocity>
+      </imu>
+    </sensor>
+  </gazebo>
+  <!-- -8<- [end:imu] -->
+
+  <!-- -8<- [start:plugin] -->
+  <xacro:if value="${'$(arg drive)' == 'plugin'}">
+    <gazebo>
+      <plugin filename="ignition-gazebo-diff-drive-system" name="ignition::gazebo::systems::DiffDrive">
+        <left_joint>left_wheel_joint</left_joint>
+        <right_joint>right_wheel_joint</right_joint>
+        <wheel_separation>${wheel_separation}</wheel_separation>
+        <wheel_radius>${wheel_radius}</wheel_radius>
+        <topic>$(arg prefix)cmd_vel</topic>
+        <odom_topic>$(arg prefix)odom</odom_topic>
+        <tf_topic>$(arg prefix)tf</tf_topic>
+        <frame_id>$(arg prefix)odom</frame_id>
+        <child_frame_id>$(arg prefix)base_footprint</child_frame_id>
+        <odom_publish_frequency>50</odom_publish_frequency>
+        <max_linear_acceleration>1.0</max_linear_acceleration>
+        <min_linear_acceleration>-1.0</min_linear_acceleration>
+      </plugin>
+      <plugin filename="ignition-gazebo-joint-state-publisher-system"
+              name="ignition::gazebo::systems::JointStatePublisher">
+        <topic>$(arg prefix)joint_states</topic>
+      </plugin>
+    </gazebo>
+  </xacro:if>
+  <!-- -8<- [end:plugin] -->
+
+  <!-- -8<- [start:control] -->
+  <xacro:if value="${'$(arg drive)' == 'control'}">
+    <ros2_control name="wheels" type="system">
+      <hardware>
+        <plugin>ign_ros2_control/IgnitionSystem</plugin>
+      </hardware>
+      <xacro:macro name="wheel_interfaces" params="side">
+        <joint name="${side}_wheel_joint">
+          <command_interface name="velocity"/>
+          <state_interface name="position"/>
+          <state_interface name="velocity"/>
+        </joint>
+      </xacro:macro>
+      <xacro:wheel_interfaces side="left"/>
+      <xacro:wheel_interfaces side="right"/>
+    </ros2_control>
+    <gazebo>
+      <plugin filename="ign_ros2_control-system" name="ign_ros2_control::IgnitionROS2ControlPlugin">
+        <parameters>$(arg controllers)</parameters>
+        <ros><remapping>/diff_drive_controller/cmd_vel_unstamped:=/cmd_vel</remapping>
+             <remapping>/diff_drive_controller/odom:=/odom</remapping></ros>
+      </plugin>
+    </gazebo>
+  </xacro:if>
+  <!-- -8<- [end:control] -->
+</robot>

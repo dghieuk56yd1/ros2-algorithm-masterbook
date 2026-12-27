@@ -1,0 +1,379 @@
+<h1>9.4. Khử méo do chuyển động</h1>
+<h2 id="deskew">9.4.1. Khử méo do chuyển động (de-skew)</h2>
+<h3 id="bai-toan">9.4.1.1. Bài toán</h3>
+<h4 id="tai-sao-can_3">Tại sao cần</h4>
+<p>LiDAR rẻ quay chậm. Trong 208 ms của một vòng, xe xoay 0.4 rad/s đã quay thêm 4.8°. Tia đầu và tia cuối cùng nhìn một hướng nhưng thấy bức tường ở hai chỗ khác nhau. Trong phòng giả lập, điểm quét lệch tới 29 cm.</p>
+<p>SLAM nhìn vòng quét méo đó dễ vẽ tường dày hoặc tường đôi. AMCL thì chấm điểm sai cho hạt đúng (<a href="../../bai/amcl-chinh/#tham-so-chinh-dinh">mục 12.4.1.2</a> đo được phần thiệt hại này).</p>
+<h4 id="hinh-dung_3">Hình dung</h4>
+<p>Chụp ảnh toàn cảnh khi đang ngồi trên xe chạy: mỗi dải ảnh được chụp từ <strong>một chỗ đứng khác nhau</strong>, nên ghép thẳng vào nhau thì nhà cửa bị cong. Nhưng nếu biết lúc chụp từng dải mình đứng ở đâu, ta tính lại được: "dải này nếu chụp từ <strong>giữa đường</strong> thì nằm ở đâu".</p>
+<p>Khử méo là làm đúng việc đó cho từng tia, với "mình đứng ở đâu" lấy từ odometry.</p>
+<pre class="mermaid"><code>flowchart LR
+    A["Điểm p_i&lt;br/&gt;LiDAR lúc t_i"] --&gt;|"T_BL"| B["Thân xe&lt;br/&gt;lúc t_i"]
+    B --&gt;|"T_OB(t_i)"| C["odom&lt;br/&gt;(đứng yên)"]
+    C --&gt;|"T_OB(t*) đảo"| D["Thân xe&lt;br/&gt;lúc t*"]
+    D --&gt;|"T_BL đảo"| E["Điểm p_i*&lt;br/&gt;LiDAR lúc t*"]</code></pre>
+<h4 id="vao-va-ra_3">Vào và ra</h4>
+<ul>
+<li><strong>Vào</strong>: điểm <span class="arithmatex">\(\mathbf p_i\)</span> đo lúc <span class="arithmatex">\(t_i\)</span>, mỗi điểm nằm trong <span class="arithmatex">\(L\)</span> <strong>tại thời điểm của nó</strong>; tư thế <span class="arithmatex">\(\mathbf T_{OB}(t)\)</span> từ <code>/odom</code>.</li>
+<li><strong>Ra</strong>: cùng các điểm đó, biểu diễn trong <span class="arithmatex">\(L\)</span> tại một thời điểm duy nhất <span class="arithmatex">\(t^*\)</span>.</li>
+</ul>
+<h3 id="mo-hinh-toan-va-dan-xuat">9.4.1.2. Mô hình toán và dẫn xuất</h3>
+<p>Vật đứng yên có tọa độ cố định trong <code>odom</code>. Viết tọa độ đó theo hai thời điểm:</p>
+<div class="arithmatex">\[
+\mathbf T_{OL}(t^*)\,\mathbf p_i^*=\mathbf T_{OL}(t_i)\,\mathbf p_i,\qquad \mathbf T_{OL}(t)=\mathbf T_{OB}(t)\,\mathbf T_{BL}
+\]</div>
+<div class="arithmatex">\[
+\boxed{\mathbf p_i^*=\mathbf T_{BL}^{-1}\,\mathbf T_{OB}(t^*)^{-1}\,\mathbf T_{OB}(t_i)\,\mathbf T_{BL}\,\mathbf p_i}
+\]</div>
+<p>Đọc công thức từ <strong>phải sang trái</strong>, đúng thứ tự mũi tên trong sơ đồ: đưa điểm từ LiDAR ra thân xe, từ thân xe ra <code>odom</code> theo tư thế <strong>lúc đo</strong>, rồi quay về thân xe theo tư thế <strong>lúc <span class="arithmatex">\(t^*\)</span></strong>, rồi về LiDAR. Frame <code>odom</code> chỉ là trạm trung chuyển đứng yên; nếu xe không chạy thì hai phép ở giữa triệt tiêu và <span class="arithmatex">\(\mathbf p_i^*=\mathbf p_i\)</span>.</p>
+<p><strong>Độ lớn của méo.</strong> Với <span class="arithmatex">\(\Delta t=t_i-t^*\)</span> nhỏ, khai triển bậc nhất theo twist của <span class="arithmatex">\(L\)</span>. Khi <span class="arithmatex">\(\psi_m=0\)</span> và <span class="arithmatex">\(m_y=0\)</span>, vận tốc của gốc <span class="arithmatex">\(L\)</span> là <span class="arithmatex">\((v,\ \omega m_x)\)</span>, nên:</p>
+<div class="arithmatex">\[
+\mathbf p_i^*-\mathbf p_i\approx\Delta t\begin{bmatrix}v-\omega\,p_y\\ \omega\,(m_x+p_x)\end{bmatrix}
+\]</div>
+<p>Đây chính là công thức vận tốc của một điểm gắn với thân ở <a href="../../bai/dong-hoc-vi-sai/#mo-hinh-toan-va-dan-xuat">mục 7.1.2.2</a>, nhân với thời gian <span class="arithmatex">\(\Delta t\)</span>. Điểm nằm tại <span class="arithmatex">\((m_x+p_x,\ p_y)\)</span> trong thân xe.</p>
+<p>Phần do quay tỉ lệ với tầm đo <span class="arithmatex">\(r\)</span>, nên xe quay chậm vẫn hại hơn xe chạy thẳng. Ở 0.4 rad/s, méo vượt một ô 5 cm ngay từ <span class="arithmatex">\(r=\frac{0.05}{\omega T}=0.6\)</span> m.</p>
+<p><strong>Mệnh đề 4.</strong> Nếu <span class="arithmatex">\(v,\omega\)</span> không đổi trong vòng quét thì khử méo không phụ thuộc sai lệch chung của đồng hồ.
+<em>Chứng minh.</em> Với twist không đổi <span class="arithmatex">\(\boldsymbol\xi\)</span>, <span class="arithmatex">\(\mathbf T_{OB}(t^*)^{-1}\mathbf T_{OB}(t_i)=\operatorname{Exp}\big(\boldsymbol\xi(t_i-t^*)\big)\)</span>. Cộng cùng một lượng <span class="arithmatex">\(\varepsilon\)</span> vào <span class="arithmatex">\(t_i\)</span> và <span class="arithmatex">\(t^*\)</span> thì hiệu không đổi. ∎
+Đồng hồ lệch chỉ đặt cả vòng quét sai chỗ một lượng <span class="arithmatex">\(\boldsymbol\xi\varepsilon\)</span>, không làm méo thêm.</p>
+<p><strong>Hai hệ quả bậc nhất:</strong></p>
+<ul>
+<li>Tốc độ góc của odometry sai <span class="arithmatex">\(x\)</span> % thì méo còn lại <span class="arithmatex">\(x\)</span> % so với ban đầu.</li>
+<li>Hiểu ngược chiều quét thì <span class="arithmatex">\(\Delta t\)</span> đổi dấu quanh giữa vòng và méo <strong>tăng gấp đôi</strong>.</li>
+</ul>
+<p><strong>Lấy <span class="arithmatex">\(\mathbf T_{OB}(t_i)\)</span>.</strong> Có hai cách: nội suy tuyến tính các mẫu <code>/odom</code>, hoặc coi <span class="arithmatex">\(v,\omega\)</span> không đổi quanh <span class="arithmatex">\(t^*\)</span> rồi dùng công thức cung tròn của chương 7. Với gia tốc góc <span class="arithmatex">\(\alpha\)</span> và chu kỳ <code>/odom</code> là <span class="arithmatex">\(h\)</span>, sai số hướng lớn nhất lần lượt là <span class="arithmatex">\(\frac{\alpha h^2}{8}\)</span> và <span class="arithmatex">\(\frac{\alpha (T/2)^2}{2}\)</span>.</p>
+<p><strong>Đường nối của vòng quét.</strong> Trong một vòng, xe quay thêm <span class="arithmatex">\(\omega T\)</span>, nên các tia phủ <span class="arithmatex">\(2\pi+\omega T\)</span> của môi trường. Quay cùng chiều quét thì có một cung được quét hai lần. Quay ngược chiều thì cung đó bị bỏ trống.</p>
+<h3 id="ma-gia">9.4.1.3. Mã giả</h3>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a>function DESKEW(ranges, t_s, T, odom_buffer):
+</span><span id="__span-9-2"><a href="#__codelineno-9-2" id="__codelineno-9-2" name="__codelineno-9-2"></a>    wait until odom_buffer covers [t_s, t_s + T]
+</span><span id="__span-9-3"><a href="#__codelineno-9-3" id="__codelineno-9-3" name="__codelineno-9-3"></a>    t_ref &lt;- t_s + T/2
+</span><span id="__span-9-4"><a href="#__codelineno-9-4" id="__codelineno-9-4" name="__codelineno-9-4"></a>    T_ref &lt;- POSE(odom_buffer, t_ref) * T_BL
+</span><span id="__span-9-5"><a href="#__codelineno-9-5" id="__codelineno-9-5" name="__codelineno-9-5"></a>    for each finite ray i:
+</span><span id="__span-9-6"><a href="#__codelineno-9-6" id="__codelineno-9-6" name="__codelineno-9-6"></a>        T_i &lt;- POSE(odom_buffer, t_s + lambda_i * T) * T_BL
+</span><span id="__span-9-7"><a href="#__codelineno-9-7" id="__codelineno-9-7" name="__codelineno-9-7"></a>        p*[i] &lt;- inverse(T_ref) * T_i * p[i]
+</span><span id="__span-9-8"><a href="#__codelineno-9-8" id="__codelineno-9-8" name="__codelineno-9-8"></a>    out &lt;- nearest range per angular bin of p*
+</span><span id="__span-9-9"><a href="#__codelineno-9-9" id="__codelineno-9-9" name="__codelineno-9-9"></a>    publish out with stamp = t_ref, time_increment = 0
+</span></code></pre></div>
+<h3 id="code-chay-duoc">9.4.1.4. Code chạy được</h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/lidar_scan.py</span>
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">compose</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">):</span>
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a><span class="w">    </span><span class="sd">"""Pose a * b; each is (x, y, theta), scalars or arrays."""</span>
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a>    <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a>    <span class="k">return</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span> <span class="o">*</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">s</span> <span class="o">*</span> <span class="n">b</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">s</span> <span class="o">*</span> <span class="n">b</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span> <span class="o">*</span> <span class="n">b</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a>
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a>
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">invert</span><span class="p">(</span><span class="n">a</span><span class="p">):</span>
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a>    <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a>    <span class="k">return</span> <span class="o">-</span><span class="n">c</span> <span class="o">*</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">s</span> <span class="o">*</span> <span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">s</span> <span class="o">*</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">c</span> <span class="o">*</span> <span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="o">-</span><span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+</span><span id="__span-10-10"><a href="#__codelineno-10-10" id="__codelineno-10-10" name="__codelineno-10-10"></a>
+</span><span id="__span-10-11"><a href="#__codelineno-10-11" id="__codelineno-10-11" name="__codelineno-10-11"></a>
+</span><span id="__span-10-12"><a href="#__codelineno-10-12" id="__codelineno-10-12" name="__codelineno-10-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">apply</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">p</span><span class="p">):</span>
+</span><span id="__span-10-13"><a href="#__codelineno-10-13" id="__codelineno-10-13" name="__codelineno-10-13"></a><span class="w">    </span><span class="sd">"""Transform points p (n, 2) by pose a; a may hold one pose per point."""</span>
+</span><span id="__span-10-14"><a href="#__codelineno-10-14" id="__codelineno-10-14" name="__codelineno-10-14"></a>    <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-10-15"><a href="#__codelineno-10-15" id="__codelineno-10-15" name="__codelineno-10-15"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span> <span class="o">*</span> <span class="n">p</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">s</span> <span class="o">*</span> <span class="n">p</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">s</span> <span class="o">*</span> <span class="n">p</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span> <span class="o">*</span> <span class="n">p</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]])</span>
+</span><span id="__span-10-16"><a href="#__codelineno-10-16" id="__codelineno-10-16" name="__codelineno-10-16"></a>
+</span><span id="__span-10-17"><a href="#__codelineno-10-17" id="__codelineno-10-17" name="__codelineno-10-17"></a>
+</span><span id="__span-10-18"><a href="#__codelineno-10-18" id="__codelineno-10-18" name="__codelineno-10-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">twist_motion</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-10-19"><a href="#__codelineno-10-19" id="__codelineno-10-19" name="__codelineno-10-19"></a><span class="w">    </span><span class="sd">"""Base motion over dt at constant twist (v, w): the exact arc of chapter 7."""</span>
+</span><span id="__span-10-20"><a href="#__codelineno-10-20" id="__codelineno-10-20" name="__codelineno-10-20"></a>    <span class="n">half</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">dt</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-10-21"><a href="#__codelineno-10-21" id="__codelineno-10-21" name="__codelineno-10-21"></a>    <span class="n">chord</span> <span class="o">=</span> <span class="n">v</span> <span class="o">*</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sinc</span><span class="p">(</span><span class="n">half</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>
+</span><span id="__span-10-22"><a href="#__codelineno-10-22" id="__codelineno-10-22" name="__codelineno-10-22"></a>    <span class="k">return</span> <span class="n">chord</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">half</span><span class="p">),</span> <span class="n">chord</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">half</span><span class="p">),</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">half</span>
+</span><span id="__span-10-23"><a href="#__codelineno-10-23" id="__codelineno-10-23" name="__codelineno-10-23"></a>
+</span><span id="__span-10-24"><a href="#__codelineno-10-24" id="__codelineno-10-24" name="__codelineno-10-24"></a>
+</span><span id="__span-10-25"><a href="#__codelineno-10-25" id="__codelineno-10-25" name="__codelineno-10-25"></a><span class="k">def</span><span class="w"> </span><span class="nf">interpolate</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">times</span><span class="p">,</span> <span class="n">poses</span><span class="p">):</span>
+</span><span id="__span-10-26"><a href="#__codelineno-10-26" id="__codelineno-10-26" name="__codelineno-10-26"></a><span class="w">    </span><span class="sd">"""Odometry pose at times t. poses: (m, 3) samples of /odom at `times`, which must cover t."""</span>
+</span><span id="__span-10-27"><a href="#__codelineno-10-27" id="__codelineno-10-27" name="__codelineno-10-27"></a>    <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">min</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">times</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">or</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">t</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">times</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>
+</span><span id="__span-10-28"><a href="#__codelineno-10-28" id="__codelineno-10-28" name="__codelineno-10-28"></a>        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"odometry does not cover the scan"</span><span class="p">)</span>
+</span><span id="__span-10-29"><a href="#__codelineno-10-29" id="__codelineno-10-29" name="__codelineno-10-29"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">interp</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">times</span><span class="p">,</span> <span class="n">poses</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">interp</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">times</span><span class="p">,</span> <span class="n">poses</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]),</span>
+</span><span id="__span-10-30"><a href="#__codelineno-10-30" id="__codelineno-10-30" name="__codelineno-10-30"></a>            <span class="n">np</span><span class="o">.</span><span class="n">interp</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">times</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">unwrap</span><span class="p">(</span><span class="n">poses</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">])))</span>
+</span><span id="__span-10-31"><a href="#__codelineno-10-31" id="__codelineno-10-31" name="__codelineno-10-31"></a>
+</span><span id="__span-10-32"><a href="#__codelineno-10-32" id="__codelineno-10-32" name="__codelineno-10-32"></a>
+</span><span id="__span-10-33"><a href="#__codelineno-10-33" id="__codelineno-10-33" name="__codelineno-10-33"></a><span class="k">def</span><span class="w"> </span><span class="nf">deskew</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">t_rays</span><span class="p">,</span> <span class="n">t_ref</span><span class="p">,</span> <span class="n">pose_at</span><span class="p">,</span> <span class="n">mount</span><span class="o">=</span><span class="n">MOUNT</span><span class="p">):</span>
+</span><span id="__span-10-34"><a href="#__codelineno-10-34" id="__codelineno-10-34" name="__codelineno-10-34"></a><span class="w">    </span><span class="sd">"""Points measured at t_rays, each in laser_frame at its own time -&gt; laser_frame at t_ref."""</span>
+</span><span id="__span-10-35"><a href="#__codelineno-10-35" id="__codelineno-10-35" name="__codelineno-10-35"></a>    <span class="n">laser_ref</span> <span class="o">=</span> <span class="n">compose</span><span class="p">(</span><span class="n">pose_at</span><span class="p">(</span><span class="n">t_ref</span><span class="p">),</span> <span class="n">mount</span><span class="p">)</span>
+</span><span id="__span-10-36"><a href="#__codelineno-10-36" id="__codelineno-10-36" name="__codelineno-10-36"></a>    <span class="n">laser_ray</span> <span class="o">=</span> <span class="n">compose</span><span class="p">(</span><span class="n">pose_at</span><span class="p">(</span><span class="n">t_rays</span><span class="p">),</span> <span class="n">mount</span><span class="p">)</span>
+</span><span id="__span-10-37"><a href="#__codelineno-10-37" id="__codelineno-10-37" name="__codelineno-10-37"></a>    <span class="k">return</span> <span class="n">apply</span><span class="p">(</span><span class="n">compose</span><span class="p">(</span><span class="n">invert</span><span class="p">(</span><span class="n">laser_ref</span><span class="p">),</span> <span class="n">laser_ray</span><span class="p">),</span> <span class="n">points</span><span class="p">)</span>
+</span><span id="__span-10-38"><a href="#__codelineno-10-38" id="__codelineno-10-38" name="__codelineno-10-38"></a>
+</span><span id="__span-10-39"><a href="#__codelineno-10-39" id="__codelineno-10-39" name="__codelineno-10-39"></a>
+</span><span id="__span-10-40"><a href="#__codelineno-10-40" id="__codelineno-10-40" name="__codelineno-10-40"></a><span class="k">def</span><span class="w"> </span><span class="nf">to_ranges</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="n">N_BINS</span><span class="p">):</span>
+</span><span id="__span-10-41"><a href="#__codelineno-10-41" id="__codelineno-10-41" name="__codelineno-10-41"></a><span class="w">    </span><span class="sd">"""Points -&gt; LaserScan ranges, nearest return per ray, +inf where no point falls."""</span>
+</span><span id="__span-10-42"><a href="#__codelineno-10-42" id="__codelineno-10-42" name="__codelineno-10-42"></a>    <span class="n">p</span> <span class="o">=</span> <span class="n">points</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">points</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">])]</span>
+</span><span id="__span-10-43"><a href="#__codelineno-10-43" id="__codelineno-10-43" name="__codelineno-10-43"></a>    <span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arctan2</span><span class="p">(</span><span class="n">p</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">p</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">])</span> <span class="o">*</span> <span class="n">n</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span> <span class="o">%</span> <span class="n">n</span>
+</span><span id="__span-10-44"><a href="#__codelineno-10-44" id="__codelineno-10-44" name="__codelineno-10-44"></a>    <span class="n">ranges</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
+</span><span id="__span-10-45"><a href="#__codelineno-10-45" id="__codelineno-10-45" name="__codelineno-10-45"></a>    <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="o">.</span><span class="n">at</span><span class="p">(</span><span class="n">ranges</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="n">p</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">p</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]))</span>
+</span><span id="__span-10-46"><a href="#__codelineno-10-46" id="__codelineno-10-46" name="__codelineno-10-46"></a>    <span class="k">return</span> <span class="n">ranges</span>
+</span></code></pre></div>
+<p>Node ROS 2 dùng các hàm trên, <code>[Đề xuất mới - chưa có trong repo gốc]</code>:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/lidar_deskew_node.py</span>
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">DeskewNode</span><span class="p">(</span><span class="n">Node</span><span class="p">):</span>
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-11-3"><a href="#__codelineno-11-3" id="__codelineno-11-3" name="__codelineno-11-3"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="s2">"scan_deskew"</span><span class="p">)</span>
+</span><span id="__span-11-4"><a href="#__codelineno-11-4" id="__codelineno-11-4" name="__codelineno-11-4"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">mount</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">declare_parameter</span><span class="p">(</span><span class="sa">f</span><span class="s2">"laser_</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span><span class="o">.</span><span class="n">value</span>
+</span><span id="__span-11-5"><a href="#__codelineno-11-5" id="__codelineno-11-5" name="__codelineno-11-5"></a>                      <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">((</span><span class="s2">"x"</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">,</span> <span class="s2">"yaw"</span><span class="p">),</span> <span class="n">c3</span><span class="o">.</span><span class="n">MOUNT</span><span class="p">)]</span>
+</span><span id="__span-11-6"><a href="#__codelineno-11-6" id="__codelineno-11-6" name="__codelineno-11-6"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">offset</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">declare_parameter</span><span class="p">(</span><span class="s2">"yaw_offset_deg"</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span><span class="o">.</span><span class="n">value</span>       <span class="c1"># LIDAR_YAW_OFFSET_DEG</span>
+</span><span id="__span-11-7"><a href="#__codelineno-11-7" id="__codelineno-11-7" name="__codelineno-11-7"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">clockwise</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">declare_parameter</span><span class="p">(</span><span class="s2">"clockwise"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">value</span>       <span class="c1"># LIDAR_ANGLE_CLOCKWISE</span>
+</span><span id="__span-11-8"><a href="#__codelineno-11-8" id="__codelineno-11-8" name="__codelineno-11-8"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">odom</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">scans</span> <span class="o">=</span> <span class="n">deque</span><span class="p">(</span><span class="n">maxlen</span><span class="o">=</span><span class="mi">100</span><span class="p">),</span> <span class="n">deque</span><span class="p">(</span><span class="n">maxlen</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+</span><span id="__span-11-9"><a href="#__codelineno-11-9" id="__codelineno-11-9" name="__codelineno-11-9"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pub</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">create_publisher</span><span class="p">(</span><span class="n">LaserScan</span><span class="p">,</span> <span class="s2">"scan_deskewed"</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>
+</span><span id="__span-11-10"><a href="#__codelineno-11-10" id="__codelineno-11-10" name="__codelineno-11-10"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">create_subscription</span><span class="p">(</span><span class="n">Odometry</span><span class="p">,</span> <span class="s2">"odom"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">on_odom</span><span class="p">,</span> <span class="n">qos_profile_sensor_data</span><span class="p">)</span>
+</span><span id="__span-11-11"><a href="#__codelineno-11-11" id="__codelineno-11-11" name="__codelineno-11-11"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">create_subscription</span><span class="p">(</span><span class="n">LaserScan</span><span class="p">,</span> <span class="s2">"scan"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">on_scan</span><span class="p">,</span> <span class="n">qos_profile_sensor_data</span><span class="p">)</span>
+</span><span id="__span-11-12"><a href="#__codelineno-11-12" id="__codelineno-11-12" name="__codelineno-11-12"></a>
+</span><span id="__span-11-13"><a href="#__codelineno-11-13" id="__codelineno-11-13" name="__codelineno-11-13"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_odom</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">msg</span><span class="p">):</span>
+</span><span id="__span-11-14"><a href="#__codelineno-11-14" id="__codelineno-11-14" name="__codelineno-11-14"></a>        <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="o">=</span> <span class="n">msg</span><span class="o">.</span><span class="n">pose</span><span class="o">.</span><span class="n">pose</span><span class="o">.</span><span class="n">position</span><span class="p">,</span> <span class="n">msg</span><span class="o">.</span><span class="n">pose</span><span class="o">.</span><span class="n">pose</span><span class="o">.</span><span class="n">orientation</span>
+</span><span id="__span-11-15"><a href="#__codelineno-11-15" id="__codelineno-11-15" name="__codelineno-11-15"></a>        <span class="n">yaw</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">arctan2</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">z</span><span class="p">,</span> <span class="n">q</span><span class="o">.</span><span class="n">w</span><span class="p">)</span>
+</span><span id="__span-11-16"><a href="#__codelineno-11-16" id="__codelineno-11-16" name="__codelineno-11-16"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">odom</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">Time</span><span class="o">.</span><span class="n">from_msg</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">header</span><span class="o">.</span><span class="n">stamp</span><span class="p">)</span><span class="o">.</span><span class="n">nanoseconds</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">y</span><span class="p">,</span> <span class="n">yaw</span><span class="p">))</span>
+</span><span id="__span-11-17"><a href="#__codelineno-11-17" id="__codelineno-11-17" name="__codelineno-11-17"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">process</span><span class="p">()</span>
+</span><span id="__span-11-18"><a href="#__codelineno-11-18" id="__codelineno-11-18" name="__codelineno-11-18"></a>
+</span><span id="__span-11-19"><a href="#__codelineno-11-19" id="__codelineno-11-19" name="__codelineno-11-19"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_scan</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">msg</span><span class="p">):</span>
+</span><span id="__span-11-20"><a href="#__codelineno-11-20" id="__codelineno-11-20" name="__codelineno-11-20"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">scans</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+</span><span id="__span-11-21"><a href="#__codelineno-11-21" id="__codelineno-11-21" name="__codelineno-11-21"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">process</span><span class="p">()</span>
+</span><span id="__span-11-22"><a href="#__codelineno-11-22" id="__codelineno-11-22" name="__codelineno-11-22"></a>
+</span><span id="__span-11-23"><a href="#__codelineno-11-23" id="__codelineno-11-23" name="__codelineno-11-23"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">process</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-11-24"><a href="#__codelineno-11-24" id="__codelineno-11-24" name="__codelineno-11-24"></a>        <span class="k">while</span> <span class="bp">self</span><span class="o">.</span><span class="n">scans</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">odom</span><span class="p">:</span>
+</span><span id="__span-11-25"><a href="#__codelineno-11-25" id="__codelineno-11-25" name="__codelineno-11-25"></a>            <span class="n">scan</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">scans</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-11-26"><a href="#__codelineno-11-26" id="__codelineno-11-26" name="__codelineno-11-26"></a>            <span class="n">start</span> <span class="o">=</span> <span class="n">Time</span><span class="o">.</span><span class="n">from_msg</span><span class="p">(</span><span class="n">scan</span><span class="o">.</span><span class="n">header</span><span class="o">.</span><span class="n">stamp</span><span class="p">)</span><span class="o">.</span><span class="n">nanoseconds</span>
+</span><span id="__span-11-27"><a href="#__codelineno-11-27" id="__codelineno-11-27" name="__codelineno-11-27"></a>            <span class="n">times</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([(</span><span class="n">o</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">start</span><span class="p">)</span> <span class="o">*</span> <span class="mf">1e-9</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">odom</span><span class="p">])</span>        <span class="c1"># 0 = first ray</span>
+</span><span id="__span-11-28"><a href="#__codelineno-11-28" id="__codelineno-11-28" name="__codelineno-11-28"></a>            <span class="k">if</span> <span class="n">times</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">scan</span><span class="o">.</span><span class="n">scan_time</span><span class="p">:</span>
+</span><span id="__span-11-29"><a href="#__codelineno-11-29" id="__codelineno-11-29" name="__codelineno-11-29"></a>                <span class="k">return</span>                                    <span class="c1"># wait for the next /odom sample</span>
+</span><span id="__span-11-30"><a href="#__codelineno-11-30" id="__codelineno-11-30" name="__codelineno-11-30"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">scans</span><span class="o">.</span><span class="n">popleft</span><span class="p">()</span>
+</span><span id="__span-11-31"><a href="#__codelineno-11-31" id="__codelineno-11-31" name="__codelineno-11-31"></a>            <span class="k">if</span> <span class="n">times</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.0</span><span class="p">:</span>
+</span><span id="__span-11-32"><a href="#__codelineno-11-32" id="__codelineno-11-32" name="__codelineno-11-32"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">get_logger</span><span class="p">()</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"no /odom at the start of the scan, scan dropped"</span><span class="p">)</span>
+</span><span id="__span-11-33"><a href="#__codelineno-11-33" id="__codelineno-11-33" name="__codelineno-11-33"></a>                <span class="k">continue</span>
+</span><span id="__span-11-34"><a href="#__codelineno-11-34" id="__codelineno-11-34" name="__codelineno-11-34"></a>            <span class="n">poses</span><span class="p">,</span> <span class="n">mid</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">o</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">odom</span><span class="p">]),</span> <span class="n">scan</span><span class="o">.</span><span class="n">scan_time</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-11-35"><a href="#__codelineno-11-35" id="__codelineno-11-35" name="__codelineno-11-35"></a>            <span class="n">t</span> <span class="o">=</span> <span class="n">c3</span><span class="o">.</span><span class="n">ray_phase</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">scan</span><span class="o">.</span><span class="n">ranges</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">offset</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">clockwise</span><span class="p">)</span> <span class="o">*</span> <span class="n">scan</span><span class="o">.</span><span class="n">scan_time</span>
+</span><span id="__span-11-36"><a href="#__codelineno-11-36" id="__codelineno-11-36" name="__codelineno-11-36"></a>            <span class="n">points</span> <span class="o">=</span> <span class="n">c3</span><span class="o">.</span><span class="n">deskew</span><span class="p">(</span><span class="n">c3</span><span class="o">.</span><span class="n">to_points</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">scan</span><span class="o">.</span><span class="n">ranges</span><span class="p">)),</span> <span class="n">t</span><span class="p">,</span> <span class="n">mid</span><span class="p">,</span>
+</span><span id="__span-11-37"><a href="#__codelineno-11-37" id="__codelineno-11-37" name="__codelineno-11-37"></a>                               <span class="k">lambda</span> <span class="n">q</span><span class="p">:</span> <span class="n">c3</span><span class="o">.</span><span class="n">interpolate</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">times</span><span class="p">,</span> <span class="n">poses</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">mount</span><span class="p">)</span>
+</span><span id="__span-11-38"><a href="#__codelineno-11-38" id="__codelineno-11-38" name="__codelineno-11-38"></a>            <span class="n">scan</span><span class="o">.</span><span class="n">header</span><span class="o">.</span><span class="n">stamp</span> <span class="o">=</span> <span class="n">Time</span><span class="p">(</span><span class="n">nanoseconds</span><span class="o">=</span><span class="n">start</span> <span class="o">+</span> <span class="nb">int</span><span class="p">(</span><span class="n">mid</span> <span class="o">*</span> <span class="mf">1e9</span><span class="p">))</span><span class="o">.</span><span class="n">to_msg</span><span class="p">()</span>
+</span><span id="__span-11-39"><a href="#__codelineno-11-39" id="__codelineno-11-39" name="__codelineno-11-39"></a>            <span class="n">scan</span><span class="o">.</span><span class="n">ranges</span> <span class="o">=</span> <span class="n">c3</span><span class="o">.</span><span class="n">to_ranges</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">scan</span><span class="o">.</span><span class="n">ranges</span><span class="p">))</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
+</span><span id="__span-11-40"><a href="#__codelineno-11-40" id="__codelineno-11-40" name="__codelineno-11-40"></a>            <span class="n">scan</span><span class="o">.</span><span class="n">intensities</span><span class="p">,</span> <span class="n">scan</span><span class="o">.</span><span class="n">time_increment</span> <span class="o">=</span> <span class="p">[],</span> <span class="mf">0.0</span>
+</span><span id="__span-11-41"><a href="#__codelineno-11-41" id="__codelineno-11-41" name="__codelineno-11-41"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">pub</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="n">scan</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Để dùng với repo A, chạy node này rồi trỏ <code>scan_topic</code> và <code>topic</code> sang <code>/scan_deskewed</code> ở <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:14</code> và <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:40,187,224</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Chỉ sửa <code>time_increment</code> là chưa đủ</p>
+<p><code>transformLaserScanToPointCloud</code> của <code>laser_geometry</code> có bù chuyển động, nhưng tài liệu trong header yêu cầu frame đích phải là frame <strong>cố định</strong>. Kết quả chạy <code>lidar_laser_geometry.cpp</code>, xe quay 0.4 rad/s, tường cách 3 m:</p>
+<table>
+<thead>
+<tr>
+<th>Frame đích</th>
+<th><code>time_increment</code></th>
+<th>Điểm bị dời</th>
+<th>Sai số so với thật</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>odom</code></td>
+<td>0</td>
+<td>0 mm</td>
+<td>259.87 mm</td>
+</tr>
+<tr>
+<td><code>odom</code></td>
+<td>0.579 ms</td>
+<td>259.87 mm</td>
+<td><strong>0.11 mm</strong></td>
+</tr>
+<tr>
+<td><code>laser_frame</code></td>
+<td>0.579 ms</td>
+<td><strong>0 mm</strong></td>
+<td>không được bù</td>
+</tr>
+</tbody>
+</table>
+<p>Obstacle layer của Nav2 Humble gọi hàm này với đích là <code>frame_id</code> của chính message, tức <code>laser_frame</code>. Suy ra <code>time_increment</code> đúng cũng không giúp gì cho costmap. Cách Nav2 gọi hàm lấy từ trích đoạn nguồn trên api.nav2.org qua kết quả tìm kiếm; chưa mở được trang gốc và chưa chạy Nav2. AMCL và slam_toolbox chưa được kiểm chứng. Khử méo trước khi publish thì không phụ thuộc vào cách từng node xử lý.</p>
+</div>
+<h3 id="phan-tich">9.4.1.5. Phân tích</h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(N\log M)\)</span> với <span class="arithmatex">\(M\)</span> mẫu <code>/odom</code> trong bộ đệm, bộ nhớ <span class="arithmatex">\(O(N+M)\)</span>. Trễ thêm tối đa một chu kỳ <code>/odom</code> (33 ms) để có mẫu sau khi quét xong.</li>
+<li><strong>Tham số</strong>:<ul>
+<li><span class="arithmatex">\(t^*\)</span>: giữa vòng cho dịch chuyển nhỏ nhất, nên ít tia rơi sang bin khác nhất.</li>
+<li>Nguồn tư thế: nội suy <code>/odom</code> tốt hơn twist không đổi khi xe đang tăng tốc.</li>
+<li>Dạng đầu ra: <code>LaserScan</code> phải làm tròn góc, sai số ngang RMS 5.0 mm cho mỗi mét tầm đo, tối đa 8.7 mm. <code>PointCloud2</code> giữ nguyên điểm, dùng khi node phía sau hỗ trợ.</li>
+</ul>
+</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Trượt bánh</strong>: <code>/odom</code> sai nên khử méo cũng sai theo. Một gyro sửa được phần quay, nhưng repo A không có IMU.</li>
+<li><strong>Vật chuyển động</strong>: công thức giả định vật đứng yên trong <code>odom</code>.</li>
+<li><strong>Thiếu <code>/odom</code> đầu vòng</strong>: node bỏ vòng quét và cảnh báo.</li>
+<li><strong>Stamp của scan nằm trong tương lai</strong> (đồng hồ ESP32 nhanh): node chờ <code>/odom</code> tới kịp nên ra kết quả trễ, hoặc bỏ scan khi hàng đợi 5 vòng bị đầy.</li>
+<li><strong>Hiểu ngược chiều quét hoặc sai <span class="arithmatex">\(\beta\)</span></strong>: xấu hơn không làm gì. Phải khai <code>clockwise</code> và <code>yaw_offset_deg</code> giống firmware.</li>
+<li><strong>Xe chòng chành</strong> (roll, pitch): mô hình phẳng không bù được.</li>
+</ul>
+</li>
+</ul>
+<h3 id="vi-du-tinh-so">9.4.1.6. Ví dụ tính số</h3>
+<p><strong>Một tia.</strong> <span class="arithmatex">\(v=0.2\)</span> m/s, <span class="arithmatex">\(\omega=0.4\)</span> rad/s, tường bên trái <span class="arithmatex">\(\mathbf p=(0,3)\)</span> m, đo ở 1/4 vòng nên <span class="arithmatex">\(\Delta t=\frac T4-\frac T2=-52.08\)</span> ms:</p>
+<div class="arithmatex">\[
+\Delta\mathbf p\approx-0.05208\begin{bmatrix}0.2-0.4\cdot3\\ 0.4\cdot0.128\end{bmatrix}=\begin{bmatrix}52.08\\ -2.67\end{bmatrix}\ \text{mm}
+\]</div>
+<p>Công thức chính xác cho <span class="arithmatex">\((52.05,\ -3.21)\)</span> mm. Tính theo đúng bốn mũi tên của sơ đồ, gộp hai phép ở giữa thành chuyển động của xe từ <span class="arithmatex">\(t^*\)</span> tới <span class="arithmatex">\(t_i\)</span>:</p>
+<ol>
+<li>Ra thân xe: <span class="arithmatex">\((0,3)+(0.128,0)=(0.128,\ 3)\)</span> m.</li>
+<li>Từ <span class="arithmatex">\(t^*\)</span> lùi về <span class="arithmatex">\(t_i\)</span> là <span class="arithmatex">\(-52.08\)</span> ms: xe đi <span class="arithmatex">\(0.2\cdot(-0.05208)=-10.4\)</span> mm và xoay <span class="arithmatex">\(0.4\cdot(-0.05208)=-0.02083\)</span> rad <span class="arithmatex">\(=-1.19°\)</span>.</li>
+<li>Áp chuyển động đó vào điểm: <span class="arithmatex">\((0.128\cos1.19°+3\sin1.19°-0.0104,\ -0.128\sin1.19°+3\cos1.19°+0.0001)=(0.1801,\ 2.9968)\)</span> m.</li>
+<li>Về LiDAR: <span class="arithmatex">\((0.1801-0.128,\ 2.9968)=(0.0521,\ 2.9968)\)</span> m.</li>
+</ol>
+<p>So với điểm đo <span class="arithmatex">\((0,3)\)</span>: dời <span class="arithmatex">\(52.05\)</span> mm theo <span class="arithmatex">\(x\)</span>, <span class="arithmatex">\(-3.21\)</span> mm theo <span class="arithmatex">\(y\)</span>. Bức tường không dời; chỗ đứng để nhìn nó mới dời.</p>
+<p><strong>Cả vòng quét</strong> trong phòng giả lập. Mỗi ô là sai số vị trí điểm trong <code>odom</code>, RMS / lớn nhất, đơn vị mm. <span class="arithmatex">\(v\)</span> tính bằng m/s, <span class="arithmatex">\(\omega\)</span> bằng rad/s. Cột tăng tốc xuất phát từ đứng yên với 0.8 m/s² và 2 rad/s², là giới hạn gia tốc của Nav2 trong repo A (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:317</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Cách làm</th>
+<th><span class="arithmatex">\(v=0.2\)</span></th>
+<th><span class="arithmatex">\(\omega=0.4\)</span></th>
+<th><span class="arithmatex">\(v=0.3\)</span>, <span class="arithmatex">\(\omega=0.4\)</span></th>
+<th>Tăng tốc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không khử, stamp đầu vòng (repo A, đã đồng bộ)</td>
+<td>24 / 42</td>
+<td>126 / 292</td>
+<td>143 / 314</td>
+<td>55 / 152</td>
+</tr>
+<tr>
+<td>Không khử, stamp lúc nhận (repo A, chưa đồng bộ)</td>
+<td>26 / 44</td>
+<td>152 / 331</td>
+<td>140 / 313</td>
+<td>97 / 185</td>
+</tr>
+<tr>
+<td>Không khử, stamp giữa vòng</td>
+<td>12 / 21</td>
+<td>73 / 146</td>
+<td>74 / 149</td>
+<td>39 / 113</td>
+</tr>
+<tr>
+<td>Khử, nội suy <code>/odom</code> 30 Hz</td>
+<td>0 / 0</td>
+<td>0 / 0</td>
+<td><strong>0.01 / 0.02</strong></td>
+<td><strong>0.3 / 1.0</strong></td>
+</tr>
+<tr>
+<td>Khử, twist không đổi</td>
+<td>0 / 0</td>
+<td>0 / 0</td>
+<td>0 / 0</td>
+<td>16 / 38</td>
+</tr>
+<tr>
+<td>Khử, tốc độ góc sai +5 %</td>
+<td>0 / 0</td>
+<td>3.6 / 7.3</td>
+<td>3.6 / 7.2</td>
+<td>1.9 / 5.5</td>
+</tr>
+<tr>
+<td>Khử, hiểu ngược chiều quét</td>
+<td>24 / 42</td>
+<td>146 / 292</td>
+<td>147 / 298</td>
+<td>75 / 153</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Hướng bị xoay ảo</strong> ở cột <span class="arithmatex">\(v=0.3\)</span>, <span class="arithmatex">\(\omega=0.4\)</span>: <span class="arithmatex">\(-2.4°\)</span> với stamp đầu vòng, <span class="arithmatex">\(+2.6°\)</span> với stamp lúc nhận, gần <span class="arithmatex">\(0°\)</span> với stamp giữa vòng. Lý thuyết cho phòng tròn là <span class="arithmatex">\(\mp\omega T/2=\mp2.39°\)</span>.</li>
+<li><strong>Khi tăng tốc</strong>, sai số hướng của nội suy 30 Hz là 0.28 mrad, của twist không đổi là 10.9 mrad.</li>
+<li><strong>Sau khi chia lại thành <code>LaserScan</code></strong> (<span class="arithmatex">\(v=0.3\)</span>, <span class="arithmatex">\(\omega=0.4\)</span>): sai số khoảng cách từng tia giảm từ 17.7 xuống 3.2 mm (trung vị) và từ 75.2 xuống 21.8 mm (bách phân vị 90). Phần còn lại do làm tròn góc.</li>
+<li><strong>Tia trống</strong>: 4 trên 360 tia ở ±0.4 rad/s, 30 tia ở 3.0 rad/s. Đường nối rộng 4.8° và 35.8°.</li>
+</ul>
+<h3 id="bay-hay-gap">9.4.1.7. Bẫy hay gặp</h3>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khử xong méo <strong>gấp đôi</strong></td>
+<td>Ngược chiều quét, hoặc nhân nghịch đảo nhầm bên</td>
+<td>Đổi dấu <span class="arithmatex">\(\Delta t\)</span> thử một lần: hết méo thì đúng là lỗi này</td>
+</tr>
+<tr>
+<td>Khử xong vẫn méo như cũ</td>
+<td>Mọi tia đang dùng cùng một <span class="arithmatex">\(t_i\)</span>, hoặc quên tính <span class="arithmatex">\(\lambda_i\)</span></td>
+<td>In <span class="arithmatex">\(t_i\)</span> của tia 0 và tia 359, phải cách nhau gần <span class="arithmatex">\(T\)</span></td>
+</tr>
+<tr>
+<td>Khử hai lần</td>
+<td>Node đã khử, nhưng <code>time_increment</code> của bản xuất ra khác 0 nên node sau khử tiếp</td>
+<td>Bản xuất ra phải có <code>time_increment = 0</code></td>
+</tr>
+<tr>
+<td>Đi thẳng thì tốt, xoay thì vẫn lệch</td>
+<td><span class="arithmatex">\(L\)</span> hoặc tốc độ góc của odometry sai</td>
+<td>Sửa <code>/odom</code> trước (<a href="../../bai/hieu-chinh-banh/#calibration">mục 7.4.1</a>)</td>
+</tr>
+<tr>
+<td>Node báo thiếu odometry</td>
+<td>Đòi tư thế ở cuối vòng khi mẫu <code>/odom</code> đó chưa tới</td>
+<td>Đợi thêm một chu kỳ <code>/odom</code> rồi mới xử lý</td>
+</tr>
+</tbody>
+</table>
+<h3 id="tu-kiem-tra">9.4.1.8. Tự kiểm tra</h3>
+<details>
+<summary>1. Xe chạy thẳng 0.3 m/s, không xoay. Tia đầu và tia cuối lệch nhau bao nhiêu? Có phụ thuộc khoảng cách tới tường không?</summary>
+<p><span class="arithmatex">\(0.3\cdot0.2083=62\)</span> mm, giống nhau cho mọi khoảng cách, vì <span class="arithmatex">\(\omega=0\)</span> nên chỉ còn số hạng <span class="arithmatex">\(v\,\Delta t\)</span>.</p>
+</details>
+<details>
+<summary>2. Xe xoay 0.2 rad/s. Từ khoảng cách nào méo vượt một ô bản đồ 5 cm?</summary>
+<p><span class="arithmatex">\(r=\frac{0.05}{\omega T}=\frac{0.05}{0.2\cdot0.2083}=1.2\)</span> m. Xoay chậm một nửa thì ngưỡng xa gấp đôi.</p>
+</details>
+<details>
+<summary>3. Đồng hồ ESP32 lệch 50 ms. Vòng quét sau khi khử có còn méo không? Còn sai gì?</summary>
+<p>Nếu xe chạy đều thì không méo (Mệnh đề 4): mọi tia cùng lệch giờ như nhau nên hiệu thời gian vẫn đúng. Nhưng cả vòng quét bị đặt sai chỗ <span class="arithmatex">\(\boldsymbol\xi\cdot50\)</span> ms: ở 0.4 rad/s là 1.1°.</p>
+</details>
+<details>
+<summary>4. Một người đi ngang trước xe trong lúc quét. Khử méo có đưa người đó về đúng chỗ không?</summary>
+<p>Không. Công thức dựa vào việc vật đứng yên trong <code>odom</code>. Người vẫn bị đặt ở chỗ lúc tia chạm vào. Tường phía sau thì vẫn được sửa đúng.</p>
+</details>
+<h2 id="doi-chieu-voi-cac-repo">9.4.2. Đối chiếu với các repo</h2>
+<table>
+<thead>
+<tr>
+<th>Chủ đề</th>
+<th>Repo A hiện tại</th>
+<th>Đề xuất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tách khung</td>
+<td>Đúng, không mất khung nguyên vẹn</td>
+<td>Giữ nguyên</td>
+</tr>
+<tr>
+<td>Gom vòng, <span class="arithmatex">\(+\infty\)</span> cho tia trống</td>
+<td>Đúng</td>
+<td>Giữ <span class="arithmatex">\(\beta=0\)</span>, khai góc lắp trong <code>lidar_yaw</code></td>
+</tr>
+<tr>
+<td>Stamp khi mất đồng bộ</td>
+<td>Giờ nhận gói, lệch <span class="arithmatex">\(T+\ell\)</span> so với chế độ thường</td>
+<td>Trừ <code>scan_time</code> <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td><code>max_stamp_skew</code></td>
+<td>1.0 s, quá rộng</td>
+<td>Trừ <code>scan_time</code> rồi hạ xuống 0.1 đến 0.2 s <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td>Méo do chuyển động</td>
+<td>Không bù, <code>time_increment</code> = 0</td>
+<td>Node khử méo <code>[Đề xuất mới - chưa có trong repo gốc]</code>. Tạm thời: <code>time_offset: 0.104</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Repo B</strong> không có LiDAR quét mà dùng cảm biến <code>rangefinder</code> một tia của MuJoCo (<code>_references/sorting-robot-sim/models/robot/robot.xml:112-118</code>), nên không có méo trong vòng quét. <strong>Repo C</strong> không có LiDAR.</p>
+

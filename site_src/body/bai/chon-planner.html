@@ -1,0 +1,392 @@
+<h1>16.6. Chọn bộ tìm đường và bộ bám đường</h1>
+<h2 id="tai-sao-can">16.6.1. Tại sao cần</h2>
+<p>Không có thuật toán tốt nhất, chỉ có thuật toán hợp với <strong>thân robot</strong>, <strong>môi trường</strong> và <strong>máy tính</strong> đang có. Chọn sai thì chỉnh tham số bao lâu cũng không cứu được.</p>
+<h2 id="hinh-dung">16.6.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart TB
+    Q1{"Bao nhiêu bậc tự do?"}
+    Q1 --&gt;|"tay máy, ≥ 5"| OM["RRT-Connect + rút gọn&lt;br/&gt;+ TOTG hoặc Ruckig"]
+    Q1 --&gt;|"xe trên mặt phẳng"| Q2{"Quay tại chỗ được?"}
+    Q2 --&gt;|"có, thân ngắn"| NF["NavFn hoặc Theta*"]
+    Q2 --&gt;|"không, hoặc thân dài"| SM["Smac Hybrid-A*&lt;br/&gt;hoặc Lattice"]
+    NF --&gt; Q3{"Vật động nhiều?"}
+    SM --&gt; Q3
+    Q3 --&gt;|ít| RP["RPP + replan"]
+    Q3 --&gt;|nhiều| MP["MPPI hoặc DWB"]</code></pre>
+<h2 id="giai-phau">16.6.3. Giải phẫu</h2>
+<p><strong>Planner:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Planner</th>
+<th>Lái được ngay</th>
+<th>Thử đúng footprint</th>
+<th>Tối ưu</th>
+<th>Hợp với</th>
+<th>Tránh khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NavFn (Dijkstra)</td>
+<td>Không</td>
+<td>Không, coi là điểm</td>
+<td>Theo lưới</td>
+<td>Robot vi sai nhỏ, tròn</td>
+<td>Robot dài, khe hẹp</td>
+</tr>
+<tr>
+<td>Theta*</td>
+<td>Không</td>
+<td>Không</td>
+<td>Gần</td>
+<td>Không gian rộng, đường thẳng dài</td>
+<td>Cần góc đích</td>
+</tr>
+<tr>
+<td>Smac Hybrid-A*</td>
+<td>Có, cung <span class="arithmatex">\(R\)</span></td>
+<td>Có</td>
+<td>Gần</td>
+<td>Ackermann, robot dài</td>
+<td>Máy yếu, bản đồ rất lớn</td>
+</tr>
+<tr>
+<td>Smac Lattice</td>
+<td>Có, bộ mẫu riêng</td>
+<td>Có</td>
+<td>Theo bộ mẫu</td>
+<td>Omni, mô hình lạ</td>
+<td>Chưa sinh bộ mẫu</td>
+</tr>
+<tr>
+<td>D* Lite</td>
+<td>Không</td>
+<td>Không</td>
+<td>Theo lưới</td>
+<td>Bản đồ đổi liên tục, máy yếu <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+<td>Dùng Nav2 có sẵn: không có plugin này trong kho Nav2</td>
+</tr>
+<tr>
+<td>WHCA*</td>
+<td>Theo ô</td>
+<td>Theo ô</td>
+<td>Gần, trong cửa sổ</td>
+<td>Đội AGV trên lưới (repo B)</td>
+<td>Robot chạy tự do</td>
+</tr>
+<tr>
+<td>RRT-Connect</td>
+<td>Không áp dụng</td>
+<td>Có, 3D</td>
+<td>Không</td>
+<td>Tay máy</td>
+<td>Cần đường ổn định, lặp lại được</td>
+</tr>
+<tr>
+<td>RRT*, BIT*</td>
+<td>Không áp dụng</td>
+<td>Có, 3D</td>
+<td>Tiệm cận</td>
+<td>Tay máy có thời gian nghĩ</td>
+<td>Cần trả lời dưới 0.1 s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Controller:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Controller</th>
+<th>Né vật</th>
+<th>Tải tính toán</th>
+<th>Số tham số</th>
+<th>Hợp với</th>
+<th>Yếu ở</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pure Pursuit</td>
+<td>Không</td>
+<td>Rất thấp</td>
+<td>1</td>
+<td>Tốc độ thấp, đường mềm</td>
+<td>Góc gắt, giới hạn <span class="arithmatex">\(\omega\)</span></td>
+</tr>
+<tr>
+<td>RPP</td>
+<td>Dừng</td>
+<td>Rất thấp</td>
+<td>Vài</td>
+<td>Kho, đường biết trước</td>
+<td>Vật động: dừng và chờ replan</td>
+</tr>
+<tr>
+<td>DWB</td>
+<td>Có, một cung</td>
+<td>Thấp</td>
+<td>Nhiều critic</td>
+<td>Robot vi sai, omni cổ điển</td>
+<td>Kẹt cục bộ</td>
+</tr>
+<tr>
+<td>TEB</td>
+<td>Có, chọn bên</td>
+<td>Vừa</td>
+<td>Nhiều trọng số</td>
+<td>Ackermann, chỗ hẹp</td>
+<td>Không có trong danh sách gói Humble của rosdistro; chỉ có nhánh mã <code>humble-devel</code></td>
+</tr>
+<tr>
+<td>MPPI</td>
+<td>Có, cả chuỗi</td>
+<td>Cao</td>
+<td>Critic + <span class="arithmatex">\(\lambda\)</span>, nhiễu</td>
+<td>Vật động, mô hình phi tuyến</td>
+<td>CPU yếu; xe chậm với tham số mặc định</td>
+</tr>
+<tr>
+<td>LQR</td>
+<td>Không</td>
+<td>Rất thấp</td>
+<td><span class="arithmatex">\(Q,R\)</span></td>
+<td>Bám chính xác, lệch nhỏ</td>
+<td>Không biết ràng buộc</td>
+</tr>
+<tr>
+<td>MPC</td>
+<td>Có, nếu mô hình hóa được</td>
+<td>Vừa đến cao</td>
+<td><span class="arithmatex">\(Q,R,N\)</span></td>
+<td>Có giới hạn cứng, tốc độ cao</td>
+<td>Công sức triển khai</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Planner theo thời gian và RAM.</strong> Đo <code>planner_server</code> 1.1.20 trên Xeon 2.8 GHz, một nhân. RAM là phần riêng tăng thêm so với lúc mới nạp bản đồ:</p>
+<table>
+<thead>
+<tr>
+<th>Planner</th>
+<th>6 m x 4 m (9600 ô)</th>
+<th>50 m x 50 m (1 triệu ô, đường 88 m)</th>
+<th>RAM thêm</th>
+<th>Lập lại 1 Hz trên Raspberry Pi?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NavFn</td>
+<td>0.5 ms</td>
+<td>25 ms</td>
+<td>15 MB</td>
+<td>Được</td>
+</tr>
+<tr>
+<td>Theta*</td>
+<td>2.0 ms</td>
+<td><strong>375 ms</strong></td>
+<td>41 MB</td>
+<td>Chỉ bản đồ nhỏ</td>
+</tr>
+<tr>
+<td>Smac Hybrid-A*</td>
+<td>3.8 ms</td>
+<td>54 ms</td>
+<td>8 MB</td>
+<td>Được, đo lại nơi nhiều ngõ cụt</td>
+</tr>
+<tr>
+<td>Smac Lattice</td>
+<td>2.2 ms</td>
+<td>65 ms</td>
+<td>8 MB</td>
+<td>Được, đo lại nơi nhiều ngõ cụt</td>
+</tr>
+</tbody>
+</table>
+<p>Riêng <code>planner_server</code> với bản đồ 1 triệu ô chiếm 45 đến 67 MB trước khi tìm đường. Cột cuối là suy luận với giả định Pi chậm hơn 3 đến 5 lần, <strong>chưa đo trên Pi</strong>.</p>
+<p><strong>Controller theo CPU, tần số và RAM:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Controller</th>
+<th>Phép tính mỗi chu kỳ</th>
+<th>RAM</th>
+<th>Tần số</th>
+<th>Chạy ở đâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PID bánh xe</td>
+<td>Khoảng 10 phép</td>
+<td>Vài chục byte</td>
+<td>50-1000 Hz</td>
+<td>ESP32, <a href="../../chuong/08/">chương 8</a></td>
+</tr>
+<tr>
+<td>LQR 2 trạng thái</td>
+<td>2 nhân, 1 cộng</td>
+<td>8 byte</td>
+<td>50-500 Hz</td>
+<td>ESP32</td>
+</tr>
+<tr>
+<td>Pure Pursuit, RPP</td>
+<td><span class="arithmatex">\(O(n)\)</span> điểm đường</td>
+<td>11 MB (cả node Nav2)</td>
+<td>10-20 Hz</td>
+<td>Raspberry Pi: 1.2 % một nhân Xeon</td>
+</tr>
+<tr>
+<td>DWB, 20 x 20 mẫu</td>
+<td>400 cung</td>
+<td>13 MB</td>
+<td>20 Hz</td>
+<td>Raspberry Pi: 8 % một nhân Xeon</td>
+</tr>
+<tr>
+<td>MPPI, 2000 x 56</td>
+<td>112 000 bước mô hình</td>
+<td>21 MB</td>
+<td>10-20 Hz</td>
+<td>PC, Jetson: 15 % đến 25 % một nhân Xeon</td>
+</tr>
+<tr>
+<td>MPPI, 300 x 56</td>
+<td>16 800 bước mô hình</td>
+<td>14 MB</td>
+<td>20 Hz</td>
+<td>Raspberry Pi: 5 % một nhân Xeon</td>
+</tr>
+<tr>
+<td>MPC tuyến tính, <span class="arithmatex">\(N=25\)</span></td>
+<td>Khoảng 6000 phép mỗi vòng ADMM, 200 vòng</td>
+<td>13 kB (<code>float32</code>)</td>
+<td>10 Hz</td>
+<td>ESP32: vừa trên giấy, chưa thử</td>
+</tr>
+<tr>
+<td>MPC, <span class="arithmatex">\(N=1\)</span> với <span class="arithmatex">\(P_f=P\)</span></td>
+<td>Như LQR rồi kẹp</td>
+<td>8 byte</td>
+<td>100 Hz</td>
+<td>ESP32</td>
+</tr>
+<tr>
+<td>CTC 6 khớp (RNEA)</td>
+<td>Vài trăm phép</td>
+<td>Vài kB</td>
+<td>500-1000 Hz</td>
+<td>PC realtime, MCU có FPU; cần động cơ nhận mô-men</td>
+</tr>
+<tr>
+<td>TOTG, Ruckig</td>
+<td>Một lần mỗi đường, hoặc mỗi chu kỳ</td>
+<td>Nhỏ</td>
+<td>đến 1000 Hz</td>
+<td>PC</td>
+</tr>
+</tbody>
+</table>
+<p>CPU trong bảng đã trừ phần costmap (khoảng 2.5 %). Dòng MPC và CTC đếm phép tính trên giấy.</p>
+<p><strong>Theo môi trường thực tế:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Môi trường</th>
+<th>Planner</th>
+<th>Controller</th>
+<th>Costmap</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Phòng nhỏ, robot tròn, ít người</td>
+<td>NavFn</td>
+<td>RPP</td>
+<td>Inflation 0.45 m trở lên</td>
+</tr>
+<tr>
+<td>Cửa hẹp, robot dài</td>
+<td>Smac Hybrid-A*</td>
+<td>RPP</td>
+<td>Footprint đa giác, không dùng bán kính</td>
+</tr>
+<tr>
+<td>Hành lang đông người</td>
+<td>NavFn hoặc Theta*, lập lại 1 Hz</td>
+<td>MPPI, chân trời tính bằng mét</td>
+<td>Voxel hoặc lớp có tuổi</td>
+</tr>
+<tr>
+<td>Kho, nhiều AGV</td>
+<td>WHCA* theo lưới</td>
+<td>RPP hoặc luật góc</td>
+<td>Bản đồ tĩnh, vùng cấm</td>
+</tr>
+<tr>
+<td>Xe Ackermann, sân bãi</td>
+<td>Smac Hybrid-A* Reeds-Shepp</td>
+<td>MPPI mô hình Ackermann, hoặc RPP</td>
+<td>Lớp có tuổi</td>
+</tr>
+<tr>
+<td>Wi-Fi yếu, trễ trên 100 ms</td>
+<td>Như trên</td>
+<td>Pure Pursuit, RPP lookahead dài; tránh LQR gắt</td>
+<td>Chạy costmap trên robot</td>
+</tr>
+<tr>
+<td>Tay máy, bàn bừa bộn</td>
+<td>RRT-Connect</td>
+<td>TOTG rồi Ruckig</td>
+<td>Cảnh 3D trong MoveIt 2</td>
+</tr>
+<tr>
+<td>Tay máy chạm vật, lực</td>
+<td>RRT-Connect</td>
+<td>CTC hoặc PD + trọng lực</td>
+<td>Như trên</td>
+</tr>
+</tbody>
+</table>
+<h2 id="quy-trinh-chon">16.6.4. Quy trình chọn</h2>
+<ol>
+<li>Vẽ footprint, tính <span class="arithmatex">\(r_{in}\)</span>, <span class="arithmatex">\(r_{out}\)</span>. Tỉ số <span class="arithmatex">\(r_{out}/r_{in}&gt;2\)</span> và có khe hẹp hơn <span class="arithmatex">\(2r_{out}\)</span>: cần planner thử footprint.</li>
+<li>Đo <span class="arithmatex">\(\omega_{max}\)</span> và <span class="arithmatex">\(v\)</span> mong muốn, suy <span class="arithmatex">\(R=v/\omega_{max}\)</span>. Đường gãy góc và <span class="arithmatex">\(R\)</span> lớn: đổi planner trước khi chỉnh controller.</li>
+<li>Đo trễ tổng <span class="arithmatex">\(T_d\)</span>. Kiểm tra <span class="arithmatex">\(L&gt;1.92\,vT_d\)</span>.</li>
+<li>Chạy RPP trước. Chỉ chuyển sang MPPI khi đã chứng minh RPP dừng quá nhiều vì vật động.</li>
+<li>Đo lại bằng cùng một rosbag hoặc cùng một cảnh mô phỏng.</li>
+</ol>
+<h2 id="vi-du-so">16.6.5. Ví dụ số</h2>
+<p><strong>Repo A</strong>: <span class="arithmatex">\(r_{out}/r_{in}=0.286/0.075=3.8\)</span>, robot vi sai chậm (0.2 m/s), Wi-Fi.</p>
+<ul>
+<li>Giữ RPP. <span class="arithmatex">\(R=0.2/0.4=0.5\)</span> m, trễ cho phép 0.78 s, thừa.</li>
+<li>Sửa ngay: <code>inflation_radius</code> từ 0.13 lên 0.45 m, <code>cost_scaling_factor</code> từ 10 xuống 4. Không đổi một dòng code nào <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</li>
+<li>Nếu phải qua cửa hẹp: <code>SmacPlannerHybrid</code>, <code>minimum_turning_radius: 0.5</code>. Trong thử nghiệm với controller thật, sai số bám giảm từ 52 xuống 12 mm so với đường có góc vuông <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</li>
+</ul>
+<p><strong>Repo B</strong>: lưới ô 0.8 m, nhiều AGV, đường một chiều. WHCA* là đúng loại; vấn đề là <strong>ai đi trước</strong>, không phải đường nào ngắn. Bám đường bằng luật góc <span class="arithmatex">\(\arctan(1.5\,e_y)\)</span> (<code>_references/sorting-robot-sim/controller/agv.py:124</code>) đủ dùng vì chỉ đi thẳng và quay tại chỗ.</p>
+<p><strong>Repo C</strong>: 5 khớp, servo vị trí, RRT-Connect là hợp lý. Ưu tiên <code>longest_valid_segment_fraction</code> 0.002 và Ruckig trước khi nghĩ đến planner tối ưu.</p>
+<p><strong>MPPI trên xe 0.2 m/s của repo A có hợp không?</strong> Cọc 0.2 m, robot dài 0.31 m: cần chân trời ít nhất <span class="arithmatex">\(0.2+2\times0.286+0.5\approx1.3\)</span> m, tức 6.4 s. Với 56 bước thì <span class="arithmatex">\(\Delta t=0.11\)</span> s: chạy controller ở 9 Hz. Được, nhưng RPP cộng lập lại đường rẻ hơn 10 lần và dễ chỉnh hơn.</p>
+<h2 id="bay-hay-gap">16.6.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Đổi controller để chữa bệnh của costmap.</strong> "Robot đứng im trước cửa" gần như luôn là inflation hoặc footprint.</li>
+<li><strong>Bật MPPI trên máy yếu.</strong> Trễ tính toán cũng là trễ <span class="arithmatex">\(T_d\)</span>. Đo tần số thật của <code>/cmd_vel</code>.</li>
+<li><strong>Chọn theo bảng rồi không đo.</strong> Bảng trên dựa vào cảnh mô phỏng nhỏ và mã nguồn, không thay được một buổi thử trên sàn thật.</li>
+</ul>
+<h2 id="tu-kiem-tra">16.6.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Xe nâng Ackermann, R = 1.8 m, kho có người qua lại. Chọn gì?</summary>
+<p>Smac Hybrid-A* với Reeds–Shepp (được lùi), <span class="arithmatex">\(R=1.8\)</span> m, footprint thật. Controller MPPI với mô hình Ackermann. RPP dùng được ở khu vắng người.</p>
+</details>
+<details>
+<summary>2. Robot hút bụi tròn, bán kính 0.17 m, CPU yếu. Chọn gì?</summary>
+<p>NavFn: robot tròn nên <span class="arithmatex">\(r_{in}=r_{out}\)</span>, coi là điểm là <strong>chính xác</strong>. RPP hoặc DWB. Không có lý do dùng Hybrid A*.</p>
+</details>
+<details>
+<summary>3. ESP32 bám đường ở 100 Hz, có giới hạn tốc độ quay. LQR, hay MPC?</summary>
+<p>LQR rồi kẹp, hoặc tương đương MPC <span class="arithmatex">\(N=1\)</span> với <span class="arithmatex">\(P_f=P\)</span>. Lệch nhỏ thì ba cách như nhau (bảng 22.3.5). Lệch lớn thì để planner lập lại đường từ chỗ robot đang đứng, thay vì bắt bộ điều khiển sửa 1 m.</p>
+</details>
+

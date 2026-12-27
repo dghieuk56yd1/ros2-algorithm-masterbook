@@ -1,0 +1,180 @@
+<h1>2.4. service, action, param, interface</h1>
+<h2 id="tai-sao-can">2.4.1. Tại sao cần</h2>
+<p>Topic là dòng chảy. Có việc cần <strong>trả lời ngay</strong> ("bật servo mode"), có việc <strong>kéo dài và phải hủy được</strong> ("đưa khớp tới 0.5 rad"), có con số cần <strong>chỉnh khi đang chạy</strong>. Ba việc đó là service, action, parameter.</p>
+<h2 id="hinh-dung">2.4.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart LR
+    subgraph S["Service: hỏi, đáp"]
+        A1["client"] --&gt;|"request"| B1["server"]
+        B1 --&gt;|"response"| A1
+    end
+    subgraph T["Action: giao việc dài"]
+        A2["client"] --&gt;|"goal, cancel"| B2["server"]
+        B2 --&gt;|"feedback, result"| A2
+    end</code></pre>
+<p>Bên trong, action là 3 service và 2 topic ẩn. Parameter là 6 service có sẵn trong mỗi node. Vì vậy cái gì chặn service thì cũng chặn param và action.</p>
+<h2 id="giai-phau">2.4.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th><code>ros2 service</code></th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>list -t</code></td>
+<td>Mọi service kèm kiểu</td>
+</tr>
+<tr>
+<td><code>type /servo_node/start_servo</code></td>
+<td>Kiểu của một service</td>
+</tr>
+<tr>
+<td><code>find std_srvs/srv/Trigger</code></td>
+<td>Service nào có kiểu này</td>
+</tr>
+<tr>
+<td><code>call &lt;tên&gt; &lt;kiểu&gt; '&lt;YAML&gt;'</code></td>
+<td>Gọi. <code>-r 1</code> lặp lại mỗi giây</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>ros2 action</code></th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>list -t</code>, <code>info &lt;tên&gt; -t</code></td>
+<td>Danh sách, ai là server</td>
+</tr>
+<tr>
+<td><code>send_goal -f &lt;tên&gt; &lt;kiểu&gt; '&lt;YAML&gt;'</code></td>
+<td>Giao việc. <code>-f</code> in feedback, <code>-t 30</code> bỏ cuộc sau 30 s</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>ros2 param</code></th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>list /lidar_bridge</code></td>
+<td>Tên các tham số. <code>--param-type</code> kèm kiểu</td>
+</tr>
+<tr>
+<td><code>get</code>, <code>set &lt;node&gt; &lt;tên&gt; &lt;giá trị&gt;</code></td>
+<td>Đọc, đổi khi đang chạy</td>
+</tr>
+<tr>
+<td><code>describe</code></td>
+<td>Kiểu, mô tả, giới hạn</td>
+</tr>
+<tr>
+<td><code>dump /lidar_bridge &gt; f.yaml</code></td>
+<td>Lưu mọi tham số thành YAML dùng được cho <code>--params-file</code></td>
+</tr>
+<tr>
+<td><code>load /lidar_bridge f.yaml</code></td>
+<td>Đặt lại từ file</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>ros2 interface</code></th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>show nav_msgs/msg/Odometry</code></td>
+<td>Định nghĩa đầy đủ. <code>--no-comments</code> bỏ chú thích</td>
+</tr>
+<tr>
+<td><code>proto std_srvs/srv/SetBool</code></td>
+<td>Mẫu YAML để điền vào <code>call</code> hoặc <code>pub</code></td>
+</tr>
+<tr>
+<td><code>list -m</code>, <code>-s</code>, <code>-a</code></td>
+<td>Chỉ message, service, action</td>
+</tr>
+<tr>
+<td><code>package sensor_msgs</code></td>
+<td>Mọi kiểu của một package</td>
+</tr>
+</tbody>
+</table>
+<p>Đọc <code>interface show</code>: dòng <code>---</code> ngăn các phần. Service có 2 phần (hỏi, đáp). Action có 3 phần (goal, result, feedback).</p>
+<h2 id="vi-du-tung-buoc">2.4.4. Ví dụ từng bước</h2>
+<p><strong>Service</strong>, đọc tham số bằng tay để thấy nó chính là service:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-21-1"><a href="#__codelineno-21-1" id="__codelineno-21-1" name="__codelineno-21-1"></a>$ ros2 service call /lidar_bridge/get_parameters rcl_interfaces/srv/GetParameters '{names: [udp_port]}'
+</span><span id="__span-21-2"><a href="#__codelineno-21-2" id="__codelineno-21-2" name="__codelineno-21-2"></a>requester: making request: rcl_interfaces.srv.GetParameters_Request(names=['udp_port'])
+</span><span id="__span-21-3"><a href="#__codelineno-21-3" id="__codelineno-21-3" name="__codelineno-21-3"></a>response:
+</span><span id="__span-21-4"><a href="#__codelineno-21-4" id="__codelineno-21-4" name="__codelineno-21-4"></a>rcl_interfaces.srv.GetParameters_Response(values=[rcl_interfaces.msg.ParameterValue(type=2, ... integer_value=8889, ...
+</span></code></pre></div>
+<p>Repo C dùng service để bật và dừng bám hình: <code>/ibvs_node/start</code>, <code>/ibvs_node/stop</code>, kiểu <code>std_srvs/srv/Trigger</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/README.md:116</code>).</p>
+<p><strong>Action</strong>, đưa <code>joint1</code> của tay máy repo C (phần cứng giả) tới 0.5 rad trong 2 s:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-22-1"><a href="#__codelineno-22-1" id="__codelineno-22-1" name="__codelineno-22-1"></a>ros2<span class="w"> </span>action<span class="w"> </span>send_goal<span class="w"> </span>/arm_controller/follow_joint_trajectory<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-22-2"><a href="#__codelineno-22-2" id="__codelineno-22-2" name="__codelineno-22-2"></a><span class="w">  </span>control_msgs/action/FollowJointTrajectory<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-22-3"><a href="#__codelineno-22-3" id="__codelineno-22-3" name="__codelineno-22-3"></a><span class="w">  </span><span class="s1">'{trajectory: {joint_names: [joint1, joint2, joint3, joint4, joint5],</span>
+</span><span id="__span-22-4"><a href="#__codelineno-22-4" id="__codelineno-22-4" name="__codelineno-22-4"></a><span class="s1">    points: [{positions: [0.5, 0.0, 0.0, 0.0, 0.0], time_from_start: {sec: 2}}]}}'</span>
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-23-1"><a href="#__codelineno-23-1" id="__codelineno-23-1" name="__codelineno-23-1"></a>Goal accepted with ID: 6d20cf8c0e0f44ee81ac1ef323385663
+</span><span id="__span-23-2"><a href="#__codelineno-23-2" id="__codelineno-23-2" name="__codelineno-23-2"></a>Result:
+</span><span id="__span-23-3"><a href="#__codelineno-23-3" id="__codelineno-23-3" name="__codelineno-23-3"></a>    error_code: 0
+</span><span id="__span-23-4"><a href="#__codelineno-23-4" id="__codelineno-23-4" name="__codelineno-23-4"></a>error_string: Goal successfully reached!
+</span><span id="__span-23-5"><a href="#__codelineno-23-5" id="__codelineno-23-5" name="__codelineno-23-5"></a>Goal finished with status: SUCCEEDED
+</span></code></pre></div>
+<p>Kiểm tra bằng <code>/joint_states</code>. Thứ tự khớp trong message là <code>joint2, joint3, joint1, joint4, joint5, gripper_joint</code>: phải tra theo <strong>tên</strong>, không theo vị trí.</p>
+<p><strong>Parameter:</strong></p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-24-1"><a href="#__codelineno-24-1" id="__codelineno-24-1" name="__codelineno-24-1"></a>$ ros2 param get /lidar_bridge max_stamp_skew
+</span><span id="__span-24-2"><a href="#__codelineno-24-2" id="__codelineno-24-2" name="__codelineno-24-2"></a>Double value is: 1.0
+</span><span id="__span-24-3"><a href="#__codelineno-24-3" id="__codelineno-24-3" name="__codelineno-24-3"></a>$ ros2 param set /lidar_bridge max_stamp_skew 5.0
+</span><span id="__span-24-4"><a href="#__codelineno-24-4" id="__codelineno-24-4" name="__codelineno-24-4"></a>Set parameter successful
+</span><span id="__span-24-5"><a href="#__codelineno-24-5" id="__codelineno-24-5" name="__codelineno-24-5"></a>$ ros2 param set /lidar_bridge khong_co 1
+</span><span id="__span-24-6"><a href="#__codelineno-24-6" id="__codelineno-24-6" name="__codelineno-24-6"></a>Setting parameter failed: ('Invalid access to undeclared parameter(s)', [])
+</span></code></pre></div>
+<h2 id="loi-va-bay-hay-gap">2.4.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong><code>Set parameter successful</code> nhưng node không đổi gì</strong>: node chỉ đọc tham số lúc khởi động. <code>lidar_bridge</code> là trường hợp đó: không có <code>add_on_set_parameters_callback</code>. Nav2 thì có cho nhiều tham số.</li>
+<li><strong><code>set</code> mất khi khởi động lại</strong>: <code>dump</code> ra file rồi nạp bằng <code>--params-file</code>.</li>
+<li><strong><code>waiting for service to become available...</code> mãi</strong>: sai tên, server chưa chạy, hoặc khác domain.</li>
+<li><strong><code>requester: making request</code> rồi treo mãi</strong>: CLI và node dùng <strong>hai hãng DDS khác nhau</strong>. Đo được: topic vẫn chạy 30 Hz, <code>node list</code> vẫn thấy, nhưng <code>service call</code> và <code>param get</code> không bao giờ trả lời (Cyclone DDS hỏi, Fast DDS đáp). Đặt cùng <code>RMW_IMPLEMENTATION</code> ở mọi máy.</li>
+<li><strong>Sai kiểu YAML</strong>: thiếu dấu cách sau dấu hai chấm. <code>{x:1}</code> không phải YAML đúng, <code>{x: 1}</code> mới đúng.</li>
+<li><strong>Ctrl+C khi <code>send_goal</code> đang chạy</strong> gửi lệnh hủy goal. Tay máy thật sẽ dừng, không phải chạy nốt.</li>
+</ul>
+<h2 id="tu-kiem-tra">2.4.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Chọn topic, service hay action: (a) tốc độ bánh, (b) lưu bản đồ, (c) đi tới phòng khách.</summary>
+<p>(a) Topic: liên tục. (b) Service: ngắn, cần biết thành công. <code>map_saver_server</code> của Nav2 dùng service. (c) Action: dài, có tiến độ, phải hủy được. Nav2 dùng <code>/navigate_to_pose</code>.</p>
+</details>
+<details>
+<summary>2. Thực hành với <code>turtlesim</code>: quay rùa tới 1.57 rad và xem feedback.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-25-1"><a href="#__codelineno-25-1" id="__codelineno-25-1" name="__codelineno-25-1"></a>ros2<span class="w"> </span>run<span class="w"> </span>turtlesim<span class="w"> </span>turtlesim_node
+</span><span id="__span-25-2"><a href="#__codelineno-25-2" id="__codelineno-25-2" name="__codelineno-25-2"></a>ros2<span class="w"> </span>action<span class="w"> </span>send_goal<span class="w"> </span>-f<span class="w"> </span>/turtle1/rotate_absolute<span class="w"> </span>turtlesim/action/RotateAbsolute<span class="w"> </span><span class="s1">'{theta: 1.57}'</span>
+</span></code></pre></div>
+<p>Dòng <code>remaining</code> giảm dần 0.016 rad mỗi bước.</p>
+</details>
+<details>
+<summary>3. Thực hành: lưu tham số của <code>/lidar_bridge</code>, đổi cổng thành 8890, chạy lại node bằng file đó.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-26-1"><a href="#__codelineno-26-1" id="__codelineno-26-1" name="__codelineno-26-1"></a>ros2<span class="w"> </span>param<span class="w"> </span>dump<span class="w"> </span>/lidar_bridge<span class="w"> </span>&gt;<span class="w"> </span>my.yaml
+</span><span id="__span-26-2"><a href="#__codelineno-26-2" id="__codelineno-26-2" name="__codelineno-26-2"></a>sed<span class="w"> </span>-i<span class="w"> </span><span class="s1">'s/udp_port: 8889/udp_port: 8890/'</span><span class="w"> </span>my.yaml
+</span><span id="__span-26-3"><a href="#__codelineno-26-3" id="__codelineno-26-3" name="__codelineno-26-3"></a>ros2<span class="w"> </span>run<span class="w"> </span>amr_lidar_bridge<span class="w"> </span>lidar_bridge<span class="w"> </span>--ros-args<span class="w"> </span>--params-file<span class="w"> </span>my.yaml
+</span></code></pre></div>
+</details><hr/>
+

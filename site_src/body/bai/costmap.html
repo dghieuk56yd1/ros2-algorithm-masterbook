@@ -1,0 +1,301 @@
+<h1>15.1. Không gian cấu hình và costmap</h1>
+<h2 id="tai-sao-can">15.1.1. Tại sao cần</h2>
+<p>Robot có hình dạng, vật cản cũng có hình dạng. Kiểm tra va chạm giữa hai hình ở mỗi bước tìm đường thì chậm. Ý tưởng: <strong>phình vật cản lên theo hình robot, rồi coi robot là một điểm</strong>. Costmap là cách Nav2 làm việc đó trên lưới. Hiểu sai chỗ này là nguyên nhân của phần lớn ca "planner vẽ đường mà robot đứng im".</p>
+<h2 id="hinh-dung">15.1.2. Hình dung</h2>
+<p>Lăn một cái đĩa quanh bàn ghế và tô mực vào tâm đĩa. Vùng tâm đĩa không bao giờ tới được chính là vật cản đã phình. Đi trong phần còn lại thì đĩa không chạm gì.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph layers["Mỗi lớp ghi vào lưới chung, theo thứ tự"]
+        direction LR
+        S["static_layer&lt;br/&gt;bản đồ"] --&gt; O["obstacle_layer&lt;br/&gt;2D: mark + raytrace clear"] --&gt; V["voxel / STVL&lt;br/&gt;3D nén xuống 2D"] --&gt; I["inflation_layer&lt;br/&gt;phình theo khoảng cách"]
+    end
+    layers --&gt; M["costmap 0..255"]
+    M --&gt; P["planner: coi robot là 1 điểm"]
+    M --&gt; C["controller: kiểm tra cả footprint"]</code></pre>
+<h2 id="giai-phau">15.1.3. Giải phẫu</h2>
+<p><strong>Bước 1: định nghĩa.</strong> Gọi <span class="arithmatex">\(\mathcal A\subset\mathbb R^2\)</span> là hình robot trong <code>base_link</code>, <span class="arithmatex">\(\mathcal O\)</span> là vùng có vật trong <code>map</code>, <span class="arithmatex">\(R_\theta\)</span> là phép quay góc <span class="arithmatex">\(\theta\)</span>. Tập va chạm trong không gian cấu hình:</p>
+<div class="arithmatex">\[
+\mathcal C_{obs}=\{(\mathbf t,\theta)\;:\;(\mathbf t+R_\theta\mathcal A)\cap\mathcal O\neq\emptyset\}
+\]</div>
+<p><strong>Bước 2: cắt tại một góc <span class="arithmatex">\(\theta\)</span>.</strong> Có va chạm khi và chỉ khi tồn tại <span class="arithmatex">\(\mathbf a\in\mathcal A\)</span>, <span class="arithmatex">\(\mathbf o\in\mathcal O\)</span> với <span class="arithmatex">\(\mathbf t+R_\theta\mathbf a=\mathbf o\)</span>, tức <span class="arithmatex">\(\mathbf t=\mathbf o-R_\theta\mathbf a\)</span>. Vậy lát cắt là <strong>tổng Minkowski</strong>:</p>
+<div class="arithmatex">\[
+\mathcal C_{obs}^\theta=\mathcal O\oplus(-R_\theta\mathcal A)=\{\mathbf o-R_\theta\mathbf a\}
+\]</div>
+<p>Không gian đầy đủ có 3 chiều vì mỗi <span class="arithmatex">\(\theta\)</span> cho một lát khác nhau. Lưu cả ba chiều thì đắt.</p>
+<p><strong>Bước 3: hai bán kính thay cho cả chồng lát.</strong> Đo từ gốc <code>base_link</code>: <span class="arithmatex">\(r_{in}\)</span> là khoảng cách tới <strong>cạnh gần nhất</strong> (inscribed), <span class="arithmatex">\(r_{out}\)</span> là khoảng cách tới <strong>góc xa nhất</strong> (circumscribed). Gọi <span class="arithmatex">\(d\)</span> là khoảng cách từ <span class="arithmatex">\(\mathbf t\)</span> tới vật gần nhất:</p>
+<ul>
+<li><span class="arithmatex">\(d\le r_{in}\)</span>: chắc chắn va chạm ở <strong>mọi</strong> góc.</li>
+<li><span class="arithmatex">\(d&gt;r_{out}\)</span>: chắc chắn an toàn ở mọi góc.</li>
+<li>Ở giữa: tùy góc, phải thử đúng đa giác footprint.</li>
+</ul>
+<p><strong>Bước 4: hàm suy giảm của Nav2.</strong></p>
+<div class="arithmatex">\[
+\boxed{c(d)=\begin{cases}254 &amp; d=0\\ 253 &amp; 0&lt;d\le r_{in}\\ \big\lfloor 252\,e^{-\alpha(d-r_{in})}\big\rfloor &amp; r_{in}&lt;d\le r_{inf}\\ 0 &amp; d&gt;r_{inf}\end{cases}}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(\alpha\)</span> là <code>cost_scaling_factor</code> (1/m): <strong>lớn</strong> thì chi phí tắt <strong>nhanh</strong>. <span class="arithmatex">\(r_{inf}\)</span> là <code>inflation_radius</code> (m), làm tròn lên bội của <span class="arithmatex">\(h\)</span>.</li>
+<li>Chọn hàm mũ vì tính ngược được: <span class="arithmatex">\(d=r_{in}-\ln(c/252)/\alpha\)</span>. RPP dùng đúng công thức ngược này để suy khoảng cách từ chi phí (bài 16.5).</li>
+<li>Planner chỉ cấm ô <span class="arithmatex">\(\ge253\)</span>. Ô từ 1 đến 252 vẫn đi được, chỉ đắt hơn.</li>
+</ul>
+<p><strong>Bước 5: chi phí đi vào planner thế nào.</strong> Sách dùng công thức của họ Smac: đi quãng <span class="arithmatex">\(s\)</span> qua ô chi phí <span class="arithmatex">\(c\)</span> tốn <span class="arithmatex">\(s\,(1+w\,c/252)\)</span>, <span class="arithmatex">\(w\)</span> là <code>cost_penalty</code>. NavFn dùng <span class="arithmatex">\(50+0.8c\)</span> cho mỗi ô, tức ô 252 đắt gấp <span class="arithmatex">\((50+201.6)/50=5.0\)</span> lần ô trống.</p>
+<p><strong>Các lớp vật cản:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Lớp</th>
+<th>Lưu gì</th>
+<th>Xóa vật cũ bằng</th>
+<th>Dùng khi</th>
+<th>Mức kiểm chứng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ObstacleLayer</code></td>
+<td>Lưới 2D, một bit có/không</td>
+<td>Raytrace: tia đi xuyên qua thì xóa</td>
+<td>LiDAR 2D</td>
+<td>Đã đọc, đã chạy</td>
+</tr>
+<tr>
+<td><code>VoxelLayer</code></td>
+<td>Cột 3D, tối đa 16 tầng nén trong số 32 bit; mặc định 10 tầng × 0.2 m</td>
+<td>Raytrace 3D</td>
+<td>Camera depth, vật treo</td>
+<td>Chỉ đọc</td>
+</tr>
+<tr>
+<td>Spatio-temporal voxel layer</td>
+<td>Lưới 3D thưa (OpenVDB), mỗi voxel có <strong>tuổi</strong></td>
+<td>Hết hạn theo thời gian (<code>voxel_decay</code>) và theo hình chóp nhìn của cảm biến</td>
+<td>Nhiều camera, vật động</td>
+<td>Đọc mã, chưa chạy plugin</td>
+</tr>
+</tbody>
+</table>
+<p>Khác biệt cốt lõi: hai lớp đầu chỉ xóa khi <strong>có tia đi xuyên qua</strong>. Vật rời đi lúc camera quay chỗ khác sẽ thành "bóng ma" cho đến khi nhìn lại. Lớp có tuổi thì tự quên.</p>
+<p><strong>Luật tuổi của spatio-temporal voxel layer</strong> (đọc mã nhánh <code>humble</code>). Mỗi voxel lưu thời điểm <span class="arithmatex">\(t_m\)</span> được đo lần cuối. Tuổi là <span class="arithmatex">\(\tau=t-t_m\)</span> (s), <span class="arithmatex">\(D\)</span> là <code>voxel_decay</code> (s), <span class="arithmatex">\(a\)</span> là <code>decay_acceleration</code> (1/s²). Mỗi lần cập nhật:</p>
+<div class="arithmatex">\[
+\tau_{left}=\begin{cases}D-\tau&amp;\text{linear}\\ D\,e^{-\tau}&amp;\text{exponential}\end{cases},\qquad
+\text{clear if }\ \tau_{left}-\underbrace{\tfrac16a\tau^3}_{\text{in frustum}}&lt;0,\qquad
+t_m\leftarrow t_m-\tfrac16a\tau^3
+\]</div>
+<ul>
+<li>Ngoài tầm nhìn: chỉ có <span class="arithmatex">\(D\)</span>. Trong tầm nhìn mà không được đo lại: cảm biến đang nhìn xuyên qua chỗ đó, nên voxel già nhanh hơn. <span class="arithmatex">\(t_m\)</span> bị đẩy lùi mỗi vòng, vì vậy tuổi tăng <strong>dồn</strong>.</li>
+<li><strong>Bẫy</strong>: <span class="arithmatex">\(D\,e^{-\tau}\)</span> luôn dương. Với <code>decay_model: 1</code>, voxel ngoài tầm nhìn <strong>không bao giờ</strong> hết hạn, và nếu <span class="arithmatex">\(a=0\)</span> thì trong tầm nhìn cũng vậy. Muốn "tự quên" thì dùng <code>linear</code>.</li>
+</ul>
+<h2 id="ma-gia-va-code">15.1.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>function INFLATE(occupied, r_in, r_inf, alpha):
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>    d &lt;- distance from every cell to the nearest occupied cell
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    c &lt;- 254 if occupied; 253 if d &lt;= r_in; 0 if d &gt; r_inf
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>    c &lt;- floor(252 * exp(-alpha * (d - r_in)))   otherwise
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/planning_control.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">footprint_radii</span><span class="p">(</span><span class="n">poly</span><span class="p">):</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""Inscribed radius (origin to nearest edge) and circumscribed radius (origin to farthest corner)."""</span>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a>    <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">poly</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">roll</span><span class="p">(</span><span class="n">poly</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a>    <span class="n">t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="o">-</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="p">(</span><span class="n">b</span> <span class="o">-</span> <span class="n">a</span><span class="p">))</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">((</span><span class="n">b</span> <span class="o">-</span> <span class="n">a</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">a</span> <span class="o">+</span> <span class="n">t</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="n">b</span> <span class="o">-</span> <span class="n">a</span><span class="p">),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">min</span><span class="p">(),</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">poly</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">inflate</span><span class="p">(</span><span class="n">occupied</span><span class="p">,</span> <span class="n">res</span><span class="p">,</span> <span class="n">inscribed</span><span class="p">,</span> <span class="n">radius</span><span class="p">,</span> <span class="n">scaling</span><span class="p">):</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a><span class="w">    </span><span class="sd">"""Costs of the Nav2 inflation layer. Returns (cost, distance to the nearest occupied cell [m])."""</span>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a>    <span class="n">dist</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">occupied</span><span class="p">,</span> <span class="n">res</span><span class="p">,</span> <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span> <span class="n">d_max</span><span class="o">=</span><span class="mf">1e9</span><span class="p">)</span><span class="o">.</span><span class="n">dist</span>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a>    <span class="n">cost</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">((</span><span class="n">INSCRIBED</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="n">scaling</span> <span class="o">*</span> <span class="p">(</span><span class="n">dist</span> <span class="o">-</span> <span class="n">inscribed</span><span class="p">)))</span>
+</span><span id="__span-2-12"><a href="#__codelineno-2-12" id="__codelineno-2-12" name="__codelineno-2-12"></a>    <span class="n">cost</span><span class="p">[</span><span class="n">dist</span> <span class="o">&gt;</span> <span class="n">math</span><span class="o">.</span><span class="n">ceil</span><span class="p">(</span><span class="n">radius</span> <span class="o">/</span> <span class="n">res</span><span class="p">)</span> <span class="o">*</span> <span class="n">res</span> <span class="o">+</span> <span class="mf">1e-9</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span>       <span class="c1"># Nav2 rounds the radius up to whole cells</span>
+</span><span id="__span-2-13"><a href="#__codelineno-2-13" id="__codelineno-2-13" name="__codelineno-2-13"></a>    <span class="n">cost</span><span class="p">[</span><span class="n">dist</span> <span class="o">&lt;=</span> <span class="n">inscribed</span><span class="p">]</span> <span class="o">=</span> <span class="n">INSCRIBED</span>
+</span><span id="__span-2-14"><a href="#__codelineno-2-14" id="__codelineno-2-14" name="__codelineno-2-14"></a>    <span class="n">cost</span><span class="p">[</span><span class="n">occupied</span><span class="p">]</span> <span class="o">=</span> <span class="n">LETHAL</span>
+</span><span id="__span-2-15"><a href="#__codelineno-2-15" id="__codelineno-2-15" name="__codelineno-2-15"></a>    <span class="k">return</span> <span class="n">cost</span><span class="p">,</span> <span class="n">dist</span>
+</span></code></pre></div>
+<p><strong>Độ phức tạp</strong>: Nav2 loang từ các ô có vật bằng hàng đợi theo khoảng cách, <span class="arithmatex">\(O(n)\)</span> với <span class="arithmatex">\(n\)</span> là số ô nằm trong vùng phình. Chỉ vùng thay đổi được tính lại. <strong>RAM</strong>: 1 byte mỗi ô.</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Repo A</th>
+<th>Nếu tăng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inflation_radius</code></td>
+<td>0.13 m</td>
+<td>Đường giữ xa tường hơn; đường hẹp đắt hơn nhưng không bị cấm</td>
+</tr>
+<tr>
+<td><code>cost_scaling_factor</code></td>
+<td>10</td>
+<td>Chi phí tắt nhanh, đường lại sát tường</td>
+</tr>
+<tr>
+<td><code>resolution</code></td>
+<td>0.05 m</td>
+<td>Nhẹ hơn, mất khe hẹp</td>
+</tr>
+<tr>
+<td><code>footprint_padding</code></td>
+<td>0.01 m</td>
+<td><span class="arithmatex">\(r_{in},r_{out}\)</span> cùng lớn lên</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Điều kiện thất bại</strong>: <span class="arithmatex">\(r_{inf}&lt;r_{out}\)</span> (xem ví dụ dưới); vật thấp hơn hoặc cao hơn mặt phẳng quét; kính; bản đồ lệch so với thực tế.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/planning_control.py</span>
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">voxel_lifetime</span><span class="p">(</span><span class="n">decay</span><span class="p">,</span> <span class="n">accel</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="s2">"linear"</span><span class="p">,</span> <span class="n">in_view</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">t_max</span><span class="o">=</span><span class="mf">3600.0</span><span class="p">):</span>
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a><span class="w">    </span><span class="sd">"""Seconds until spatio_temporal_voxel_layer (Humble) forgets a voxel that is no longer measured."""</span>
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>    <span class="n">age</span><span class="p">,</span> <span class="n">t</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span>                                           <span class="c1"># age = now - time of the mark</span>
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>    <span class="k">while</span> <span class="n">t</span> <span class="o">&lt;</span> <span class="n">t_max</span><span class="p">:</span>
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>        <span class="n">t</span> <span class="o">+=</span> <span class="n">dt</span>
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a>        <span class="n">age</span> <span class="o">+=</span> <span class="n">dt</span>
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a>        <span class="n">left</span> <span class="o">=</span> <span class="n">decay</span> <span class="o">-</span> <span class="n">age</span> <span class="k">if</span> <span class="n">model</span> <span class="o">==</span> <span class="s2">"linear"</span> <span class="k">else</span> <span class="n">decay</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="n">age</span><span class="p">)</span>
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>        <span class="n">jump</span> <span class="o">=</span> <span class="n">accel</span> <span class="o">*</span> <span class="n">age</span> <span class="o">**</span> <span class="mi">3</span> <span class="o">/</span> <span class="mi">6</span> <span class="k">if</span> <span class="n">in_view</span> <span class="k">else</span> <span class="mf">0.0</span>         <span class="c1"># voxels inside the frustum age faster</span>
+</span><span id="__span-3-9"><a href="#__codelineno-3-9" id="__codelineno-3-9" name="__codelineno-3-9"></a>        <span class="k">if</span> <span class="n">left</span> <span class="o">-</span> <span class="n">jump</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-3-10"><a href="#__codelineno-3-10" id="__codelineno-3-10" name="__codelineno-3-10"></a>            <span class="k">return</span> <span class="n">t</span>
+</span><span id="__span-3-11"><a href="#__codelineno-3-11" id="__codelineno-3-11" name="__codelineno-3-11"></a>        <span class="n">age</span> <span class="o">+=</span> <span class="n">jump</span>                                             <span class="c1"># the layer moves the mark back in time</span>
+</span><span id="__span-3-12"><a href="#__codelineno-3-12" id="__codelineno-3-12" name="__codelineno-3-12"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">15.1.5. Ví dụ số</h2>
+<p>Footprint của repo A là hình chữ nhật từ <span class="arithmatex">\(x=-0.065\)</span> đến <span class="arithmatex">\(0.245\)</span> m, <span class="arithmatex">\(y=\pm0.12\)</span> m, đệm 0.01 m (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:179,180</code>). Gốc <code>base_link</code> nằm lệch về phía sau.</p>
+<ul>
+<li><span class="arithmatex">\(r_{in}=\min(0.255,\,0.075,\,0.13)=0.075\)</span> m: do <strong>cạnh sau</strong> quyết định, không phải nửa bề rộng.</li>
+<li><span class="arithmatex">\(r_{out}=\sqrt{0.255^2+0.13^2}=0.286\)</span> m.</li>
+<li><span class="arithmatex">\(c(0.10)=\lfloor252\,e^{-10(0.10-0.075)}\rfloor=\lfloor252\times0.7788\rfloor=196\)</span>. <span class="arithmatex">\(c(0.15)=\lfloor252\,e^{-0.75}\rfloor=119\)</span>.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(d\)</span> (m)</th>
+<th>0</th>
+<th>0.05</th>
+<th>0.10</th>
+<th>0.15</th>
+<th>0.20</th>
+<th>0.25</th>
+<th>0.30</th>
+<th>0.45</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Repo A: <span class="arithmatex">\(r_{inf}=0.13\)</span>, <span class="arithmatex">\(\alpha=10\)</span></td>
+<td>254</td>
+<td>253</td>
+<td>196</td>
+<td>119</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(r_{inf}=0.45\)</span>, <span class="arithmatex">\(\alpha=10\)</span></td>
+<td>254</td>
+<td>253</td>
+<td>196</td>
+<td>119</td>
+<td>72</td>
+<td>43</td>
+<td>26</td>
+<td>5</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(r_{inf}=0.45\)</span>, <span class="arithmatex">\(\alpha=4\)</span></td>
+<td>254</td>
+<td>253</td>
+<td>228</td>
+<td>186</td>
+<td>152</td>
+<td>125</td>
+<td>102</td>
+<td>56</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hệ quả đã kiểm tra trên <code>planner_server</code> thật.</strong> Repo A đặt <code>inflation_radius: 0.13</code> (dòng 199 và 236), nhỏ hơn <span class="arithmatex">\(r_{out}=0.286\)</span> và chỉ bằng nửa bề rộng. Dựng hành lang thẳng rồi yêu cầu đi dọc:</p>
+<table>
+<thead>
+<tr>
+<th>Bề rộng hành lang</th>
+<th>NavFn với tham số repo A</th>
+<th>Robot (rộng 0.24 m, có đệm 0.26 m)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.10 m</td>
+<td>Từ chối</td>
+<td>Không lọt</td>
+</tr>
+<tr>
+<td><strong>0.15, 0.20, 0.25 m</strong></td>
+<td><strong>Vẽ đường</strong></td>
+<td><strong>Không lọt</strong> (ở 0.25 m chỉ hở 5 mm mỗi bên, footprint có đệm báo va chạm)</td>
+</tr>
+<tr>
+<td>0.30 m</td>
+<td>Vẽ đường</td>
+<td>Lọt</td>
+</tr>
+</tbody>
+</table>
+<p>Planner chỉ cấm <span class="arithmatex">\(d\le r_{in}=0.075\)</span> m, nên cho qua khe 0.15 m. Đến nơi, RPP kiểm tra cả footprint (dòng 154) và dừng robot. Người dùng thấy "có đường màu xanh mà robot không đi".</p>
+<p><strong>Sửa</strong>: <code>inflation_radius</code> <span class="arithmatex">\(\ge r_{out}\)</span> để mọi chỗ "tùy góc" đều có chi phí khác 0, và <span class="arithmatex">\(\alpha\)</span> nhỏ (khoảng 3 đến 5) để đường tự giữ giữa hành lang. Muốn cấm hẳn khe hẹp thì dùng Smac, vì nó thử đúng footprint <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</p>
+<p><strong>Bóng ma sống bao lâu</strong>, cập nhật 5 Hz, <code>voxel_decay: 15</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>decay_acceleration</code></th>
+<th>Ngoài tầm nhìn</th>
+<th>Trong tầm nhìn, vật đã đi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>15.2 s</td>
+<td>15.2 s</td>
+</tr>
+<tr>
+<td>1</td>
+<td>15.2 s</td>
+<td>1.6 s</td>
+</tr>
+<tr>
+<td>5</td>
+<td>15.2 s</td>
+<td>1.2 s</td>
+</tr>
+<tr>
+<td>15 (file mẫu của gói)</td>
+<td>15.2 s</td>
+<td><strong>0.8 s</strong></td>
+</tr>
+<tr>
+<td>15, <code>decay_model: 1</code></td>
+<td><strong>mãi mãi</strong></td>
+<td>0.8 s</td>
+</tr>
+</tbody>
+</table>
+<h2 id="bay-hay-gap">15.1.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Tưởng <code>inflation_radius</code> là khoảng cách an toàn cứng.</strong> Chỉ <span class="arithmatex">\(r_{in}\)</span> là cứng. Phần còn lại là "đắt", không phải "cấm".</li>
+<li><strong>Dùng <code>robot_radius</code> cho robot dài.</strong> Hình tròn ngoại tiếp cấm nhiều lối đi được; hình tròn nội tiếp cho qua nhiều lối không đi được.</li>
+<li><strong><code>cost_scaling_factor</code> ngược trực giác</strong>: tăng lên thì robot đi <strong>sát</strong> tường hơn.</li>
+<li><strong>Local và global costmap khác tham số.</strong> Global vẽ đường qua vùng mà local cho là cấm, controller đứng yên. Giữ hai khối giống nhau.</li>
+<li><strong>Đặt <code>inflation_layer</code> trước <code>obstacle_layer</code>.</strong> Lớp chạy theo thứ tự khai báo: vật thêm sau không được phình.</li>
+</ul>
+<h2 id="tu-kiem-tra">15.1.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Vì sao r_in của repo A chỉ 0.075 m trong khi robot rộng 0.24 m?</summary>
+<p><span class="arithmatex">\(r_{in}\)</span> đo từ gốc <code>base_link</code> tới cạnh gần nhất. Gốc nằm ở trục bánh sau, cách mép sau 0.065 m (cộng đệm 0.01 m). Nếu gốc nằm giữa thân, <span class="arithmatex">\(r_{in}\)</span> sẽ là 0.13 m và khe 0.15–0.25 m bị cấm đúng.</p>
+</details>
+<details>
+<summary>2. Muốn chi phí còn 50 ở cách tường 0.40 m với r_in = 0.075 m thì chọn α bao nhiêu?</summary>
+<p><span class="arithmatex">\(\alpha=\ln(252/50)/(0.40-0.075)=1.617/0.325=4.98\)</span> 1/m.</p>
+</details>
+<details>
+<summary>3. Xe đẩy hàng vừa rời đi nhưng costmap vẫn còn vật. Nguyên nhân thường gặp?</summary>
+<p>Không có tia nào đi xuyên qua chỗ đó để xóa: vật nằm ngoài <code>raytrace_max_range</code> (3.0 m ở repo A), hoặc phía sau không có tường nên tia trả về vô cực và bị bỏ qua. Với camera 3D thì do camera đã quay đi.</p>
+</details>
+

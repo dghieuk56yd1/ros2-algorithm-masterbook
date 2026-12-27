@@ -1,0 +1,165 @@
+<h1>33.6. Nav2 và AMCL cho xe đi mọi hướng</h1>
+<p><strong>Mốc</strong>: chọn plugin và tham số thuộc khóa học, ở dạng vi sai. Mọi giá trị holonomic dưới đây là phần vượt.</p>
+<p><strong>Tại sao cần.</strong> Đổi bánh xong, chạy cấu hình cũ, xe vẫn chạy được, nhưng <strong>không bao giờ dạt ngang</strong>. Có bốn chỗ lặng lẽ xóa <span class="arithmatex">\(v_y\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th>Chỗ xóa <span class="arithmatex">\(v_y\)</span></th>
+<th>Giá trị trong repo A</th>
+<th>Phải đổi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Controller RPP chỉ xuất <code>linear.x</code> và <code>angular.z</code></td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:139</code></td>
+<td>MPPI <code>Omni</code> hoặc DWB có <code>vy</code></td>
+</tr>
+<tr>
+<td><code>min_y_velocity_threshold: 0.5</code>: mọi <span class="arithmatex">\(v_y\)</span> đo được dưới 0.5 m/s bị coi là 0</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:120</code></td>
+<td>0.001</td>
+</tr>
+<tr>
+<td><code>max_velocity: [0.30, 0.0, 0.4]</code> của smoother</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:315</code></td>
+<td>thành phần giữa khác 0</td>
+</tr>
+<tr>
+<td>Firmware bỏ <code>linear.y</code></td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:139-140</code></td>
+<td>đọc cả ba thành phần</td>
+</tr>
+</tbody>
+</table>
+<pre class="mermaid"><code>flowchart LR
+    PL["planner&lt;br/&gt;đường (x, y)"] --&gt; CT["MPPI Omni&lt;br/&gt;v_x, v_y, ω"] --&gt; SM["velocity_smoother&lt;br/&gt;scale_velocities"] --&gt; FW["ESP32&lt;br/&gt;J, co đều, PID"]
+    OD["odom có v_y"] --&gt; CT
+    OD --&gt; AM["AMCL&lt;br/&gt;OmniMotionModel"]</code></pre>
+<h2 id="amcl">33.6.1. AMCL</h2>
+<p><code>OmniMotionModel</code> lấy mẫu ba nhiễu độc lập: dọc hướng đi, ngang hướng đi, và góc. Với bước đi <span class="arithmatex">\(\delta_t\)</span> (m) và <span class="arithmatex">\(\delta_r\)</span> (rad):</p>
+<div class="arithmatex">\[
+\sigma_{trans}=\sqrt{\alpha_3\delta_t^2+\alpha_4\delta_r^2},\qquad
+\sigma_{rot}=\sqrt{\alpha_1\delta_r^2+\alpha_2\delta_t^2},\qquad
+\sigma_{strafe}=\sqrt{\alpha_4\delta_r^2+\alpha_5\delta_t^2}
+\]</div>
+<p>Hai điều rút từ công thức này:</p>
+<ul>
+<li><span class="arithmatex">\(\alpha=0.2\)</span> mặc định nghĩa là độ lệch chuẩn <span class="arithmatex">\(\sqrt{0.2}=45\,\%\)</span> quãng đường, không phải 20 %.</li>
+<li>Nhiễu chỉ phụ thuộc <span class="arithmatex">\(\delta_t\)</span>, <strong>không</strong> phụ thuộc xe đang tiến hay dạt. Không khai được "dạt ngang kém hơn", nên phải chọn <span class="arithmatex">\(\alpha\)</span> theo trường hợp dạt ngang.</li>
+</ul>
+<p><em>Tính.</em> Sau khi hiệu chuẩn <span class="arithmatex">\(\eta\)</span>, sai số khi dạt khoảng 1 %, có sự cố trượt thì tới cỡ 20 %. Lấy <span class="arithmatex">\(\alpha_3=\alpha_5=0.04\)</span> (20 %), <span class="arithmatex">\(\alpha_2=0.01\)</span> (0.1 rad/m).</p>
+<h2 id="bo-bam-uong-controller">33.6.2. Bộ bám đường (controller)</h2>
+<p><strong>Hộp nằm trong bát diện.</strong> Nav2 giới hạn từng trục, bánh thì giới hạn tổng. Chọn hộp sao cho <strong>góc xa nhất</strong> vẫn hợp lệ:</p>
+<div class="arithmatex">\[
+v_x^{\max}+v_y^{\max}+k\,\omega^{\max}\le r\,\omega_{\max}=0.50\ \text{m/s}
+\]</div>
+<p><span class="arithmatex">\(0.25+0.15+0.2115\cdot0.45=0.495\)</span>. ✓ MPPI có <code>ConstraintCritic</code>, nhưng nó chỉ phạt khi <span class="arithmatex">\(\sqrt{v_x^2+v_y^2}\)</span> vượt một hình tròn, không biết gì về giới hạn bánh.</p>
+<p><strong>Linear-MPC.</strong> Chọn đầu vào là vận tốc trong hệ thế giới <span class="arithmatex">\(\mathbf w=(\dot x,\dot y,\omega)\)</span>. Mô hình <strong>tuyến tính chính xác</strong>: <span class="arithmatex">\(\mathbf x_{k+1}=\mathbf x_k+T\mathbf w_k\)</span>. Phi tuyến dồn hết vào ràng buộc, <span class="arithmatex">\(|rJR(\theta_k)^\top\mathbf w_k|\le r\omega_{\max}\)</span>. Thay <span class="arithmatex">\(\theta_k\)</span> bằng hướng tham chiếu đã biết thì ràng buộc cũng tuyến tính, và bài toán thành một QP duy nhất. Lớp <code>TreadMpc</code> ở <a href="../../bai/nmpc-banh/">bài 32.6</a> làm bản phi tuyến của việc này: twist là đầu vào, <span class="arithmatex">\(E=rJ\)</span> cho giới hạn bánh.</p>
+<p>Điều kiện để NMPC đạt 2.2 mm ở 33.4.1 là <strong>bảng thời gian</strong> của đường tham chiếu cũng tôn trọng bát diện. Tham chiếu đi đều 0.45 m/s thì bộ điều khiển phải cắt góc để đuổi kịp, sai số RMS lên 42 mm, tệ hơn cả cách cắt từng bánh.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mecanum_lab.py</span>
+<pre><span></span><code><span id="__span-7-1"><a href="#__codelineno-7-1" id="__codelineno-7-1" name="__codelineno-7-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">time_table</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">v_ref</span><span class="p">,</span> <span class="n">margin</span><span class="o">=</span><span class="mf">0.95</span><span class="p">):</span>
+</span><span id="__span-7-2"><a href="#__codelineno-7-2" id="__codelineno-7-2" name="__codelineno-7-2"></a><span class="w">    </span><span class="sd">"""Time at every path point when the speed follows |vx| + |vy| + k |omega| &lt;= r w_max in the body frame."""</span>
+</span><span id="__span-7-3"><a href="#__codelineno-7-3" id="__codelineno-7-3" name="__codelineno-7-3"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-7-4"><a href="#__codelineno-7-4" id="__codelineno-7-4" name="__codelineno-7-4"></a>    <span class="n">ds</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="n">d</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">d</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-7-5"><a href="#__codelineno-7-5" id="__codelineno-7-5" name="__codelineno-7-5"></a>    <span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arctan2</span><span class="p">(</span><span class="n">d</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">d</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">])</span> <span class="o">-</span> <span class="p">(</span><span class="n">path</span><span class="p">[</span><span class="mi">1</span><span class="p">:,</span> <span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="n">path</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span> <span class="o">/</span> <span class="mi">2</span>                 <span class="c1"># travel direction, body frame</span>
+</span><span id="__span-7-6"><a href="#__codelineno-7-6" id="__codelineno-7-6" name="__codelineno-7-6"></a>    <span class="n">reach</span> <span class="o">=</span> <span class="n">margin</span> <span class="o">*</span> <span class="n">R</span> <span class="o">*</span> <span class="n">W_MAX</span> <span class="o">/</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">a</span><span class="p">))</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">a</span><span class="p">))</span> <span class="o">+</span> <span class="n">K</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">d</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">])</span> <span class="o">/</span> <span class="n">ds</span><span class="p">)</span>
+</span><span id="__span-7-7"><a href="#__codelineno-7-7" id="__codelineno-7-7" name="__codelineno-7-7"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">ds</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">minimum</span><span class="p">(</span><span class="n">v_ref</span><span class="p">,</span> <span class="n">reach</span><span class="p">))]</span>
+</span></code></pre></div>
+<p><strong>So sánh ba lựa chọn trong Nav2:</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>MPPI <code>Omni</code></th>
+<th>DWB holonomic</th>
+<th>NMPC tự viết</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Có sẵn trong Humble</td>
+<td>có</td>
+<td>có</td>
+<td>không</td>
+</tr>
+<tr>
+<td>Tham số bật</td>
+<td><code>motion_model: "Omni"</code></td>
+<td><code>max_vel_y</code>, <code>min_vel_y</code>, <code>acc_lim_y</code>, <code>vy_samples</code></td>
+<td></td>
+</tr>
+<tr>
+<td>Biết giới hạn bánh</td>
+<td>không, chọn hộp</td>
+<td>không, chọn hộp</td>
+<td>có</td>
+</tr>
+<tr>
+<td>Vật cản</td>
+<td>tốt</td>
+<td>trung bình, chỉ thử vận tốc hằng</td>
+<td>phải tự thêm</td>
+</tr>
+</tbody>
+</table>
+<h2 id="costmap-va-hinh-bao-xe-footprint">33.6.3. Costmap và hình bao xe (footprint)</h2>
+<ul>
+<li>Xe vi sai chỉ quét theo cung. Xe holonomic có thể dạt vào chỗ mà <strong>góc xe</strong> chạm trước. Phải dùng <code>footprint</code> đa giác, không dùng <code>robot_radius</code>, và <code>consider_footprint: true</code> trong <code>CostCritic</code>.</li>
+<li><code>NavfnPlanner</code> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:258</code>) tìm đường cho một điểm. Hành lang hẹp hơn đường kính ngoại tiếp 0.42 m thì cần planner biết hướng: <code>SmacPlannerLattice</code> có bộ primitive <code>omni</code> sẵn trong Humble. <code>SmacPlannerHybrid</code> là cho xe có bán kính quay.</li>
+<li>Dạt ngang nghĩa là đi về phía LiDAR có thể bị che. Kiểm tra cột, dây trong vùng <span class="arithmatex">\(\pm90°\)</span>.</li>
+</ul>
+<div class="language-yaml highlight"><span class="filename">ros2_ws/src/amr_bringup/config/nav2_params.yaml</span>
+<pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a><span class="c1"># [Đề xuất mới - chưa có trong repo gốc] chưa chạy với ROS 2 thật</span>
+</span><span id="__span-8-2"><a href="#__codelineno-8-2" id="__codelineno-8-2" name="__codelineno-8-2"></a><span class="nt">amcl</span><span class="p">:</span>
+</span><span id="__span-8-3"><a href="#__codelineno-8-3" id="__codelineno-8-3" name="__codelineno-8-3"></a><span class="w">  </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-8-4"><a href="#__codelineno-8-4" id="__codelineno-8-4" name="__codelineno-8-4"></a><span class="w">    </span><span class="nt">robot_model_type</span><span class="p">:</span><span class="w"> </span><span class="s">"nav2_amcl::OmniMotionModel"</span>
+</span><span id="__span-8-5"><a href="#__codelineno-8-5" id="__codelineno-8-5" name="__codelineno-8-5"></a><span class="w">    </span><span class="nt">alpha1</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.05</span>
+</span><span id="__span-8-6"><a href="#__codelineno-8-6" id="__codelineno-8-6" name="__codelineno-8-6"></a><span class="w">    </span><span class="nt">alpha2</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.01</span>
+</span><span id="__span-8-7"><a href="#__codelineno-8-7" id="__codelineno-8-7" name="__codelineno-8-7"></a><span class="w">    </span><span class="nt">alpha3</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.04</span>
+</span><span id="__span-8-8"><a href="#__codelineno-8-8" id="__codelineno-8-8" name="__codelineno-8-8"></a><span class="w">    </span><span class="nt">alpha4</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.02</span>
+</span><span id="__span-8-9"><a href="#__codelineno-8-9" id="__codelineno-8-9" name="__codelineno-8-9"></a><span class="w">    </span><span class="nt">alpha5</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.04</span><span class="w">          </span><span class="c1"># chỉ OmniMotionModel dùng</span>
+</span><span id="__span-8-10"><a href="#__codelineno-8-10" id="__codelineno-8-10" name="__codelineno-8-10"></a>
+</span><span id="__span-8-11"><a href="#__codelineno-8-11" id="__codelineno-8-11" name="__codelineno-8-11"></a><span class="nt">controller_server</span><span class="p">:</span>
+</span><span id="__span-8-12"><a href="#__codelineno-8-12" id="__codelineno-8-12" name="__codelineno-8-12"></a><span class="w">  </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-8-13"><a href="#__codelineno-8-13" id="__codelineno-8-13" name="__codelineno-8-13"></a><span class="w">    </span><span class="nt">controller_frequency</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20.0</span>
+</span><span id="__span-8-14"><a href="#__codelineno-8-14" id="__codelineno-8-14" name="__codelineno-8-14"></a><span class="w">    </span><span class="nt">min_y_velocity_threshold</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.001</span>
+</span><span id="__span-8-15"><a href="#__codelineno-8-15" id="__codelineno-8-15" name="__codelineno-8-15"></a><span class="w">    </span><span class="nt">FollowPath</span><span class="p">:</span>
+</span><span id="__span-8-16"><a href="#__codelineno-8-16" id="__codelineno-8-16" name="__codelineno-8-16"></a><span class="w">      </span><span class="nt">plugin</span><span class="p">:</span><span class="w"> </span><span class="s">"nav2_mppi_controller::MPPIController"</span>
+</span><span id="__span-8-17"><a href="#__codelineno-8-17" id="__codelineno-8-17" name="__codelineno-8-17"></a><span class="w">      </span><span class="nt">motion_model</span><span class="p">:</span><span class="w"> </span><span class="s">"Omni"</span>
+</span><span id="__span-8-18"><a href="#__codelineno-8-18" id="__codelineno-8-18" name="__codelineno-8-18"></a><span class="w">      </span><span class="nt">time_steps</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">40</span>
+</span><span id="__span-8-19"><a href="#__codelineno-8-19" id="__codelineno-8-19" name="__codelineno-8-19"></a><span class="w">      </span><span class="nt">model_dt</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.05</span>
+</span><span id="__span-8-20"><a href="#__codelineno-8-20" id="__codelineno-8-20" name="__codelineno-8-20"></a><span class="w">      </span><span class="nt">batch_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1000</span>
+</span><span id="__span-8-21"><a href="#__codelineno-8-21" id="__codelineno-8-21" name="__codelineno-8-21"></a><span class="w">      </span><span class="nt">vx_max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25</span><span class="w">        </span><span class="c1"># 0.25 + 0.15 + 0.2115 * 0.45 &lt;= 0.05 * 10</span>
+</span><span id="__span-8-22"><a href="#__codelineno-8-22" id="__codelineno-8-22" name="__codelineno-8-22"></a><span class="w">      </span><span class="nt">vx_min</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-0.25</span>
+</span><span id="__span-8-23"><a href="#__codelineno-8-23" id="__codelineno-8-23" name="__codelineno-8-23"></a><span class="w">      </span><span class="nt">vy_max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.15</span>
+</span><span id="__span-8-24"><a href="#__codelineno-8-24" id="__codelineno-8-24" name="__codelineno-8-24"></a><span class="w">      </span><span class="nt">wz_max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.45</span>
+</span><span id="__span-8-25"><a href="#__codelineno-8-25" id="__codelineno-8-25" name="__codelineno-8-25"></a><span class="w">      </span><span class="nt">vx_std</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1</span>
+</span><span id="__span-8-26"><a href="#__codelineno-8-26" id="__codelineno-8-26" name="__codelineno-8-26"></a><span class="w">      </span><span class="nt">vy_std</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.08</span>
+</span><span id="__span-8-27"><a href="#__codelineno-8-27" id="__codelineno-8-27" name="__codelineno-8-27"></a><span class="w">      </span><span class="nt">wz_std</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.2</span>
+</span><span id="__span-8-28"><a href="#__codelineno-8-28" id="__codelineno-8-28" name="__codelineno-8-28"></a><span class="w">      </span><span class="nt">critics</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"ConstraintCritic"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"CostCritic"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"GoalCritic"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"GoalAngleCritic"</span><span class="p p-Indicator">,</span>
+</span><span id="__span-8-29"><a href="#__codelineno-8-29" id="__codelineno-8-29" name="__codelineno-8-29"></a><span class="w">                </span><span class="s">"PathAlignCritic"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"PathFollowCritic"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"TwirlingCritic"</span><span class="p p-Indicator">]</span>
+</span><span id="__span-8-30"><a href="#__codelineno-8-30" id="__codelineno-8-30" name="__codelineno-8-30"></a><span class="w">      </span><span class="nt">CostCritic</span><span class="p">:</span>
+</span><span id="__span-8-31"><a href="#__codelineno-8-31" id="__codelineno-8-31" name="__codelineno-8-31"></a><span class="w">        </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-8-32"><a href="#__codelineno-8-32" id="__codelineno-8-32" name="__codelineno-8-32"></a><span class="w">        </span><span class="nt">consider_footprint</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-8-33"><a href="#__codelineno-8-33" id="__codelineno-8-33" name="__codelineno-8-33"></a>
+</span><span id="__span-8-34"><a href="#__codelineno-8-34" id="__codelineno-8-34" name="__codelineno-8-34"></a><span class="nt">local_costmap</span><span class="p">:</span>
+</span><span id="__span-8-35"><a href="#__codelineno-8-35" id="__codelineno-8-35" name="__codelineno-8-35"></a><span class="w">  </span><span class="nt">local_costmap</span><span class="p">:</span>
+</span><span id="__span-8-36"><a href="#__codelineno-8-36" id="__codelineno-8-36" name="__codelineno-8-36"></a><span class="w">    </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-8-37"><a href="#__codelineno-8-37" id="__codelineno-8-37" name="__codelineno-8-37"></a><span class="w">      </span><span class="nt">footprint</span><span class="p">:</span><span class="w"> </span><span class="s">"[[0.155,</span><span class="nv"> </span><span class="s">0.145],</span><span class="nv"> </span><span class="s">[0.155,</span><span class="nv"> </span><span class="s">-0.145],</span><span class="nv"> </span><span class="s">[-0.155,</span><span class="nv"> </span><span class="s">-0.145],</span><span class="nv"> </span><span class="s">[-0.155,</span><span class="nv"> </span><span class="s">0.145]]"</span>
+</span><span id="__span-8-38"><a href="#__codelineno-8-38" id="__codelineno-8-38" name="__codelineno-8-38"></a>
+</span><span id="__span-8-39"><a href="#__codelineno-8-39" id="__codelineno-8-39" name="__codelineno-8-39"></a><span class="nt">velocity_smoother</span><span class="p">:</span>
+</span><span id="__span-8-40"><a href="#__codelineno-8-40" id="__codelineno-8-40" name="__codelineno-8-40"></a><span class="w">  </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-8-41"><a href="#__codelineno-8-41" id="__codelineno-8-41" name="__codelineno-8-41"></a><span class="w">    </span><span class="nt">scale_velocities</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-8-42"><a href="#__codelineno-8-42" id="__codelineno-8-42" name="__codelineno-8-42"></a><span class="w">    </span><span class="nt">max_velocity</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">0.25</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0.15</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0.45</span><span class="p p-Indicator">]</span>
+</span><span id="__span-8-43"><a href="#__codelineno-8-43" id="__codelineno-8-43" name="__codelineno-8-43"></a><span class="w">    </span><span class="nt">min_velocity</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">-0.25</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">-0.15</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">-0.45</span><span class="p p-Indicator">]</span>
+</span><span id="__span-8-44"><a href="#__codelineno-8-44" id="__codelineno-8-44" name="__codelineno-8-44"></a><span class="w">    </span><span class="nt">max_accel</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">0.8</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0.6</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">2.0</span><span class="p p-Indicator">]</span>
+</span><span id="__span-8-45"><a href="#__codelineno-8-45" id="__codelineno-8-45" name="__codelineno-8-45"></a><span class="w">    </span><span class="nt">max_decel</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">-0.8</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">-0.6</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">-2.0</span><span class="p p-Indicator">]</span>
+</span></code></pre></div>
+<p><code>TwirlingCritic</code> phạt việc vừa đi vừa xoay vô cớ, lỗi hay gặp nhất của MPPI trên xe holonomic.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Đặt <code>vx_max: 0.5</code>, <code>vy_max: 0.5</code>, <code>wz_max: 1.9</code> (mặc định MPPI). Bánh nhanh nhất cần bao nhiêu?</summary>
+<p><span class="arithmatex">\((0.5+0.5+0.2115\cdot1.9)/0.05=28\)</span> rad/s, gần gấp ba khả năng. Firmware co lại còn 36 %, MPPI tưởng xe đi nhanh gần ba lần thực tế, và quỹ đạo dự đoán không còn nghĩa gì.</p>
+</details>
+

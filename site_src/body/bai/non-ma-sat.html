@@ -1,0 +1,165 @@
+<h1>25.5. Nón ma sát và condim</h1>
+<h2 id="tai-sao-can">25.5.1. Tại sao cần</h2>
+<p>Cùng <span class="arithmatex">\(\mu=0.5\)</span>, đẩy vật theo trục <span class="arithmatex">\(x\)</span> cần 4.9 N, đẩy chéo 45° chỉ cần 3.5 N: đó là MuJoCo với cấu hình <strong>mặc định</strong>. Và một ngón kẹp bi cầu kẹp vật rồi để nó quay như con quay, vì tiếp xúc điểm không cản xoay.</p>
+<h2 id="hinh-dung">25.5.2. Hình dung</h2>
+<p>Nón ma sát: cây bút dựng trên bàn, nghiêng quá góc <span class="arithmatex">\(\arctan\mu\)</span> thì trượt. <code>elliptic</code> là cái nón thật, <code>pyramidal</code> là kim tự tháp bốn cạnh nội tiếp trong nón. <code>condim</code> là số "tay nắm" của một điểm chạm: chỉ đẩy, thêm chống trượt, thêm chống xoay, thêm chống lăn.</p>
+<pre class="mermaid"><code>flowchart LR
+    C1["condim 1&lt;br/&gt;chỉ pháp tuyến"] --&gt; C3["condim 3&lt;br/&gt;+ trượt 2 hướng"] --&gt; C4["condim 4&lt;br/&gt;+ xoắn quanh pháp tuyến"] --&gt; C6["condim 6&lt;br/&gt;+ lăn 2 hướng"]</code></pre>
+<h2 id="giai-phau">25.5.3. Giải phẫu</h2>
+<p>Lực tiếp xúc <span class="arithmatex">\((f_n,f_1,f_2,\dots)\)</span> phải thỏa:</p>
+<div class="arithmatex">\[
+\text{elliptic: }\ \sqrt{\sum_j\frac{f_j^2}{\mu_j^2}}\le f_n\qquad\qquad \text{pyramidal: }\ \sum_j\frac{\lvert f_j\rvert}{\mu_j}\le f_n
+\]</div>
+<p><em>Đẩy theo góc <span class="arithmatex">\(\theta\)</span> so với trục tiếp tuyến, nón pyramidal, <span class="arithmatex">\(\mu_1=\mu_2=\mu\)</span></em>: <span class="arithmatex">\(\lvert f\rvert(\lvert\cos\theta\rvert+\lvert\sin\theta\rvert)\le\mu f_n\)</span>, nên lực tối đa là <span class="arithmatex">\(\dfrac{\mu f_n}{\lvert\cos\theta\rvert+\lvert\sin\theta\rvert}\)</span>, nhỏ nhất ở 45° và bằng <span class="arithmatex">\(\mu f_n/\sqrt2\)</span>.</p>
+<table>
+<thead>
+<tr>
+<th><code>condim</code></th>
+<th>Lực thêm vào</th>
+<th>Số ràng buộc elliptic / pyramidal</th>
+<th>Dùng cho</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>–</td>
+<td>1 / 1</td>
+<td>bi đỡ, mặt trơn</td>
+</tr>
+<tr>
+<td>3</td>
+<td>trượt <span class="arithmatex">\(\mu_s\)</span></td>
+<td>3 / 4</td>
+<td>mặc định, hộp trên sàn</td>
+</tr>
+<tr>
+<td>4</td>
+<td>xoắn <span class="arithmatex">\(\mu_t\)</span></td>
+<td>4 / 6</td>
+<td>ngón kẹp mềm</td>
+</tr>
+<tr>
+<td>6</td>
+<td>lăn <span class="arithmatex">\(\mu_r\)</span></td>
+<td>6 / 10</td>
+<td>bi, chai lăn phải dừng</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>friction="μs μt μr"</code></strong>: số đầu không đơn vị, <strong>hai số sau có đơn vị mét</strong>. Mô-men xoắn tối đa là <span class="arithmatex">\(\mu_tf_n\)</span> (N·m).</p>
+<p><em>Chọn <span class="arithmatex">\(\mu_t\)</span> từ kích thước vết chạm.</em> Vết tròn bán kính <span class="arithmatex">\(c\)</span>, áp suất đều <span class="arithmatex">\(p=\frac{f_n}{\pi c^2}\)</span>, ma sát <span class="arithmatex">\(\mu\)</span> ở mọi điểm:</p>
+<div class="arithmatex">\[
+\tau_\text{max}=\int_0^c\mu p\,\rho\cdot2\pi\rho\,d\rho=\tfrac23\mu c\,f_n\quad\Rightarrow\quad\mu_t=\tfrac23\mu c
+\]</div>
+<p>Đầu ngón silicon có vết chạm bán kính 6 mm, <span class="arithmatex">\(\mu=1\)</span>: <span class="arithmatex">\(\mu_t=0.004\)</span> m, sát giá trị mặc định 0.005.</p>
+<p><strong>Hai geom khác ma sát thì lấy giá trị nào?</strong> Theo thứ tự: bên có <code>priority</code> cao hơn quyết định hết. Bằng nhau thì lấy <strong>max từng phần tử</strong>. Từ 4.1 có <code>fricmix</code> để đổi thành <code>min</code> hoặc <code>geometric</code>.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_contact_lab.py</span>
+<pre><span></span><code><span id="__span-5-1"><a href="#__codelineno-5-1" id="__codelineno-5-1" name="__codelineno-5-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">slip_force</span><span class="p">(</span><span class="n">cone</span><span class="p">,</span> <span class="n">angle</span><span class="p">,</span> <span class="n">mu</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">mass</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-5-2"><a href="#__codelineno-5-2" id="__codelineno-5-2" name="__codelineno-5-2"></a><span class="w">    </span><span class="sd">"""Smallest horizontal push (in units of mu m g) that moves a ball-footed block, pushed at `angle`."""</span>
+</span><span id="__span-5-3"><a href="#__codelineno-5-3" id="__codelineno-5-3" name="__codelineno-5-3"></a>    <span class="n">m</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="sa">f</span><span class="s1">'&lt;mujoco&gt;&lt;option cone="</span><span class="si">{</span><span class="n">cone</span><span class="si">}</span><span class="s1">" impratio="10"/&gt;&lt;worldbody&gt;&lt;geom type="plane" size="1 1 0.1" friction="</span><span class="si">{</span><span class="n">mu</span><span class="si">}</span><span class="s1">"/&gt;'</span>
+</span><span id="__span-5-4"><a href="#__codelineno-5-4" id="__codelineno-5-4" name="__codelineno-5-4"></a>                 <span class="sa">f</span><span class="s1">'&lt;body pos="0 0 0.05"&gt;&lt;joint type="slide" axis="1 0 0"/&gt;&lt;joint type="slide" axis="0 1 0"/&gt;'</span>
+</span><span id="__span-5-5"><a href="#__codelineno-5-5" id="__codelineno-5-5" name="__codelineno-5-5"></a>                 <span class="sa">f</span><span class="s1">'&lt;joint type="slide" axis="0 0 1"/&gt;&lt;geom size="0.05" mass="</span><span class="si">{</span><span class="n">mass</span><span class="si">}</span><span class="s1">" friction="</span><span class="si">{</span><span class="n">mu</span><span class="si">}</span><span class="s1">"/&gt;&lt;/body&gt;&lt;/worldbody&gt;&lt;/mujoco&gt;'</span><span class="p">)</span>
+</span><span id="__span-5-6"><a href="#__codelineno-5-6" id="__codelineno-5-6" name="__codelineno-5-6"></a>    <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">1.5</span>
+</span><span id="__span-5-7"><a href="#__codelineno-5-7" id="__codelineno-5-7" name="__codelineno-5-7"></a>    <span class="k">while</span> <span class="n">high</span> <span class="o">-</span> <span class="n">low</span> <span class="o">&gt;</span> <span class="mf">0.002</span><span class="p">:</span>
+</span><span id="__span-5-8"><a href="#__codelineno-5-8" id="__codelineno-5-8" name="__codelineno-5-8"></a>        <span class="n">push</span> <span class="o">=</span> <span class="p">(</span><span class="n">low</span> <span class="o">+</span> <span class="n">high</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-5-9"><a href="#__codelineno-5-9" id="__codelineno-5-9" name="__codelineno-5-9"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_resetData</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-5-10"><a href="#__codelineno-5-10" id="__codelineno-5-10" name="__codelineno-5-10"></a>        <span class="n">d</span><span class="o">.</span><span class="n">qfrc_applied</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="n">push</span> <span class="o">*</span> <span class="n">mu</span> <span class="o">*</span> <span class="n">mass</span> <span class="o">*</span> <span class="n">G</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">angle</span><span class="p">),</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">angle</span><span class="p">)])</span>
+</span><span id="__span-5-11"><a href="#__codelineno-5-11" id="__codelineno-5-11" name="__codelineno-5-11"></a>        <span class="k">while</span> <span class="n">d</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="mf">1.0</span><span class="p">:</span>
+</span><span id="__span-5-12"><a href="#__codelineno-5-12" id="__codelineno-5-12" name="__codelineno-5-12"></a>            <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-5-13"><a href="#__codelineno-5-13" id="__codelineno-5-13" name="__codelineno-5-13"></a>        <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">push</span><span class="p">)</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[:</span><span class="mi">2</span><span class="p">])</span> <span class="o">&gt;</span> <span class="mf">0.05</span> <span class="k">else</span> <span class="p">(</span><span class="n">push</span><span class="p">,</span> <span class="n">high</span><span class="p">)</span>
+</span><span id="__span-5-14"><a href="#__codelineno-5-14" id="__codelineno-5-14" name="__codelineno-5-14"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">low</span> <span class="o">+</span> <span class="n">high</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-5-15"><a href="#__codelineno-5-15" id="__codelineno-5-15" name="__codelineno-5-15"></a>
+</span><span id="__span-5-16"><a href="#__codelineno-5-16" id="__codelineno-5-16" name="__codelineno-5-16"></a>
+</span><span id="__span-5-17"><a href="#__codelineno-5-17" id="__codelineno-5-17" name="__codelineno-5-17"></a><span class="k">def</span><span class="w"> </span><span class="nf">spin_or_roll</span><span class="p">(</span><span class="n">condim</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-5-18"><a href="#__codelineno-5-18" id="__codelineno-5-18" name="__codelineno-5-18"></a><span class="w">    </span><span class="sd">"""Speed left (rad/s) after `seconds`: a disc-footed top spinning at 10 rad/s, or a ball rolling at 10 rad/s."""</span>
+</span><span id="__span-5-19"><a href="#__codelineno-5-19" id="__codelineno-5-19" name="__codelineno-5-19"></a>    <span class="c1"># torsional 0.005 m and rolling 0.002 m are lengths</span>
+</span><span id="__span-5-20"><a href="#__codelineno-5-20" id="__codelineno-5-20" name="__codelineno-5-20"></a>    <span class="n">m</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="sa">f</span><span class="s1">'&lt;mujoco&gt;&lt;option cone="elliptic" impratio="10"/&gt;&lt;default&gt;&lt;geom condim="</span><span class="si">{</span><span class="n">condim</span><span class="si">}</span><span class="s1">" friction="1 0.005 0.002"/&gt;&lt;/default&gt;'</span>
+</span><span id="__span-5-21"><a href="#__codelineno-5-21" id="__codelineno-5-21" name="__codelineno-5-21"></a>                 <span class="s1">'&lt;worldbody&gt;&lt;geom type="plane" size="20 20 0.1"/&gt;&lt;body pos="0 0 0.05"&gt;&lt;freejoint/&gt;&lt;geom size="0.05" mass="0.1"/&gt;&lt;/body&gt;'</span>
+</span><span id="__span-5-22"><a href="#__codelineno-5-22" id="__codelineno-5-22" name="__codelineno-5-22"></a>                 <span class="s2">"&lt;/worldbody&gt;&lt;/mujoco&gt;"</span><span class="p">)</span>
+</span><span id="__span-5-23"><a href="#__codelineno-5-23" id="__codelineno-5-23" name="__codelineno-5-23"></a>    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"spin"</span><span class="p">:</span>
+</span><span id="__span-5-24"><a href="#__codelineno-5-24" id="__codelineno-5-24" name="__codelineno-5-24"></a>        <span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">5</span><span class="p">]</span> <span class="o">=</span> <span class="mf">10.0</span>
+</span><span id="__span-5-25"><a href="#__codelineno-5-25" id="__codelineno-5-25" name="__codelineno-5-25"></a>    <span class="k">else</span><span class="p">:</span>
+</span><span id="__span-5-26"><a href="#__codelineno-5-26" id="__codelineno-5-26" name="__codelineno-5-26"></a>        <span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">10.0</span>
+</span><span id="__span-5-27"><a href="#__codelineno-5-27" id="__codelineno-5-27" name="__codelineno-5-27"></a>    <span class="k">while</span> <span class="n">d</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="n">seconds</span><span class="p">:</span>
+</span><span id="__span-5-28"><a href="#__codelineno-5-28" id="__codelineno-5-28" name="__codelineno-5-28"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-5-29"><a href="#__codelineno-5-29" id="__codelineno-5-29" name="__codelineno-5-29"></a>    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">3</span><span class="p">:]))</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">25.5.4. Ví dụ số</h2>
+<p><strong>a) Lực đẩy tối thiểu</strong>, tính theo <span class="arithmatex">\(\mu mg\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th>Hướng đẩy</th>
+<th>0°</th>
+<th>22.5°</th>
+<th>45°</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pyramidal, công thức</td>
+<td>1</td>
+<td>0.765</td>
+<td>0.707</td>
+</tr>
+<tr>
+<td>pyramidal, đo</td>
+<td>1.01</td>
+<td>0.78</td>
+<td>0.72</td>
+</tr>
+<tr>
+<td>elliptic, đo</td>
+<td>1.01</td>
+<td>1.01</td>
+<td>1.01</td>
+</tr>
+</tbody>
+</table>
+<p><strong>b) Bi 0.1 kg, bán kính 5 cm, sau 1 s</strong>, <span class="arithmatex">\(\mu_t=0.005\)</span> m, <span class="arithmatex">\(\mu_r=0.002\)</span> m:</p>
+<ul>
+<li>Xoay tại chỗ 10 rad/s: mô-men cản <span class="arithmatex">\(0.005\cdot0.981=4.9\cdot10^{-3}\)</span> N·m, <span class="arithmatex">\(I=\frac25mr^2=10^{-4}\)</span>, giảm 49 rad/s², dừng sau 0.2 s. <code>condim</code> 1 và 3: vẫn 10 rad/s mãi mãi.</li>
+<li>Lăn 10 rad/s: giảm <span class="arithmatex">\(\frac{0.002\cdot0.981}{I+mr^2}=5.6\)</span> rad/s², còn <span class="arithmatex">\(10-5.6=4.4\)</span> rad/s. MuJoCo <code>condim=6</code>: 4.39. <code>condim</code> 1, 3, 4: vẫn 10.</li>
+</ul>
+<p><strong>c) Khay của repo B không trơn như tác giả tưởng.</strong> Khay ghi <code>friction="0.5"</code> (<code>_references/sorting-robot-sim/models/robot/robot.xml:68</code>), kiện hàng được tạo <strong>không</strong> ghi ma sát (<code>_references/sorting-robot-sim/sim/conveyor.py:27-28</code>), nên mang mặc định 1.0. Không bên nào có <code>priority</code>, MuJoCo lấy max: ma sát thật trong mô phỏng là <strong>1.0</strong>. Báo cáo của repo lập luận với <span class="arithmatex">\(\mu\approx0.5\)</span> và góc ma sát 26.6° (<code>_references/sorting-robot-sim/docs/bao_cao/main.tex:271,285</code>).</p>
+<p>Nghiêng khay của file gốc thật chậm (5°/s) với kiện 2 kg:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><span class="arithmatex">\(\mu\)</span> tiếp xúc</th>
+<th>Kiện trôi được 2 cm khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>như repo</td>
+<td>1.0</td>
+<td>38.4°, và khay dừng ở 40° <strong>kiện vẫn nằm trên khay</strong></td>
+</tr>
+<tr>
+<td>thêm <code>priority="1"</code> cho geom <code>tray</code></td>
+<td>0.5</td>
+<td>28.4°, rồi trượt hẳn</td>
+</tr>
+</tbody>
+</table>
+<p>Trong repo kiện vẫn rơi được vì khay hất lên trong nửa giây. Tức mô phỏng đổ hàng nhờ <strong>quán tính</strong>, còn báo cáo giải thích bằng <strong>trọng lực</strong>. Trên khay thật nghiêng từ từ, hai cách hiểu này cho hai kết quả khác nhau. Sửa một thuộc tính là khớp, máng trượt của chính repo đã làm vậy (<code>_references/sorting-robot-sim/tools/gen_world.py:296</code>). <code>[Đề xuất mới - chưa có trong repo gốc]</code></p>
+<h2 id="bay-hay-gap">25.5.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Đặt ma sát thấp ở một bên</strong> rồi thắc mắc sao vẫn bám: quy tắc max. In <code>data.contact[i].friction</code> ra xem số thật.</li>
+<li><strong><code>condim</code> cũng lấy max</strong> giữa hai geom, trừ khi có <code>priority</code>.</li>
+<li><strong><code>friction="0"</code> thay cho <code>condim="1"</code></strong>: MuJoCo nâng ma sát lên một sàn rất nhỏ, bài toán xấu đi. Muốn không ma sát thì dùng <code>condim="1"</code> kèm <code>priority</code>.</li>
+<li><strong>Cộng dồn xoắn</strong>: vật chạm bằng một mặt có 4 điểm chạm đã tự cản xoay nhờ cánh tay đòn. Thêm <code>condim=4</code> là tính hai lần.</li>
+</ul>
+<h2 id="tu-kiem-tra">25.5.6. Tự kiểm tra</h2>
+<details>
+<summary>Xe đi thẳng theo hướng 45° của thế giới, <code>cone="pyramidal"</code>. Lực kéo tối đa của bánh có đổi không?</summary>
+<p>Có. Tiếp tuyến của tiếp xúc trụ hoặc cầu với sàn nằm theo trục <strong>thế giới</strong>, nên đi chéo mất 29 % lực bám. Thêm một lý do dùng <code>elliptic</code> cho xe.</p>
+</details>
+<details>
+<summary>Kẹp vật bằng hai ngón phẳng, mỗi ngón 4 điểm chạm. <code>condim</code> 3 đủ chưa?</summary>
+<p>Đủ, nếu vết chạm rộng và bộ va chạm trả về nhiều điểm. Kiểm tra <code>data.ncon</code>. Ngón tròn hoặc ngón là mesh chỉ cho 1 điểm thì cần 4.</p>
+</details>
+

@@ -1,0 +1,246 @@
+<h1>31.3. Nâng cấp, đo và kiểm chứng</h1>
+<h2 id="roadmap">31.3.1. Lộ trình nâng cấp 3 cấp độ</h2>
+<p>Mọi mục V1, V2 là <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Mảng</th>
+<th>Baseline</th>
+<th>V1, sửa nhanh</th>
+<th>V2, chuyên sâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PWM</td>
+<td>10 bit</td>
+<td><code>setTimerWidth(16)</code></td>
+<td>servo bus có phản hồi vị trí (STS3215)</td>
+</tr>
+<tr>
+<td>Võng</td>
+<td>không bù</td>
+<td>cộng <span class="arithmatex">\(\delta_2=k\,\cos(\cdot)\)</span> theo mô-men tĩnh</td>
+<td>mô hình trọng lực đầy đủ (<a href="../../bai/dong-luc-hoc/">bài 19.7</a>)</td>
+</tr>
+<tr>
+<td>Nội tham số</td>
+<td><span class="arithmatex">\(f=600\)</span></td>
+<td>commit file đã hiệu chuẩn, <code>image_proc</code> khử méo</td>
+<td>tự hiệu chuẩn định kỳ</td>
+</tr>
+<tr>
+<td>Hand-eye</td>
+<td>ước từ ảnh chụp</td>
+<td><code>easy_handeye2</code> với ChArUco, 20 đến 30 ảnh có joint4</td>
+<td>tối ưu đồng thời hand-eye và điểm 0 khớp</td>
+</tr>
+<tr>
+<td>Trễ</td>
+<td>bỏ qua</td>
+<td>TF tại <code>header.stamp</code>, <code>jog_scale</code> 14</td>
+<td>dự đoán bằng Kalman trên vật chuyển động</td>
+</tr>
+<tr>
+<td>Servo</td>
+<td>chia 4 rồi nhân 3.5</td>
+<td>tự tích phân lệnh, gửi thẳng JTC</td>
+<td>MPC trên khớp với giới hạn cứng</td>
+</tr>
+<tr>
+<td>Dừng khi kẹt</td>
+<td>không</td>
+<td>timeout 15 s ở ALIGN và APPROACH</td>
+<td>chọn lại tư thế tìm theo vùng làm việc</td>
+</tr>
+<tr>
+<td>Xác nhận gắp</td>
+<td>không</td>
+<td>nhìn lại sau LIFT: vật còn ở vị trí cũ là trượt</td>
+<td>đo dòng servo kẹp</td>
+</tr>
+</tbody>
+</table>
+<h3 id="v1-bu-tre-anh">31.3.1.1. V1, bù trễ ảnh</h3>
+<p><strong>Toán thay đổi.</strong> Với <span class="arithmatex">\(t_0\)</span> là <code>header.stamp</code>:</p>
+<div class="arithmatex">\[
+{}^b\mathbf p={}^b\mathbf T_c(\mathbf q(t_0))\,Z\,\mathbf r(u,v),\qquad
+{}^c\mathbf p(t)={}^b\mathbf T_c(\mathbf q(t))^{-1}\,{}^b\mathbf p
+\]</div>
+<p>rồi dùng <span class="arithmatex">\({}^c\mathbf p(t)\)</span> thay cho pixel đo. Mô phỏng tra <span class="arithmatex">\(\mathbf q\)</span> sớm hơn <code>header.stamp</code> thêm 50 ms, vì tay thật chạy sau lệnh cỡ đó và servo không báo vị trí. Con số này phải đo trên robot. <strong>File</strong>: <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:182-190</code> và <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:254-264</code>. <strong>Lợi ích đo trong mô phỏng</strong>: 6.7 → 1.8 s cho ALIGN và APPROACH. <strong>Chi phí</strong>: một lần FK và một deque 1 s.</p>
+<h3 id="v1-bo-vong-doc-lai-cua-servo">31.3.1.2. V1, bỏ vòng đọc lại của Servo</h3>
+<p>Tự tích phân <span class="arithmatex">\(\mathbf q^{cmd}_{k+1}=\mathbf q^{cmd}_k+\dot{\mathbf q}\,T\)</span> và gửi <code>JointTrajectory</code> một điểm, giống cách <code>follow_path</code> đang làm. Tỉ số tốc độ thành đúng 1, <code>jog_scale</code> về 1. <strong>Mất gì</strong>: kiểm tra va chạm 10 Hz và giới hạn khớp của Servo. Phải tự kẹp giới hạn (đã có <code>avoid_limits</code>) và giữ bàn, camera trong một bộ kiểm tra khác. Nếu chưa làm được phần đó thì giữ Servo.</p>
+<h3 id="v1-bu-vong">31.3.1.3. V1, bù võng</h3>
+<p>Mô-men tĩnh ở vai <span class="arithmatex">\(\tau_2=g\sum_i m_i\,x_i(\mathbf q)\)</span>, với <span class="arithmatex">\(x_i\)</span> (m) là khoảng cách ngang từ trục vai tới trọng tâm khâu <span class="arithmatex">\(i\)</span>. Servo hobby có độ cứng <span class="arithmatex">\(K_s\)</span>, góc võng <span class="arithmatex">\(\delta_2=\tau_2/K_s\)</span>. Chỉ cần <strong>một</strong> hằng số <span class="arithmatex">\(k\)</span> khớp từ 3 đến 5 tư thế:</p>
+<div class="arithmatex">\[
+q_2^{cmd}=q_2-k\,x_{\text{tool}}(\mathbf q)
+\]</div>
+<p><strong>Ví dụ số</strong>: võng 2° ở <span class="arithmatex">\(x_{\text{tool}}=0.22\)</span> m cho <span class="arithmatex">\(k=0.0349/0.22=0.159\)</span> rad/m. Ở 0.15 m phải bù 1.36°.</p>
+<h3 id="v2-toi-uu-dong-thoi">31.3.1.4. V2, tối ưu đồng thời</h3>
+<p>Gộp sai lệch điểm 0 của 5 khớp <span class="arithmatex">\(\boldsymbol\delta\)</span> và <span class="arithmatex">\(\mathbf X\)</span> vào một bài toán bình phương tối thiểu:</p>
+<div class="arithmatex">\[
+\min_{\mathbf X,\mathbf Y,\boldsymbol\delta}\sum_i\bigl\lVert\log\bigl(\mathbf Y^{-1}\,\mathbf T_{fk}(\mathbf q_i+\boldsymbol\delta)\,\mathbf X\,\mathbf B_i\bigr)\bigr\rVert^2_{\boldsymbol\Sigma}
+\]</div>
+<p>17 ẩn, mỗi ảnh cho 6 phương trình. <span class="arithmatex">\(\delta_1\)</span> không quan sát được (xoay cả đế lẫn bàn cờ cho cùng ảnh), phải cố định. Cách giải từng bước có ở <a href="../../bai/hand-eye/">bài 21.3</a>. Chi phí: vài giây trên laptop, làm một lần sau mỗi lần tháo lắp.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Thứ tự nào đúng: hand-eye trước hay PWM 16 bit trước?</summary>
+<p>PWM trước. Hand-eye lấy <span class="arithmatex">\(\mathbf A\)</span> từ góc ra lệnh, nấc 1.76° làm sai số xoay tăng từ 0.60° lên 2.33°.</p>
+</details>
+<details>
+<summary>Vì sao tăng <code>jog_scale</code> lên 14 mà không bù trễ là ý tồi?</summary>
+<p>Vọt lố 30 %. Vòng kín vẫn hội tụ nhưng vật có thể ra khỏi khung hình lúc camera đang ở thấp, và trạng thái máy quay về SEARCH_GOTO.</p>
+</details>
+<h2 id="benchmark">31.3.2. Giao thức đo và so sánh</h2>
+<p><strong>Tại sao cần.</strong> Repo chưa có con số tỉ lệ gắp nào. Không có mốc thì không biết một bản sửa làm tốt lên hay chỉ đổi sang một kiểu trượt khác.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Định nghĩa</th>
+<th>Bài chạy</th>
+<th>Hiện có</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tỉ lệ gắp</td>
+<td>số lần vật còn trong kẹp ở PLACE chia số lần thử, kèm khoảng Wilson 95 %</td>
+<td>5 vị trí × 3 hướng × 4 lần = 60</td>
+<td>chưa có trong repo</td>
+</tr>
+<tr>
+<td>Sai số đặt đầu kẹp</td>
+<td>thước cặp từ tâm vật tới tâm kẹp trước khi đóng</td>
+<td>cùng 60 lần</td>
+<td>mô phỏng: 2 đến 5 mm</td>
+</tr>
+<tr>
+<td>Cao độ đầu kẹp</td>
+<td>thước lá dưới ngón kẹp</td>
+<td>5 vị trí</td>
+<td>mô phỏng: 18 mm</td>
+</tr>
+<tr>
+<td>Cycle time</td>
+<td>SEARCH_GOTO tới SEARCH_GOTO</td>
+<td>trung vị</td>
+<td>khoảng 30 s, trong mô phỏng của tác giả (<code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:258</code>)</td>
+</tr>
+<tr>
+<td>Vọt lố và settling của <span class="arithmatex">\(e_x\)</span>, <span class="arithmatex">\(e_y\)</span></td>
+<td><code>step_metrics</code> trên <code>/ibvs/state</code> và log</td>
+<td>bước 5 cm</td>
+<td>bảng ở <a href="../../bai/repo-c-loi/#frames-time">mục 31.2.1</a></td>
+</tr>
+<tr>
+<td>Lặp lại</td>
+<td>độ lệch chuẩn vị trí kẹp khi về cùng một pose từ hai phía</td>
+<td>20 lần</td>
+<td></td>
+</tr>
+<tr>
+<td>Hz, jitter của <code>/vision/target</code>, <code>/joint_states</code></td>
+<td><code>bench_metrics.py jitter</code></td>
+<td>5 phút</td>
+<td>18.5 Hz, 50 Hz</td>
+</tr>
+<tr>
+<td>Trễ đầu cuối</td>
+<td>LED sáng trong khung hình, đo tới lúc servo quay, quay 240 fps</td>
+<td>20 lần</td>
+<td>ước 265 ms</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Cách chạy lặp lại được:</strong></p>
+<ol>
+<li>In một tờ giấy lưới A3, dán lên bàn, đánh dấu 5 vị trí từ 0.19 đến 0.27 m và 3 hướng 0°, 45°, 90°.</li>
+<li>Trộn thứ tự ngẫu nhiên bằng một seed cố định, ghi seed vào log.</li>
+<li>
+<p>Ghi bag, để chạy lại phần nhận dạng mà không cần robot:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a>ros2<span class="w"> </span>bag<span class="w"> </span>record<span class="w"> </span>-o<span class="w"> </span>grasp01<span class="w"> </span>/camera/image_raw/compressed<span class="w"> </span>/camera/camera_info<span class="w"> </span>/vision/target<span class="w"> </span>/joint_states<span class="w"> </span>/ibvs/state<span class="w"> </span>/tf<span class="w"> </span>/tf_static
+</span></code></pre></div>
+</li>
+<li>
+<p>Mỗi lần ghi một dòng CSV: vị trí, hướng, thành công, sai số, thời gian.</p>
+</li>
+<li>Báo cáo <code>success_interval(ok, n)</code>. Ví dụ 52 trên 60 là 87 %, khoảng 76 đến 93 %.</li>
+</ol>
+<div class="admonition warning">
+<p class="admonition-title">Bẫy</p>
+<p>Kiểm tra "thấy vật ở PLACE" bằng chính bộ YOLO đang cần đánh giá sẽ đếm sót lỗi của nó. Chấm bằng mắt hoặc bằng cân đặt ở chỗ thả.</p>
+</div>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Bản cũ gắp 17/20, bản mới 19/20. Đã đủ để nói bản mới tốt hơn chưa?</summary>
+<p>Chưa. Khoảng Wilson 95 % của 17/20 là 64 đến 95 %, của 19/20 là 76 đến 99 %, chồng lên nhau gần hết. Hãy so sai số liên tục (mm) trước: nó cần ít lần thử hơn nhiều so với đếm trúng trượt.</p>
+</details>
+<h2 id="mujoco">31.3.3. Kiểm chứng chéo trên MuJoCo</h2>
+<p><a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/docs/scripts/mujoco_robots.py"><code>mujoco_robots.py</code></a> đã dựng cảnh từ chính URDF này, kèm camera ở <code>camera_optical_frame</code> (<a href="../../bai/urdf-sang-mjcf/#robots">mục 24.8.2</a>). Riêng cho robot này cần thêm:</p>
+<table>
+<thead>
+<tr>
+<th>Chi tiết của robot thật</th>
+<th>Cách mô phỏng</th>
+<th>Sai nếu bỏ qua</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PWM 10 bit</td>
+<td>cho góc lệnh qua <code>through_pwm</code> trước khi ghi <code>ctrl</code></td>
+<td>sai số 0, kết luận IBVS đủ chính xác</td>
+</tr>
+<tr>
+<td>Quán tính trong URDF là số giả <span class="arithmatex">\(10^{-4}\)</span> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:78</code>)</td>
+<td>cân từng khâu, hoặc <code>repair_inertia</code></td>
+<td>võng và rung không có nghĩa</td>
+</tr>
+<tr>
+<td>Servo không phản hồi</td>
+<td><code>/joint_states</code> lấy từ <strong>lệnh</strong>, không lấy từ <code>qpos</code></td>
+<td>twin biết võng, robot thật thì không</td>
+</tr>
+<tr>
+<td>Võng vai 2°</td>
+<td>giảm <code>kp</code> của joint2 tới khi võng đúng 2° ở 0.22 m</td>
+<td>đầu kẹp đúng 20 mm trong mô phỏng, chạm bàn ngoài đời</td>
+</tr>
+<tr>
+<td>Camera thật lệch URDF</td>
+<td>dịch site camera theo (−20, +23, 0) mm, giữ URDF gốc cho bộ điều khiển</td>
+<td>không thấy sai số hand-eye</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(f=764\)</span></td>
+<td><code>fovy = 2·atan(240/764) = 34.9°</code>, trong script hiện dùng 600</td>
+<td>ảnh rộng hơn thật</td>
+</tr>
+<tr>
+<td>Trễ 265 ms</td>
+<td>hàng đợi ảnh, <code>delay</code> của actuator (<a href="../../bai/do-tre/">bài 27.3</a>)</td>
+<td>tăng gain tùy ý vẫn ổn định</td>
+</tr>
+<tr>
+<td>Ngón kẹp và vật</td>
+<td><code>condim=4</code>, <code>solref</code>, <code>impratio</code> như <a href="../../bai/non-ma-sat/">bài 25.5</a></td>
+<td>vật trượt khỏi kẹp</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Nguyên tắc quan trọng nhất</strong>: twin phải có <strong>hai mô hình</strong>. Bộ điều khiển dùng URDF của repo (sai). Vật lý dùng tham số thật (đúng). Dùng chung một mô hình thì mọi sai số hiệu chuẩn biến mất và mô phỏng luôn thành công. Lớp <code>Robot</code> trong script làm đúng việc này: <code>cam</code> là mô hình của bộ điều khiển, <code>true_camera</code> là thế giới.</p>
+<p><strong>Thứ tự kiểm chứng:</strong></p>
+<ol>
+<li>Chạy <code>repo_c_ibvs_lab.py grasp</code>, lấy phân bố sai số.</li>
+<li>Dựng cùng cảnh trong MuJoCo với các chi tiết ở bảng trên. Phân bố phải khớp trong 2 mm.</li>
+<li>Đo robot thật 20 lần. Sai số hướng kính lệch thì xem hand-eye, sai số cao độ lệch thì xem võng, sai số ngang lệch thì xem điểm 0 của joint1.</li>
+<li>Chỉ sau khi ba bên khớp mới thử <code>jog_scale</code> 14 trong twin rồi mới lên robot.</li>
+</ol>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Twin gắp thành công 100 %, robot thật 60 %. Liệt kê ba thứ twin đang làm hộ bạn.</summary>
+<p>Biết đúng vị trí camera, có góc khớp thật thay vì góc lệnh, và phát hiện vật không bao giờ trượt. Tắt từng cái một, cái nào làm tỉ lệ rơi nhiều nhất là việc phải làm trước trên robot thật.</p>
+</details>
+

@@ -1,0 +1,265 @@
+<h1>8.3. Đo tốc độ bánh từ encoder</h1>
+<h2 id="bai-toan">8.3.1. Bài toán</h2>
+<h3 id="tai-sao-can_1">Tại sao cần</h3>
+<p>PID cần <strong>tốc độ</strong>, còn encoder chỉ biết <strong>đếm</strong>. Ở 0.2 m/s, mỗi chu kỳ 20 ms chỉ có 4 hoặc 5 cạnh. Bốn cạnh nghĩa là 3.14 rad/s, năm cạnh nghĩa là 3.93 rad/s, không có số nào ở giữa. Tốc độ thật 3.64 rad/s không bao giờ hiện ra.</p>
+<p>Đưa thẳng con số nhảy bậc đó vào PID thì duty cũng nhảy theo. Lọc cho mượt thì lại trễ. Bài này tìm cách vừa mượt vừa không trễ.</p>
+<h3 id="hinh-dung_1">Hình dung</h3>
+<p>Ngồi trên xe khách, muốn biết tốc độ bằng cột cây số:</p>
+<ul>
+<li><strong>Cách đếm</strong>: trong 10 phút đi qua mấy cột? 9 hay 10 cột tùy lúc bắt đầu, nên kết quả nhảy bậc.</li>
+<li><strong>Cách đo giờ</strong>: từ cột này đến cột kia mất đúng bao nhiêu giây? Quãng đường biết chính xác, thời gian đo mịn, nên kết quả mịn.</li>
+</ul>
+<pre class="mermaid"><code>flowchart TB
+    subgraph A["Đếm cạnh (repo A)"]
+        direction LR
+        A1["Số cạnh n&lt;br/&gt;trong đúng 20 ms"] --&gt; A2["n·δ / T"] --&gt; A3["Nhảy bậc 0.785 rad/s"] --&gt; A4["EMA: mượt hơn&lt;br/&gt;nhưng trễ thêm"]
+    end
+    subgraph B["Đo thời gian cạnh (đề xuất)"]
+        direction LR
+        B1["Số cạnh n và giờ của&lt;br/&gt;cạnh đầu, cạnh cuối"] --&gt; B2["n·δ / Δt thật"] --&gt; B3["Mịn, không cần lọc"]
+    end
+    A ~~~ B</code></pre>
+<h3 id="vao-va-ra_1">Vào và ra</h3>
+<ul>
+<li><strong>Vào</strong>: bộ đếm cạnh encoder và (nếu có) thời điểm cạnh gần nhất.</li>
+<li><strong>Ra</strong>: <span class="arithmatex">\(y\approx\omega\)</span> mỗi chu kỳ <span class="arithmatex">\(T\)</span>, ít nhiễu và ít trễ.</li>
+</ul>
+<h2 id="mo-hinh-toan-va-dan-xuat">8.3.2. Mô hình toán và dẫn xuất</h2>
+<p><strong>Đếm cạnh trong một chu kỳ.</strong> Tốc độ thô <span class="arithmatex">\(\omega_{raw}=q\,n\)</span>, với <span class="arithmatex">\(n\)</span> là số cạnh trong chu kỳ và bước lượng tử</p>
+<div class="arithmatex">\[
+q=\frac{\delta}{T}=\frac{2\pi}{N_eT}
+\]</div>
+<p>Ở tốc độ không đổi, số cạnh kỳ vọng là <span class="arithmatex">\(\omega/q=m+f\)</span> với <span class="arithmatex">\(m\)</span> nguyên và <span class="arithmatex">\(0\le f&lt;1\)</span>. Mỗi chu kỳ đếm được <span class="arithmatex">\(m+1\)</span> cạnh với tỉ lệ <span class="arithmatex">\(f\)</span>, còn lại là <span class="arithmatex">\(m\)</span> cạnh. Đây là phân bố Bernoulli: một đại lượng bằng 1 với xác suất <span class="arithmatex">\(f\)</span>, bằng 0 với xác suất <span class="arithmatex">\(1-f\)</span> có phương sai <span class="arithmatex">\(f(1-f)\)</span>. Mỗi cạnh ứng với <span class="arithmatex">\(q\)</span> rad/s, nên</p>
+<div class="arithmatex">\[
+\sigma_{raw}=q\sqrt{f(1-f)}\ \le\ \frac q2
+\]</div>
+<p><strong>Bộ lọc EMA</strong> <span class="arithmatex">\(y_k=y_{k-1}+\alpha(\omega_{raw,k}-y_{k-1})\)</span>. Đọc là: đi một phần <span class="arithmatex">\(\alpha\)</span> của quãng từ giá trị cũ tới giá trị mới. <span class="arithmatex">\(\alpha=1\)</span> là không lọc, <span class="arithmatex">\(\alpha=0\)</span> là không bao giờ đổi.</p>
+<p>Nhiễu còn lại sau khi lọc là bao nhiêu? Gọi <span class="arithmatex">\(\varepsilon_k\in[0,\delta)\)</span> là phần góc chưa kịp thành cạnh ở cuối chu kỳ <span class="arithmatex">\(k\)</span>; sai số thô là <span class="arithmatex">\((\varepsilon_{k-1}-\varepsilon_k)/T\)</span>. Coi <span class="arithmatex">\(\varepsilon_k\)</span> độc lập và phân bố đều, phương sai <span class="arithmatex">\(\delta^2/12\)</span>. Khai triển EMA: mẫu cũ <span class="arithmatex">\(j\)</span> chu kỳ có trọng số <span class="arithmatex">\(\alpha(1-\alpha)^j\)</span>. Mỗi <span class="arithmatex">\(\varepsilon\)</span> xuất hiện ở hai mẫu liền nhau với dấu ngược nhau, nên hệ số của <span class="arithmatex">\(\varepsilon_k\)</span> là <span class="arithmatex">\(-\frac\alpha T\)</span>, còn của <span class="arithmatex">\(\varepsilon_{k-1-j}\)</span> là <span class="arithmatex">\(\frac{\alpha(1-\alpha)^j-\alpha(1-\alpha)^{j+1}}T=\frac{\alpha^2(1-\alpha)^j}T\)</span>. Phương sai của tổng là tổng bình phương hệ số nhân <span class="arithmatex">\(\frac{\delta^2}{12}\)</span>, với <span class="arithmatex">\(\frac\delta T=q\)</span>:</p>
+<div class="arithmatex">\[
+\sigma_y^2=\frac{q^2}{12}\,\alpha^2\Big[1+\alpha^2\sum_{j\ge0}(1-\alpha)^{2j}\Big]=\frac{q^2}{12}\cdot\frac{2\alpha^2}{2-\alpha}
+\]</div>
+<p>Với <span class="arithmatex">\(\alpha=0.5\)</span>: <span class="arithmatex">\(\sigma_y=q/6\)</span>.</p>
+<p><strong>Độ trễ.</strong> Tốc độ thô là trung bình của chu kỳ vừa qua, nên trễ <span class="arithmatex">\(T/2\)</span>. EMA trễ thêm <span class="arithmatex">\(T\frac{1-\alpha}{\alpha}\)</span>. Tổng trễ đo <span class="arithmatex">\(T_m\)</span> (s):</p>
+<div class="arithmatex">\[
+T_m=\frac T2+T\,\frac{1-\alpha}{\alpha}
+\]</div>
+<p>Giảm <span class="arithmatex">\(\alpha\)</span> thì bớt nhiễu nhưng tăng trễ. Với <span class="arithmatex">\(q=0.785\)</span> rad/s và <span class="arithmatex">\(T=20\)</span> ms:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\alpha\)</span></th>
+<th><span class="arithmatex">\(\sigma_y\)</span> (rad/s)</th>
+<th>Trễ (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 (không lọc)</td>
+<td>0.321</td>
+<td>10</td>
+</tr>
+<tr>
+<td>0.5 (repo A)</td>
+<td>0.131</td>
+<td>30</td>
+</tr>
+<tr>
+<td>0.2</td>
+<td>0.048</td>
+<td>90</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Đo thời gian giữa các cạnh (M/T).</strong> Thay vì chia cho <span class="arithmatex">\(T\)</span>, chia cho đúng khoảng thời gian giữa cạnh cuối của lần đọc trước và cạnh cuối của lần đọc này:</p>
+<div class="arithmatex">\[
+\boxed{\omega=\frac{n\,\delta}{t_{edge,k}-t_{edge,k-1}}}
+\]</div>
+<p>Tử số giờ là góc <strong>chính xác</strong>, không còn lượng tử hóa góc. Sai số chỉ còn từ đồng hồ: <span class="arithmatex">\(\frac{\sigma_\omega}{\omega}\approx\frac{\sigma_t}{t_{edge,k}-t_{edge,k-1}}\)</span>. Khi không có cạnh mới, bánh phải chậm hơn một cạnh trong khoảng thời gian đã chờ, tức <span class="arithmatex">\(|\omega|\le\frac{\delta}{t-t_{edge}}\)</span>.</p>
+<h2 id="ma-gia">8.3.3. Mã giả</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a>on encoder edge (interrupt):
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a>    count &lt;- count + dir;  t_edge &lt;- NOW()
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>function EDGE_TIME_SPEED():                    # every control period
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>    atomically read (count, t_edge)
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a>    n &lt;- count - prev_count
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a>    if n != 0:
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>        w &lt;- n * delta / (t_edge - prev_t_edge)
+</span><span id="__span-3-9"><a href="#__codelineno-3-9" id="__codelineno-3-9" name="__codelineno-3-9"></a>        prev_count &lt;- count;  prev_t_edge &lt;- t_edge
+</span><span id="__span-3-10"><a href="#__codelineno-3-10" id="__codelineno-3-10" name="__codelineno-3-10"></a>    else:
+</span><span id="__span-3-11"><a href="#__codelineno-3-11" id="__codelineno-3-11" name="__codelineno-3-11"></a>        w &lt;- CLAMP(w, +-delta / (NOW() - prev_t_edge))
+</span><span id="__span-3-12"><a href="#__codelineno-3-12" id="__codelineno-3-12" name="__codelineno-3-12"></a>    return w
+</span></code></pre></div>
+<h2 id="code-chay-duoc">8.3.4. Code chạy được</h2>
+<div class="language-python highlight"><span class="filename">docs/scripts/wheel_pid.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">CountSpeed</span><span class="p">:</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="w">    </span><span class="sd">"""Edges per control period, then an exponential moving average (method of repo A)."""</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">ALPHA</span><span class="p">):</span>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">alpha</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>        <span class="n">raw</span> <span class="o">=</span> <span class="p">(</span><span class="n">count</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">)</span> <span class="o">*</span> <span class="n">Q_EDGE</span> <span class="o">/</span> <span class="n">dt</span>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">count</span> <span class="o">=</span> <span class="n">count</span>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span> <span class="o">*</span> <span class="p">(</span><span class="n">raw</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span><span class="p">)</span>
+</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span>
+</span><span id="__span-4-12"><a href="#__codelineno-4-12" id="__codelineno-4-12" name="__codelineno-4-12"></a>
+</span><span id="__span-4-13"><a href="#__codelineno-4-13" id="__codelineno-4-13" name="__codelineno-4-13"></a>
+</span><span id="__span-4-14"><a href="#__codelineno-4-14" id="__codelineno-4-14" name="__codelineno-4-14"></a><span class="k">class</span><span class="w"> </span><span class="nc">EdgeTimeSpeed</span><span class="p">:</span>
+</span><span id="__span-4-15"><a href="#__codelineno-4-15" id="__codelineno-4-15" name="__codelineno-4-15"></a><span class="w">    </span><span class="sd">"""Edges divided by the time between the edges themselves (M/T method)."""</span>
+</span><span id="__span-4-16"><a href="#__codelineno-4-16" id="__codelineno-4-16" name="__codelineno-4-16"></a>
+</span><span id="__span-4-17"><a href="#__codelineno-4-17" id="__codelineno-4-17" name="__codelineno-4-17"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-4-18"><a href="#__codelineno-4-18" id="__codelineno-4-18" name="__codelineno-4-18"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span>
+</span><span id="__span-4-19"><a href="#__codelineno-4-19" id="__codelineno-4-19" name="__codelineno-4-19"></a>
+</span><span id="__span-4-20"><a href="#__codelineno-4-20" id="__codelineno-4-20" name="__codelineno-4-20"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">count</span><span class="p">,</span> <span class="n">t_edge</span><span class="p">,</span> <span class="n">now</span><span class="p">):</span>
+</span><span id="__span-4-21"><a href="#__codelineno-4-21" id="__codelineno-4-21" name="__codelineno-4-21"></a><span class="w">        </span><span class="sd">"""count: signed edge count; t_edge: time of the latest edge; now: time of this call [s]."""</span>
+</span><span id="__span-4-22"><a href="#__codelineno-4-22" id="__codelineno-4-22" name="__codelineno-4-22"></a>        <span class="n">n</span> <span class="o">=</span> <span class="n">count</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">count</span>
+</span><span id="__span-4-23"><a href="#__codelineno-4-23" id="__codelineno-4-23" name="__codelineno-4-23"></a>        <span class="k">if</span> <span class="n">n</span> <span class="ow">and</span> <span class="n">t_edge</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">:</span>
+</span><span id="__span-4-24"><a href="#__codelineno-4-24" id="__codelineno-4-24" name="__codelineno-4-24"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">n</span> <span class="o">*</span> <span class="n">Q_EDGE</span> <span class="o">/</span> <span class="p">(</span><span class="n">t_edge</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">)</span>
+</span><span id="__span-4-25"><a href="#__codelineno-4-25" id="__codelineno-4-25" name="__codelineno-4-25"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span> <span class="o">=</span> <span class="n">count</span><span class="p">,</span> <span class="n">t_edge</span>
+</span><span id="__span-4-26"><a href="#__codelineno-4-26" id="__codelineno-4-26" name="__codelineno-4-26"></a>        <span class="k">elif</span> <span class="n">now</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">:</span>                    <span class="c1"># no new edge: the wheel is slower than one edge</span>
+</span><span id="__span-4-27"><a href="#__codelineno-4-27" id="__codelineno-4-27" name="__codelineno-4-27"></a>            <span class="n">bound</span> <span class="o">=</span> <span class="n">Q_EDGE</span> <span class="o">/</span> <span class="p">(</span><span class="n">now</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">t_edge</span><span class="p">)</span>   <span class="c1"># per elapsed time</span>
+</span><span id="__span-4-28"><a href="#__codelineno-4-28" id="__codelineno-4-28" name="__codelineno-4-28"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">clamp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">w</span><span class="p">,</span> <span class="o">-</span><span class="n">bound</span><span class="p">,</span> <span class="n">bound</span><span class="p">)</span>
+</span><span id="__span-4-29"><a href="#__codelineno-4-29" id="__codelineno-4-29" name="__codelineno-4-29"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span>
+</span></code></pre></div>
+<p><code>CountSpeed</code> là cách của repo A: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:102-109</code>. <code>EdgeTimeSpeed</code> là <code>[Đề xuất mới - chưa có trong repo gốc]</code>. Hàm ngắt <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/encoders.cpp:34-40</code> hiện chỉ cộng bộ đếm; cần lưu thêm thời điểm cạnh bằng <code>esp_timer_get_time()</code>, hàm có độ phân giải 1 µs và gọi được trong ngắt theo tài liệu ESP-IDF.</p>
+<h2 id="phan-tich">8.3.5. Phân tích</h2>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span> mỗi chu kỳ, thêm một lần đọc đồng hồ mỗi cạnh.</li>
+<li><strong>Tham số</strong>: với cách đếm cạnh, <span class="arithmatex">\(\alpha\)</span> và <span class="arithmatex">\(T\)</span>. Tăng <span class="arithmatex">\(T\)</span> giảm <span class="arithmatex">\(q\)</span> nhưng tăng trễ. Encoder hai kênh x4 giảm <span class="arithmatex">\(\delta\)</span> một nửa so với một kênh hai cạnh.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Đọc <code>count</code> và <code>t_edge</code> không nguyên tử</strong>: ngắt chen giữa làm hai giá trị thuộc hai cạnh khác nhau. <code>t_edge</code> 64 bit còn có thể bị đọc dở trên MCU 32 bit. Cần critical section.</li>
+<li><strong>Xung encoder không đều 50/50</strong>: nếu hai nửa xung dài <span class="arithmatex">\((0.5\pm\eta)\)</span> chu kỳ xung thì với <span class="arithmatex">\(n\)</span> lẻ, sai số tương đối là <span class="arithmatex">\(\frac{2\eta}{n}\)</span>. Ví dụ <span class="arithmatex">\(\eta=0.05\)</span>, <span class="arithmatex">\(n=5\)</span> cho 2 %. Chỉ dùng cạnh cùng loại để tránh.</li>
+<li><strong>Nhiễu cạnh</strong> (bouncing) tạo khoảng thời gian rất ngắn và tốc độ rất lớn; cần lọc phần cứng hoặc bỏ cạnh quá sát nhau.</li>
+</ul>
+</li>
+</ul>
+<h2 id="vi-du-tinh-so">8.3.6. Ví dụ tính số</h2>
+<p>Repo A: <span class="arithmatex">\(q=\frac{2\pi}{400\cdot0.02}=0.7854\)</span> rad/s. Ở 0.2 m/s, <span class="arithmatex">\(\omega^*=\frac{0.2}{0.055}=3.6364\)</span> rad/s, tức <span class="arithmatex">\(\frac{3.6364}{0.7854}=4.63\)</span> cạnh mỗi chu kỳ, <span class="arithmatex">\(f=0.63\)</span>:</p>
+<div class="arithmatex">\[
+\sigma_{raw}=0.7854\sqrt{0.63\cdot0.37}=0.379\ \text{rad/s}
+\]</div>
+<p>Sai số hiệu dụng đo trong mô phỏng, giả định ngắt trễ ngẫu nhiên 0 đến 5 µs:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\omega\)</span> (rad/s)</th>
+<th>Thô</th>
+<th>Công thức cho thô</th>
+<th>EMA <span class="arithmatex">\(\alpha=0.5\)</span></th>
+<th>Đo thời gian cạnh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.000</td>
+<td>0.3497</td>
+<td>0.3500</td>
+<td>0.1425</td>
+<td>0.0001</td>
+</tr>
+<tr>
+<td>3.636</td>
+<td>0.3792</td>
+<td>0.3792</td>
+<td>0.1441</td>
+<td>0.0004</td>
+</tr>
+<tr>
+<td>8.000</td>
+<td>0.3055</td>
+<td>0.3056</td>
+<td>0.1374</td>
+<td>0.0008</td>
+</tr>
+</tbody>
+</table>
+<p>Độ trễ đo khi tăng tốc đều: thô 10.5 ms, EMA 30.1 ms, đo thời gian cạnh 10.4 ms. Cách thứ ba vừa ít nhiễu nhất vừa không trễ hơn tốc độ thô.</p>
+<p><strong>Tính tay từng chu kỳ.</strong> Tốc độ thật 3.636 rad/s không đổi, EMA với <span class="arithmatex">\(\alpha=0.5\)</span> đang ở đúng 3.636:</p>
+<table>
+<thead>
+<tr>
+<th>Số cạnh <span class="arithmatex">\(n\)</span></th>
+<th>Tốc độ thô <span class="arithmatex">\(0.7854\,n\)</span></th>
+<th><span class="arithmatex">\(y=y_{cũ}+0.5\,(\text{thô}-y_{cũ})\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5</td>
+<td>3.927</td>
+<td>3.782</td>
+</tr>
+<tr>
+<td>4</td>
+<td>3.142</td>
+<td>3.462</td>
+</tr>
+<tr>
+<td>5</td>
+<td>3.927</td>
+<td>3.694</td>
+</tr>
+<tr>
+<td>5</td>
+<td>3.927</td>
+<td>3.811</td>
+</tr>
+<tr>
+<td>4</td>
+<td>3.142</td>
+<td>3.476</td>
+</tr>
+</tbody>
+</table>
+<p>Số đo dao động quanh giá trị thật dù bánh quay đều tuyệt đối. Cách đo giờ với 5 cạnh trong 21.6 ms cho <span class="arithmatex">\(\frac{5\cdot0.015708}{0.0216}=3.636\)</span> rad/s ngay lần đầu.</p>
+<h2 id="bay-hay-gap">8.3.7. Bẫy hay gặp</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tốc độ nhảy giữa vài mức cách đều nhau</td>
+<td>Lượng tử hóa, không phải nhiễu điện</td>
+<td>Khoảng cách giữa các mức bằng đúng <span class="arithmatex">\(\frac{2\pi}{N_eT}\)</span></td>
+</tr>
+<tr>
+<td>Tốc độ thỉnh thoảng vọt lên rồi tụt</td>
+<td>Chia cho <span class="arithmatex">\(T\)</span> danh nghĩa trong khi vòng lặp chạy trễ</td>
+<td>Chia cho <span class="arithmatex">\(\Delta t\)</span> đo được. Repo A làm đúng: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:108</code></td>
+</tr>
+<tr>
+<td>Chỉnh <span class="arithmatex">\(\alpha\)</span> mà kết quả ngược ý</td>
+<td>Có tài liệu viết <span class="arithmatex">\(y=\alpha y_{cũ}+(1-\alpha)\,\text{thô}\)</span></td>
+<td><span class="arithmatex">\(\alpha\)</span> lớn ở sách này là lọc <strong>ít</strong></td>
+</tr>
+<tr>
+<td>Tốc độ kẹt ở số cũ khi bánh dừng</td>
+<td>Cách đo giờ không có cạnh mới nên giữ giá trị cuối</td>
+<td>Phải có nhánh chặn trên <span class="arithmatex">\(\frac{\delta}{t-t_{edge}}\)</span></td>
+</tr>
+</tbody>
+</table>
+<h2 id="tu-kiem-tra">8.3.8. Tự kiểm tra</h2>
+<details>
+<summary>1. Cho vòng điều khiển chạy nhanh gấp đôi, T = 10 ms, vẫn đếm cạnh. Tốc độ đo mịn hơn hay thô hơn?</summary>
+<p>Thô hơn. <span class="arithmatex">\(q=\frac{0.015708}{0.01}=1.571\)</span> rad/s, gấp đôi trước. Mỗi chu kỳ có ít cạnh hơn để đếm. Đổi lại, trễ do lấy trung bình giảm một nửa.</p>
+</details>
+<details>
+<summary>2. Đã 40 ms không có cạnh nào. Bánh có thể đang quay nhanh nhất bao nhiêu?</summary>
+<p><span class="arithmatex">\(\frac{\delta}{0.04}=\frac{0.015708}{0.04}=0.393\)</span> rad/s. Nhanh hơn thì đã phải có một cạnh. Đây là chặn trên, không phải tốc độ thật.</p>
+</details>
+<details>
+<summary>3. Vì sao không lọc thật mạnh, ví dụ α = 0.05, cho số đo đẹp?</summary>
+<p>Trễ thành <span class="arithmatex">\(10+20\cdot\frac{0.95}{0.05}=390\)</span> ms. PID sẽ sửa một sai số của gần nửa giây trước, và vòng kín dễ dao động (bài 8.4). Đồ thị đẹp không có nghĩa là điều khiển tốt.</p>
+</details>
+<details>
+<summary>4. Encoder có gấp đôi số xung. Những con số nào trong bài này thay đổi?</summary>
+<p><span class="arithmatex">\(\delta\)</span> và <span class="arithmatex">\(q\)</span> giảm một nửa, nên nhiễu của cách đếm cạnh giảm khoảng một nửa. Trễ không đổi, vì trễ chỉ phụ thuộc <span class="arithmatex">\(T\)</span> và <span class="arithmatex">\(\alpha\)</span>.</p>
+</details>
+

@@ -1,4 +1,4 @@
-"""Tests of perception_microros.py (chapter 06).
+"""Tests of perception_microros.py (chapters 10 and 21).
 
     python3 -m pytest -q docs/scripts/test_perception_microros.py
 Comparisons with OpenCV are skipped when cv2 is missing.

@@ -1,0 +1,108 @@
+<h1>26.5. C API và C++</h1>
+<h2 id="tai-sao-can">26.5.1. Tại sao cần</h2>
+<p>Python đủ cho gần hết công việc. C++ cần khi: viết plugin <code>ros2_control</code>, vòng điều khiển trên 1 kHz không chấp nhận GIL, hoặc chạy hàng nghìn mô phỏng song song.</p>
+<h2 id="hinh-dung">26.5.2. Hình dung</h2>
+<p>Thư viện là <strong>C thuần</strong>: hai con trỏ, một họ hàm <code>mj_*</code>. Python chỉ là lớp vỏ mỏng, tên hàm giữ nguyên. Học một bên là biết cả hai.</p>
+<pre class="mermaid"><code>flowchart LR
+    X["mj_loadXML"] --&gt; M["mjModel*"] --&gt; D["mj_makeData&lt;br/&gt;mjData*"] --&gt; L["mj_step1&lt;br/&gt;đọc, ghi ctrl&lt;br/&gt;mj_step2"]
+    L --&gt; L
+    L --&gt; E["mj_deleteData&lt;br/&gt;mj_deleteModel"]</code></pre>
+<h2 id="giai-phau">26.5.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Python</th>
+<th>C</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MjModel.from_xml_path(p)</code></td>
+<td><code>mj_loadXML(p, nullptr, err, n)</code></td>
+<td>trả <code>nullptr</code> khi lỗi, đọc <code>err</code></td>
+</tr>
+<tr>
+<td><code>MjData(m)</code></td>
+<td><code>mj_makeData(m)</code></td>
+<td>tự giải phóng bằng <code>mj_deleteData</code></td>
+</tr>
+<tr>
+<td><code>d.joint("j").qpos</code></td>
+<td><code>d-&gt;qpos[m-&gt;jnt_qposadr[id]]</code></td>
+<td><code>id = mj_name2id(...)</code>, <span class="arithmatex">\(-1\)</span> nếu sai tên</td>
+</tr>
+<tr>
+<td><code>MjSpec</code></td>
+<td><code>mjSpec</code>, <code>mjs_*</code></td>
+<td>sửa mô hình bằng code</td>
+</tr>
+<tr>
+<td><code>mujoco.Renderer</code></td>
+<td><code>mjv_updateScene</code>, <code>mjr_render</code></td>
+<td>tự tạo ngữ cảnh OpenGL</td>
+</tr>
+</tbody>
+</table>
+<p>Mảng trong C là row-major, <code>mjtNum</code> là <code>double</code>. Không có kiểm tra biên: chỉ số <span class="arithmatex">\(-1\)</span> ghi đè bộ nhớ hàng xóm.</p>
+<div class="language-cpp highlight"><span class="filename">docs/scripts/mujoco_min.cpp</span>
+<pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a><span class="c1">// Load an MJCF file, run it and read a sensor or a joint: the whole life cycle of the C API.</span>
+</span><span id="__span-8-2"><a href="#__codelineno-8-2" id="__codelineno-8-2" name="__codelineno-8-2"></a><span class="c1">// Builds against the headers and library inside the pip wheel, no separate download:</span>
+</span><span id="__span-8-3"><a href="#__codelineno-8-3" id="__codelineno-8-3" name="__codelineno-8-3"></a><span class="c1">//   MJ=$(python3 -c "import mujoco, pathlib; print(pathlib.Path(mujoco.__file__).parent)")</span>
+</span><span id="__span-8-4"><a href="#__codelineno-8-4" id="__codelineno-8-4" name="__codelineno-8-4"></a><span class="c1">//   g++ -std=c++17 -O2 mujoco_min.cpp -I$MJ/include -L$MJ -l:$(basename $MJ/libmujoco.so.*) -Wl,-rpath,$MJ -o mujoco_min</span>
+</span><span id="__span-8-5"><a href="#__codelineno-8-5" id="__codelineno-8-5" name="__codelineno-8-5"></a><span class="c1">//   ./mujoco_min robot.xml left_wheel_joint 5.0 2.0        # model, joint = actuator name, command, seconds</span>
+</span><span id="__span-8-6"><a href="#__codelineno-8-6" id="__codelineno-8-6" name="__codelineno-8-6"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;mujoco/mujoco.h&gt;</span>
+</span><span id="__span-8-7"><a href="#__codelineno-8-7" id="__codelineno-8-7" name="__codelineno-8-7"></a>
+</span><span id="__span-8-8"><a href="#__codelineno-8-8" id="__codelineno-8-8" name="__codelineno-8-8"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;chrono&gt;</span>
+</span><span id="__span-8-9"><a href="#__codelineno-8-9" id="__codelineno-8-9" name="__codelineno-8-9"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;cstdio&gt;</span>
+</span><span id="__span-8-10"><a href="#__codelineno-8-10" id="__codelineno-8-10" name="__codelineno-8-10"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;cstdlib&gt;</span>
+</span><span id="__span-8-11"><a href="#__codelineno-8-11" id="__codelineno-8-11" name="__codelineno-8-11"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;memory&gt;</span>
+</span><span id="__span-8-12"><a href="#__codelineno-8-12" id="__codelineno-8-12" name="__codelineno-8-12"></a>
+</span><span id="__span-8-13"><a href="#__codelineno-8-13" id="__codelineno-8-13" name="__codelineno-8-13"></a><span class="k">struct</span><span class="w"> </span><span class="nc">Deleter</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-8-14"><a href="#__codelineno-8-14" id="__codelineno-8-14" name="__codelineno-8-14"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="nf">operator</span><span class="p">()(</span><span class="n">mjModel</span><span class="o">*</span><span class="w"> </span><span class="n">m</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">mj_deleteModel</span><span class="p">(</span><span class="n">m</span><span class="p">);</span><span class="w"> </span><span class="p">}</span>
+</span><span id="__span-8-15"><a href="#__codelineno-8-15" id="__codelineno-8-15" name="__codelineno-8-15"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="nf">operator</span><span class="p">()(</span><span class="n">mjData</span><span class="o">*</span><span class="w"> </span><span class="n">d</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">mj_deleteData</span><span class="p">(</span><span class="n">d</span><span class="p">);</span><span class="w"> </span><span class="p">}</span>
+</span><span id="__span-8-16"><a href="#__codelineno-8-16" id="__codelineno-8-16" name="__codelineno-8-16"></a><span class="p">};</span>
+</span><span id="__span-8-17"><a href="#__codelineno-8-17" id="__codelineno-8-17" name="__codelineno-8-17"></a>
+</span><span id="__span-8-18"><a href="#__codelineno-8-18" id="__codelineno-8-18" name="__codelineno-8-18"></a><span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">int</span><span class="w"> </span><span class="n">argc</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="o">**</span><span class="w"> </span><span class="n">argv</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-8-19"><a href="#__codelineno-8-19" id="__codelineno-8-19" name="__codelineno-8-19"></a><span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">argc</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="mi">5</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">"usage: %s model.xml joint command seconds</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+</span><span id="__span-8-20"><a href="#__codelineno-8-20" id="__codelineno-8-20" name="__codelineno-8-20"></a><span class="w">  </span><span class="kt">char</span><span class="w"> </span><span class="n">error</span><span class="p">[</span><span class="mi">1000</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">""</span><span class="p">;</span>
+</span><span id="__span-8-21"><a href="#__codelineno-8-21" id="__codelineno-8-21" name="__codelineno-8-21"></a><span class="w">  </span><span class="n">std</span><span class="o">::</span><span class="n">unique_ptr</span><span class="o">&lt;</span><span class="n">mjModel</span><span class="p">,</span><span class="w"> </span><span class="n">Deleter</span><span class="o">&gt;</span><span class="w"> </span><span class="n">m</span><span class="p">(</span><span class="n">mj_loadXML</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span><span class="w"> </span><span class="nb">nullptr</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">,</span><span class="w"> </span><span class="k">sizeof</span><span class="p">(</span><span class="n">error</span><span class="p">)));</span>
+</span><span id="__span-8-22"><a href="#__codelineno-8-22" id="__codelineno-8-22" name="__codelineno-8-22"></a><span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">m</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">"%s</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">),</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+</span><span id="__span-8-23"><a href="#__codelineno-8-23" id="__codelineno-8-23" name="__codelineno-8-23"></a><span class="w">  </span><span class="n">std</span><span class="o">::</span><span class="n">unique_ptr</span><span class="o">&lt;</span><span class="n">mjData</span><span class="p">,</span><span class="w"> </span><span class="n">Deleter</span><span class="o">&gt;</span><span class="w"> </span><span class="n">d</span><span class="p">(</span><span class="n">mj_makeData</span><span class="p">(</span><span class="n">m</span><span class="p">.</span><span class="n">get</span><span class="p">()));</span>
+</span><span id="__span-8-24"><a href="#__codelineno-8-24" id="__codelineno-8-24" name="__codelineno-8-24"></a>
+</span><span id="__span-8-25"><a href="#__codelineno-8-25" id="__codelineno-8-25" name="__codelineno-8-25"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">joint</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mj_name2id</span><span class="p">(</span><span class="n">m</span><span class="p">.</span><span class="n">get</span><span class="p">(),</span><span class="w"> </span><span class="n">mjOBJ_JOINT</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]);</span><span class="w">         </span><span class="c1">// -1 when the name does not exist</span>
+</span><span id="__span-8-26"><a href="#__codelineno-8-26" id="__codelineno-8-26" name="__codelineno-8-26"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">act</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mj_name2id</span><span class="p">(</span><span class="n">m</span><span class="p">.</span><span class="n">get</span><span class="p">(),</span><span class="w"> </span><span class="n">mjOBJ_ACTUATOR</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]);</span>
+</span><span id="__span-8-27"><a href="#__codelineno-8-27" id="__codelineno-8-27" name="__codelineno-8-27"></a><span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">joint</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="n">act</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">fprintf</span><span class="p">(</span><span class="n">stderr</span><span class="p">,</span><span class="w"> </span><span class="s">"no joint or actuator '%s'</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">argv</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+</span><span id="__span-8-28"><a href="#__codelineno-8-28" id="__codelineno-8-28" name="__codelineno-8-28"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">m</span><span class="o">-&gt;</span><span class="n">jnt_qposadr</span><span class="p">[</span><span class="n">joint</span><span class="p">],</span><span class="w"> </span><span class="n">v</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">m</span><span class="o">-&gt;</span><span class="n">jnt_dofadr</span><span class="p">[</span><span class="n">joint</span><span class="p">];</span><span class="w">       </span><span class="c1">// two different addresses, see 21.1</span>
+</span><span id="__span-8-29"><a href="#__codelineno-8-29" id="__codelineno-8-29" name="__codelineno-8-29"></a>
+</span><span id="__span-8-30"><a href="#__codelineno-8-30" id="__codelineno-8-30" name="__codelineno-8-30"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">t0</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">chrono</span><span class="o">::</span><span class="n">steady_clock</span><span class="o">::</span><span class="n">now</span><span class="p">();</span>
+</span><span id="__span-8-31"><a href="#__codelineno-8-31" id="__codelineno-8-31" name="__codelineno-8-31"></a><span class="w">  </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="n">d</span><span class="o">-&gt;</span><span class="n">time</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">atof</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">4</span><span class="p">]))</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-8-32"><a href="#__codelineno-8-32" id="__codelineno-8-32" name="__codelineno-8-32"></a><span class="w">    </span><span class="n">mj_step1</span><span class="p">(</span><span class="n">m</span><span class="p">.</span><span class="n">get</span><span class="p">(),</span><span class="w"> </span><span class="n">d</span><span class="p">.</span><span class="n">get</span><span class="p">());</span><span class="w">                    </span><span class="c1">// positions, velocities, contacts of THIS instant</span>
+</span><span id="__span-8-33"><a href="#__codelineno-8-33" id="__codelineno-8-33" name="__codelineno-8-33"></a><span class="w">    </span><span class="n">d</span><span class="o">-&gt;</span><span class="n">ctrl</span><span class="p">[</span><span class="n">act</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">atof</span><span class="p">(</span><span class="n">argv</span><span class="p">[</span><span class="mi">3</span><span class="p">]);</span><span class="w">             </span><span class="c1">// a controller goes here: it sees fresh values</span>
+</span><span id="__span-8-34"><a href="#__codelineno-8-34" id="__codelineno-8-34" name="__codelineno-8-34"></a><span class="w">    </span><span class="n">mj_step2</span><span class="p">(</span><span class="n">m</span><span class="p">.</span><span class="n">get</span><span class="p">(),</span><span class="w"> </span><span class="n">d</span><span class="p">.</span><span class="n">get</span><span class="p">());</span><span class="w">                    </span><span class="c1">// actuators, constraint solver, integration</span>
+</span><span id="__span-8-35"><a href="#__codelineno-8-35" id="__codelineno-8-35" name="__codelineno-8-35"></a><span class="w">  </span><span class="p">}</span>
+</span><span id="__span-8-36"><a href="#__codelineno-8-36" id="__codelineno-8-36" name="__codelineno-8-36"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="kt">double</span><span class="w"> </span><span class="n">wall</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">chrono</span><span class="o">::</span><span class="n">duration</span><span class="o">&lt;</span><span class="kt">double</span><span class="o">&gt;</span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">chrono</span><span class="o">::</span><span class="n">steady_clock</span><span class="o">::</span><span class="n">now</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t0</span><span class="p">).</span><span class="n">count</span><span class="p">();</span>
+</span><span id="__span-8-37"><a href="#__codelineno-8-37" id="__codelineno-8-37" name="__codelineno-8-37"></a><span class="w">  </span><span class="n">std</span><span class="o">::</span><span class="n">printf</span><span class="p">(</span><span class="s">"mujoco %d  t %.3f  q %.6f  v %.6f  RTF %.0f</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">mj_version</span><span class="p">(),</span><span class="w"> </span><span class="n">d</span><span class="o">-&gt;</span><span class="n">time</span><span class="p">,</span><span class="w"> </span><span class="n">d</span><span class="o">-&gt;</span><span class="n">qpos</span><span class="p">[</span><span class="n">q</span><span class="p">],</span><span class="w"> </span><span class="n">d</span><span class="o">-&gt;</span><span class="n">qvel</span><span class="p">[</span><span class="n">v</span><span class="p">],</span>
+</span><span id="__span-8-38"><a href="#__codelineno-8-38" id="__codelineno-8-38" name="__codelineno-8-38"></a><span class="w">              </span><span class="n">d</span><span class="o">-&gt;</span><span class="n">time</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">wall</span><span class="p">);</span>
+</span><span id="__span-8-39"><a href="#__codelineno-8-39" id="__codelineno-8-39" name="__codelineno-8-39"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+</span><span id="__span-8-40"><a href="#__codelineno-8-40" id="__codelineno-8-40" name="__codelineno-8-40"></a><span class="p">}</span>
+</span></code></pre></div>
+<p><strong>Mẹo</strong>: wheel của pip đã chứa sẵn header và <code>libmujoco.so</code>. Biên dịch thẳng vào đó, không cần tải bản C++ riêng, và chắc chắn cùng phiên bản với Python.</p>
+<h2 id="vi-du-so">26.5.4. Ví dụ số</h2>
+<p>Xe repo A dựng từ URDF, lệnh bánh trái 5 rad/s trong 2 s:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a>mujoco 3017000  t 2.000  q 9.833072  v 4.956573  RTF 105
+</span></code></pre></div>
+<p>Tốc độ thiếu 0.9 % vì servo tỉ lệ: <span class="arithmatex">\(\omega=\frac{k_v\omega_\text{cmd}-\tau_\text{fric}}{k_v+b}=\frac{2\cdot5-0.03}{2.01}=4.960\)</span> rad/s, phần còn lại là lực kéo bi đỡ. Test so kết quả C++ với Python, khớp dưới <span class="arithmatex">\(10^{-6}\)</span>.</p>
+<h2 id="bay-hay-gap">26.5.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Header một bản, thư viện một bản</strong>: struct lệch, giá trị rác. In <code>mj_version()</code> và so với <code>mjVERSION_HEADER</code>.</li>
+<li><strong><code>-lmujoco</code> không tìm thấy</strong>: wheel chỉ có <code>libmujoco.so.3.17.0</code>. Dùng <code>-l:tên_đầy_đủ</code> như trong file.</li>
+<li><strong>Chia sẻ <code>mjData</code> giữa hai luồng</strong> không khóa: hỏng ngẫu nhiên. <code>mjModel</code> chỉ đọc thì chia sẻ thoải mái.</li>
+</ul>
+<h2 id="tu-kiem-tra">26.5.6. Tự kiểm tra</h2>
+<details>
+<summary>Vì sao chương trình trên dùng <code>mj_step1</code>, <code>mj_step2</code> thay cho <code>mj_step</code>?</summary>
+<p>Để bộ điều khiển đọc <code>qpos</code>, <code>xpos</code>, cảm biến vị trí <strong>đúng thời điểm hiện tại</strong> rồi mới ghi <code>ctrl</code>, không bị trễ một bước. Với RK4 không tách được như vậy, vì RK4 gọi động lực học 4 lần trong một bước.</p>
+</details>
+

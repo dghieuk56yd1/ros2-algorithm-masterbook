@@ -1,0 +1,75 @@
+<h1>32.5. SLAM và costmap</h1>
+<h2 id="dong-vong-odometry-tot-len-thi-cua-so-tim-phai-nho-lai">32.5.1. Đóng vòng: odometry tốt lên thì cửa sổ tìm phải nhỏ lại</h2>
+<p><strong>Mốc</strong>: chỉnh tham số SLAM thuộc khóa học. Chọn chúng <strong>từ sai số odometry đo được</strong> là phần vượt.</p>
+<p>Nguyên lý pose graph và thí nghiệm đóng vòng trên <code>slam_toolbox</code> thật đã có ở <a href="../../bai/dong-vong/">bài 14.5</a>: với tham số repo A, node không đóng vòng lần nào trong phòng 6 × 4 m, hạ <code>loop_search_maximum_distance</code> từ 3.0 (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:39</code>) xuống 1.0 thì đóng được và sai số còn 6 mm.</p>
+<p>Phần mới: cửa sổ khớp scan phải chứa được sai số odometry giữa hai scan, không cần hơn. Scan cách nhau 0.2 m (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:33</code>) hoặc ít nhất 0.5 s (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:25</code>).</p>
+<ul>
+<li>Chạy thường, RPE 7.5 mm mỗi mét: sai số giữa hai scan khoảng 1.5 mm.</li>
+<li>Trượt hoàn toàn trong 0.5 s ở 0.3 m/s: 150 mm. <strong>Đây</strong> mới là số quyết định.</li>
+</ul>
+<p>Cửa sổ rộng <span class="arithmatex">\(W\)</span> quét tới <span class="arithmatex">\(\pm W/2\)</span>, vậy <span class="arithmatex">\(W\ge0.30\)</span> m, thay cho 0.5 (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:46</code>). Số ô quét thô giảm <span class="arithmatex">\((0.5/0.3)^2=2.8\)</span> lần. Chưa chạy.</p>
+<div class="language-yaml highlight"><span class="filename">ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml</span>
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a><span class="c1"># [Đề xuất mới - chưa có trong repo gốc]</span>
+</span><span id="__span-9-2"><a href="#__codelineno-9-2" id="__codelineno-9-2" name="__codelineno-9-2"></a><span class="nt">correlation_search_space_dimension</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.3</span><span class="w">   </span><span class="c1"># &gt;= 2 x quãng trượt lớn nhất giữa hai scan</span>
+</span><span id="__span-9-3"><a href="#__codelineno-9-3" id="__codelineno-9-3" name="__codelineno-9-3"></a><span class="nt">loop_search_maximum_distance</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.0</span><span class="w">         </span><span class="c1"># phòng nhỏ: nếu không, mọi ứng viên đều bị coi là "gần"</span>
+</span></code></pre></div>
+<h2 id="costmap-tu-vi-tri-sang-van-toc">32.5.2. Costmap: từ vị trí sang vận tốc</h2>
+<p><strong>Mốc</strong>: inflation thuộc khóa học (<a href="../../bai/costmap/">bài 15.1</a>, sửa cho repo A ở <a href="../../bai/repo-a-nang-cap/">bài 29.4</a>). Velocity obstacle là phần vượt.</p>
+<p><strong>Tại sao cần.</strong> Costmap là ảnh chụp. Người đi ngang 0.8 m/s, nhanh gấp gần ba lần xe, sẽ ở chỗ khác khi xe tới nơi.</p>
+<p><strong>Dẫn xuất.</strong> Vật ở vị trí tương đối <span class="arithmatex">\(\mathbf p\)</span> (m), vận tốc tương đối <span class="arithmatex">\(\mathbf v_{rel}=\mathbf v_{robot}-\mathbf v_{obs}\)</span>, tổng bán kính <span class="arithmatex">\(\rho\)</span>. Khoảng cách sau <span class="arithmatex">\(t\)</span> giây là <span class="arithmatex">\(|\mathbf p-t\,\mathbf v_{rel}|\)</span>. Đặt bằng <span class="arithmatex">\(\rho\)</span> và bình phương:</p>
+<div class="arithmatex">\[
+|\mathbf v_{rel}|^2t^2-2(\mathbf p\cdot\mathbf v_{rel})\,t+|\mathbf p|^2-\rho^2=0
+\]</div>
+<p>Có nghiệm <span class="arithmatex">\(t\ge0\)</span> khi và chỉ khi <span class="arithmatex">\(\mathbf p\cdot\mathbf v_{rel}&gt;0\)</span> và biệt thức không âm. Tập <span class="arithmatex">\(\mathbf v_{rel}\)</span> như vậy là một <strong>nón</strong> quanh hướng <span class="arithmatex">\(\mathbf p\)</span>, nửa góc <span class="arithmatex">\(\arcsin(\rho/|\mathbf p|)\)</span>: đó là velocity obstacle. Chọn vận tốc ngoài nón là chắc chắn không va, nếu vật giữ nguyên vận tốc.</p>
+<p>Với MPPI không cần dựng nón. Mỗi quỹ đạo mẫu đã có thời gian, chỉ cần tính khoảng cách tới <strong>chỗ vật sẽ ở lúc đó</strong>:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/amr_upgrades_lab.py</span>
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">time_to_collision</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">v_rel</span><span class="p">,</span> <span class="n">reach</span><span class="p">):</span>
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a><span class="w">    </span><span class="sd">"""First t &gt;= 0 at which |p - t v_rel| = reach, or inf. p: obstacle seen from the robot [m],</span>
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a><span class="sd">    v_rel = v_robot - v_obstacle [m/s], reach: sum of both radii [m]. All in the same frame."""</span>
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a>    <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">v_rel</span> <span class="o">@</span> <span class="n">v_rel</span><span class="p">,</span> <span class="n">p</span> <span class="o">@</span> <span class="n">v_rel</span><span class="p">,</span> <span class="n">p</span> <span class="o">@</span> <span class="n">p</span> <span class="o">-</span> <span class="n">reach</span> <span class="o">**</span> <span class="mi">2</span>
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a>    <span class="k">if</span> <span class="n">c</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a>        <span class="k">return</span> <span class="mf">0.0</span>
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a>    <span class="n">disc</span> <span class="o">=</span> <span class="n">b</span> <span class="o">*</span> <span class="n">b</span> <span class="o">-</span> <span class="n">a</span> <span class="o">*</span> <span class="n">c</span>
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span> <span class="k">if</span> <span class="n">b</span> <span class="o">&lt;=</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">disc</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">c</span> <span class="o">/</span> <span class="p">(</span><span class="n">b</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">disc</span><span class="p">))</span>      <span class="c1"># stable form of (b - sqrt) / a</span>
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a>
+</span><span id="__span-10-10"><a href="#__codelineno-10-10" id="__codelineno-10-10" name="__codelineno-10-10"></a>
+</span><span id="__span-10-11"><a href="#__codelineno-10-11" id="__codelineno-10-11" name="__codelineno-10-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">moving_clearance</span><span class="p">(</span><span class="n">centre</span><span class="p">,</span> <span class="n">vel</span><span class="p">,</span> <span class="n">radius</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-10-12"><a href="#__codelineno-10-12" id="__codelineno-10-12" name="__codelineno-10-12"></a><span class="w">    </span><span class="sd">"""Distance field for sampled trajectories: column k of the samples is the time (k + 1) dt."""</span>
+</span><span id="__span-10-13"><a href="#__codelineno-10-13" id="__codelineno-10-13" name="__codelineno-10-13"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">d</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">):</span>
+</span><span id="__span-10-14"><a href="#__codelineno-10-14" id="__codelineno-10-14" name="__codelineno-10-14"></a>        <span class="n">t</span> <span class="o">=</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">shape</span><span class="p">(</span><span class="n">x</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-10-15"><a href="#__codelineno-10-15" id="__codelineno-10-15" name="__codelineno-10-15"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">centre</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">vel</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">t</span><span class="p">,</span> <span class="n">y</span> <span class="o">-</span> <span class="n">centre</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">vel</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">t</span><span class="p">)</span> <span class="o">-</span> <span class="n">radius</span>
+</span><span id="__span-10-16"><a href="#__codelineno-10-16" id="__codelineno-10-16" name="__codelineno-10-16"></a>    <span class="k">return</span> <span class="n">d</span>
+</span></code></pre></div>
+<p><strong>Kết quả</strong> (người 0.20 m, 0.8 m/s, cắt ngang đường xe 0.30 m/s, 9 thời điểm × 2 seed):</p>
+<table>
+<thead>
+<tr>
+<th>MPPI thấy</th>
+<th>Va chạm</th>
+<th>Khoảng hở nhỏ nhất</th>
+<th>Thời gian</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>vị trí hiện tại (costmap)</td>
+<td><strong>17/18</strong></td>
+<td></td>
+<td>14.2 s</td>
+</tr>
+<tr>
+<td>vị trí ngoại suy</td>
+<td><strong>0/18</strong></td>
+<td>55 mm</td>
+<td>15.2 s</td>
+</tr>
+</tbody>
+</table>
+<p>Thời điểm được chọn để va chạm chắc xảy ra nếu xe không phản ứng, và người không né. Ngoài đời tỉ lệ thấp hơn nhiều, nhưng hiệu số là thật.</p>
+<p><strong>Chi phí</strong>: một phép trừ cho mỗi điểm mẫu. <strong>Phần khó</strong> là có được vận tốc vật: phải nhóm điểm LiDAR và theo dõi (Kalman mỗi vật). LiDAR của repo quay cỡ 5 đến 6 Hz, người đi 0.15 m giữa hai vòng.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Đo vận tốc người sai 0.2 m/s. Ngoại suy 2 s thì vị trí sai bao nhiêu, và nên làm gì?</summary>
+<p>0.4 m, bằng đúng tổng bán kính 0.38 m: dự đoán ở cuối tầm nhìn gần như vô nghĩa. Nới bán kính theo thời gian, <span class="arithmatex">\(\rho(t)=\rho_0+k\sigma_vt\)</span>, và cắt ngoại suy ở khoảng 1 đến 1.5 s.</p>
+</details>
+

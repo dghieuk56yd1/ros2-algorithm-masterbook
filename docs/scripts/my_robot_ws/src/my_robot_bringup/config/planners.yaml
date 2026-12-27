@@ -1,0 +1,26 @@
+# Three planners side by side, to compare them: nav.launch.py more:=<this file>, then ros2 run my_robot_apps plans
+planner_server:
+  ros__parameters:
+    planner_plugins: [GridBased, Smac2D, Hybrid]
+    Smac2D:                                 # A* over 8 neighbours that takes the cost of cells into account
+      plugin: nav2_smac_planner/SmacPlanner2D
+      tolerance: 0.25
+      allow_unknown: true
+      max_iterations: 1000000
+      max_planning_time: 2.0                # s
+      cost_travel_multiplier: 2.0           # higher: farther from walls
+    Hybrid:                                 # Hybrid A*: for a vehicle that cannot turn on the spot
+      plugin: nav2_smac_planner/SmacPlannerHybrid
+      tolerance: 0.25
+      allow_unknown: true
+      max_iterations: 1000000
+      max_planning_time: 3.0
+      motion_model_for_search: DUBIN        # forward only; REEDS_SHEPP may reverse
+      angle_quantization_bins: 72
+      minimum_turning_radius: 0.40          # m
+      cost_penalty: 2.0
+      non_straight_penalty: 1.2
+      change_penalty: 0.0
+      analytic_expansion_ratio: 3.5
+      analytic_expansion_max_length: 3.0
+      smooth_path: true

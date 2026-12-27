@@ -1,0 +1,203 @@
+<h1>19.8. Chọn thuật toán theo phần cứng</h1>
+<p><strong>Theo bài toán IK:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Tình huống</th>
+<th>Phương pháp</th>
+<th>Lý do</th>
+<th>Cẩn thận</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tay phẳng, tay 6 khớp cổ tay cầu</td>
+<td>Giải tích</td>
+<td>Mọi nghiệm, <span class="arithmatex">\(O(1)\)</span></td>
+<td>Phải tự lọc giới hạn khớp, tự chọn nghiệm</td>
+</tr>
+<tr>
+<td>Một đích, không có công thức</td>
+<td>LM, khởi động lại ngẫu nhiên</td>
+<td>100 % số đích trong thí nghiệm 17.5</td>
+<td>Đích ngoài tầm: LM trả điểm gần nhất, phải kiểm tra sai số</td>
+</tr>
+<tr>
+<td>Vòng điều khiển vận tốc (servo, IBVS)</td>
+<td>DLS + giới hạn khớp bằng cách bỏ cột</td>
+<td>Bước luôn bị chặn bởi <span class="arithmatex">\(\frac{\lVert\mathbf v\rVert}{2\lambda}\)</span></td>
+<td>Lệch đường khi gần kỳ dị</td>
+</tr>
+<tr>
+<td>Bám đường chính xác</td>
+<td>CLIK với pseudo-inverse, <strong>chậm lại dọc đường</strong></td>
+<td>0.44 mm so với 53 đến 62 mm</td>
+<td>Tốn thêm thời gian; vẫn cần DLS làm lưới an toàn</td>
+</tr>
+<tr>
+<td>Thừa khớp</td>
+<td>Thêm chiếu null space</td>
+<td>Xa giới hạn khớp mà kẹp đứng yên</td>
+<td>Chiếu bằng <span class="arithmatex">\(\mathbf J^\#\)</span>, không bằng bản có damping</td>
+</tr>
+<tr>
+<td>Tay 5 khớp</td>
+<td>Chỉ vị trí, thêm góc <span class="arithmatex">\(\varphi\)</span> nếu còn thừa</td>
+<td>Không đạt được tư thế 6 chiều bất kỳ</td>
+<td>Đừng đưa đủ 6 hàng vào <span class="arithmatex">\(\mathbf J\)</span></td>
+</tr>
+<tr>
+<td>Vi điều khiển, không có thư viện ma trận</td>
+<td>Transpose</td>
+<td>Không nghịch đảo ma trận</td>
+<td>Chậm: 32 vòng so với 5</td>
+</tr>
+<tr>
+<td>Có vật cản</td>
+<td>Planner (MoveIt), IK chỉ là bước con</td>
+<td>IK không biết vật cản</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Theo CPU, tần số và RAM.</strong> Số phép nhân đếm tay cho tay 5 khớp: mỗi khớp 18 phép cho Rodrigues, 36 cho ghép hai phép biến đổi, 15 cho một cột <span class="arithmatex">\(\mathbf J\)</span>; RNEA khoảng 153 phép mỗi khớp. Cột ESP32 là <strong>ước lượng, chưa đo</strong>, cùng giả định với <a href="../../bai/chon-bo-loc/">bài 13.9</a>: 10 chu kỳ máy mỗi phép nhân <code>float32</code>, 240 MHz. Cột Python đo trên Xeon 2.8 GHz với code của chương.</p>
+<table>
+<thead>
+<tr>
+<th>Thuật toán</th>
+<th>Phép nhân</th>
+<th>ESP32 (ước lượng)</th>
+<th>Python, đo</th>
+<th>RAM <code>float32</code></th>
+<th>Tần số hợp lý</th>
+<th>Nơi chạy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Odometry mọi loại đế</td>
+<td>dưới 20</td>
+<td>dưới 1 µs</td>
+<td></td>
+<td>dưới 100 B</td>
+<td>50-1000 Hz</td>
+<td>MCU bất kỳ</td>
+</tr>
+<tr>
+<td>IK giải tích</td>
+<td>khoảng 20, thêm 6 hàm lượng giác</td>
+<td>khoảng 10 µs</td>
+<td>8 µs</td>
+<td>dưới 100 B</td>
+<td>đến 1 kHz</td>
+<td>MCU có FPU</td>
+</tr>
+<tr>
+<td>FK và <span class="arithmatex">\(\mathbf J\)</span></td>
+<td>345</td>
+<td>14 µs</td>
+<td>263 µs</td>
+<td>0.4 kB</td>
+<td>đến 1 kHz</td>
+<td>MCU có FPU, PC</td>
+</tr>
+<tr>
+<td>Một bước DLS</td>
+<td>400</td>
+<td>17 µs</td>
+<td>280 µs</td>
+<td>0.5 kB</td>
+<td>50-500 Hz</td>
+<td>MCU có FPU, PC</td>
+</tr>
+<tr>
+<td>Transpose, 32 vòng (trung vị)</td>
+<td>12 800</td>
+<td>0.5 ms</td>
+<td></td>
+<td>0.5 kB</td>
+<td>10-100 Hz</td>
+<td>MCU không có thư viện ma trận</td>
+</tr>
+<tr>
+<td>LM, 15 vòng (95 %)</td>
+<td>8 700</td>
+<td>0.4 ms</td>
+<td>1.8 ms cho 3 vòng</td>
+<td>0.6 kB</td>
+<td>theo yêu cầu</td>
+<td>PC; MCU nếu chấp nhận thời gian không cố định</td>
+</tr>
+<tr>
+<td>SVD của <span class="arithmatex">\(\mathbf J\)</span> (<span class="arithmatex">\(3\times4\)</span>)</td>
+<td>khoảng 1000</td>
+<td>40 µs</td>
+<td>7 µs (LAPACK)</td>
+<td>0.3 kB</td>
+<td>giám sát 10 Hz</td>
+<td>PC</td>
+</tr>
+<tr>
+<td>RNEA</td>
+<td>765</td>
+<td>32 µs</td>
+<td>1.5 ms</td>
+<td>1 kB</td>
+<td>100-1000 Hz</td>
+<td>PC realtime, MCU có FPU</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\mathbf M(\mathbf q)\)</span> và giải bài toán thuận</td>
+<td>3900</td>
+<td>0.16 ms</td>
+<td>7.1 ms</td>
+<td>1.2 kB</td>
+<td>1 kHz trong mô phỏng</td>
+<td>PC</td>
+</tr>
+</tbody>
+</table>
+<p>Thư viện C nhanh hơn numpy hàng trăm lần: <code>mj_inverse</code> của MuJoCo tính cùng bài toán RNEA này trong 3.2 µs. Python đủ cho IBVS 30 Hz, không đủ cho Computed Torque từ 500 Hz.</p>
+<p><strong>Theo môi trường:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Hoàn cảnh</th>
+<th>Chọn</th>
+<th>Tránh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tay nhỏ, servo RC, lệnh góc 50 Hz như repo C</td>
+<td>IK trên PC, gửi góc; bù trọng lực tĩnh (<span class="arithmatex">\(\pi_4,\pi_5\)</span>)</td>
+<td>Computed Torque: servo RC không nhận lệnh mô-men</td>
+</tr>
+<tr>
+<td>Cobot có cảm biến mô-men, 1 kHz</td>
+<td>RNEA bằng C++ trên PC realtime, nhận dạng <span class="arithmatex">\(\boldsymbol\pi\)</span> bằng quỹ đạo kích thích</td>
+<td>Quán tính lấy từ CAD chưa kiểm</td>
+</tr>
+<tr>
+<td>Trong nhà, sàn phẳng, lối đi rộng</td>
+<td>Đế vi sai</td>
+<td>Skid-steer: hao pin, hỏng sàn</td>
+</tr>
+<tr>
+<td>Khe hẹp, cần đi ngang</td>
+<td>Mecanum hoặc omni, thêm IMU</td>
+<td>Sàn có rãnh, bụi, dốc</td>
+</tr>
+<tr>
+<td>Ngoài trời, sàn gồ ghề</td>
+<td>Skid-steer, <span class="arithmatex">\(B/L\)</span> nhỏ, trọng tâm lệch về một trục, gyro để đo <span class="arithmatex">\(\chi\)</span></td>
+<td>Tin góc quay từ encoder</td>
+</tr>
+<tr>
+<td>Quãng dài, tốc độ cao</td>
+<td>Ackermann</td>
+<td>Planner cho phép quay tại chỗ</td>
+</tr>
+</tbody>
+</table>
+

@@ -1,0 +1,144 @@
+<h1>3.7. Action: việc dài, hủy được</h1>
+<h2 id="tai-sao-can">3.7.1. Tại sao cần</h2>
+<p>"Đi thẳng 2 m" mất 10 giây. Trong lúc đó cần biết đi được bao nhiêu, cần hủy được, và cần một kết luận rõ ràng: xong, bị hủy, hay bỏ cuộc. Nav2 và MoveIt 2 đều nhận việc theo cách này, nên hiểu action ở đây là hiểu cách nói chuyện với chúng.</p>
+<h2 id="hinh-dung">3.7.2. Hình dung</h2>
+<p>Action là <strong>gọi xe công nghệ</strong>: đặt chuyến, tài xế nhận hoặc từ chối, xem xe trên bản đồ, hủy được, cuối cùng có trạng thái chuyến đi.</p>
+<pre class="mermaid"><code>stateDiagram-v2
+    [*] --&gt; Rejected: goal_callback trả REJECT
+    [*] --&gt; Executing: ACCEPT
+    Executing --&gt; Succeeded: succeed()
+    Executing --&gt; Aborted: abort()
+    Executing --&gt; Canceling: client xin hủy
+    Canceling --&gt; Canceled: canceled()
+    Rejected --&gt; [*]
+    Succeeded --&gt; [*]
+    Aborted --&gt; [*]
+    Canceled --&gt; [*]</code></pre>
+<h2 id="giai-phau">3.7.3. Giải phẫu</h2>
+<p><strong>Định nghĩa kiểu.</strong> Ba phần, ngăn bằng <code>---</code>: goal, result, feedback.</p>
+<div class="language-text highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot_interfaces/action/DriveDistance.action</span>
+<pre><span></span><code><span id="__span-20-1"><a href="#__codelineno-20-1" id="__codelineno-20-1" name="__codelineno-20-1"></a>float64 distance     # m, negative drives backwards
+</span><span id="__span-20-2"><a href="#__codelineno-20-2" id="__codelineno-20-2" name="__codelineno-20-2"></a>float64 speed        # m/s, 0 &lt; speed &lt;= 0.4
+</span><span id="__span-20-3"><a href="#__codelineno-20-3" id="__codelineno-20-3" name="__codelineno-20-3"></a>---
+</span><span id="__span-20-4"><a href="#__codelineno-20-4" id="__codelineno-20-4" name="__codelineno-20-4"></a>float64 travelled    # m
+</span><span id="__span-20-5"><a href="#__codelineno-20-5" id="__codelineno-20-5" name="__codelineno-20-5"></a>---
+</span><span id="__span-20-6"><a href="#__codelineno-20-6" id="__codelineno-20-6" name="__codelineno-20-6"></a>float64 travelled    # m
+</span></code></pre></div>
+<p>File này được <strong>sinh code</strong> cho Python và C++ lúc build, việc mà package <code>ament_python</code> không làm được. Nên kiểu riêng luôn nằm trong một package <code>ament_cmake</code> riêng:</p>
+<div class="language-cmake highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot_interfaces/CMakeLists.txt</span>
+<pre><span></span><code><span id="__span-21-1"><a href="#__codelineno-21-1" id="__codelineno-21-1" name="__codelineno-21-1"></a><span class="nb">cmake_minimum_required</span><span class="p">(</span><span class="s">VERSION</span><span class="w"> </span><span class="s">3.8</span><span class="p">)</span>
+</span><span id="__span-21-2"><a href="#__codelineno-21-2" id="__codelineno-21-2" name="__codelineno-21-2"></a><span class="nb">project</span><span class="p">(</span><span class="s">my_robot_interfaces</span><span class="p">)</span>
+</span><span id="__span-21-3"><a href="#__codelineno-21-3" id="__codelineno-21-3" name="__codelineno-21-3"></a>
+</span><span id="__span-21-4"><a href="#__codelineno-21-4" id="__codelineno-21-4" name="__codelineno-21-4"></a><span class="nb">find_package</span><span class="p">(</span><span class="s">ament_cmake</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
+</span><span id="__span-21-5"><a href="#__codelineno-21-5" id="__codelineno-21-5" name="__codelineno-21-5"></a><span class="nb">find_package</span><span class="p">(</span><span class="s">rosidl_default_generators</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
+</span><span id="__span-21-6"><a href="#__codelineno-21-6" id="__codelineno-21-6" name="__codelineno-21-6"></a>
+</span><span id="__span-21-7"><a href="#__codelineno-21-7" id="__codelineno-21-7" name="__codelineno-21-7"></a><span class="nb">rosidl_generate_interfaces</span><span class="p">(</span><span class="o">${</span><span class="nv">PROJECT_NAME</span><span class="o">}</span>
+</span><span id="__span-21-8"><a href="#__codelineno-21-8" id="__codelineno-21-8" name="__codelineno-21-8"></a><span class="w">  </span><span class="s2">"action/DriveDistance.action"</span>
+</span><span id="__span-21-9"><a href="#__codelineno-21-9" id="__codelineno-21-9" name="__codelineno-21-9"></a><span class="p">)</span>
+</span><span id="__span-21-10"><a href="#__codelineno-21-10" id="__codelineno-21-10" name="__codelineno-21-10"></a>
+</span><span id="__span-21-11"><a href="#__codelineno-21-11" id="__codelineno-21-11" name="__codelineno-21-11"></a><span class="nb">ament_export_dependencies</span><span class="p">(</span><span class="s">rosidl_default_runtime</span><span class="p">)</span>
+</span><span id="__span-21-12"><a href="#__codelineno-21-12" id="__codelineno-21-12" name="__codelineno-21-12"></a><span class="nb">ament_package</span><span class="p">()</span>
+</span></code></pre></div>
+<p><code>package.xml</code> của nó phải có dòng <code>&lt;member_of_group&gt;rosidl_interface_packages&lt;/member_of_group&gt;</code>. Tên file viết hoa kiểu <code>DriveDistance</code>, tên trường viết thường.</p>
+<p><strong>Server.</strong> Khai báo và quyết định nhận việc:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/drive_distance.py</span>
+<pre><span></span><code><span id="__span-22-1"><a href="#__codelineno-22-1" id="__codelineno-22-1" name="__codelineno-22-1"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-22-2"><a href="#__codelineno-22-2" id="__codelineno-22-2" name="__codelineno-22-2"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="s2">"drive_distance"</span><span class="p">)</span>
+</span><span id="__span-22-3"><a href="#__codelineno-22-3" id="__codelineno-22-3" name="__codelineno-22-3"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pose</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">busy</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">False</span>
+</span><span id="__span-22-4"><a href="#__codelineno-22-4" id="__codelineno-22-4" name="__codelineno-22-4"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pub</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">create_publisher</span><span class="p">(</span><span class="n">Twist</span><span class="p">,</span> <span class="s2">"cmd_vel_in"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-22-5"><a href="#__codelineno-22-5" id="__codelineno-22-5" name="__codelineno-22-5"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">create_subscription</span><span class="p">(</span><span class="n">Odometry</span><span class="p">,</span> <span class="s2">"odom"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">on_odom</span><span class="p">,</span> <span class="n">qos_profile_sensor_data</span><span class="p">)</span>
+</span><span id="__span-22-6"><a href="#__codelineno-22-6" id="__codelineno-22-6" name="__codelineno-22-6"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">server</span> <span class="o">=</span> <span class="n">ActionServer</span><span class="p">(</span>
+</span><span id="__span-22-7"><a href="#__codelineno-22-7" id="__codelineno-22-7" name="__codelineno-22-7"></a>            <span class="bp">self</span><span class="p">,</span> <span class="n">DriveDistance</span><span class="p">,</span> <span class="s2">"drive_distance"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">execute</span><span class="p">,</span>
+</span><span id="__span-22-8"><a href="#__codelineno-22-8" id="__codelineno-22-8" name="__codelineno-22-8"></a>            <span class="n">goal_callback</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">on_goal</span><span class="p">,</span> <span class="n">cancel_callback</span><span class="o">=</span><span class="k">lambda</span> <span class="n">goal</span><span class="p">:</span> <span class="n">CancelResponse</span><span class="o">.</span><span class="n">ACCEPT</span><span class="p">,</span>
+</span><span id="__span-22-9"><a href="#__codelineno-22-9" id="__codelineno-22-9" name="__codelineno-22-9"></a>            <span class="n">callback_group</span><span class="o">=</span><span class="n">ReentrantCallbackGroup</span><span class="p">())</span>         <span class="c1"># a cancel must get in while execute() runs</span>
+</span><span id="__span-22-10"><a href="#__codelineno-22-10" id="__codelineno-22-10" name="__codelineno-22-10"></a>
+</span><span id="__span-22-11"><a href="#__codelineno-22-11" id="__codelineno-22-11" name="__codelineno-22-11"></a>
+</span><span id="__span-22-12"><a href="#__codelineno-22-12" id="__codelineno-22-12" name="__codelineno-22-12"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_goal</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">goal</span><span class="p">):</span>
+</span><span id="__span-22-13"><a href="#__codelineno-22-13" id="__codelineno-22-13" name="__codelineno-22-13"></a>        <span class="n">valid</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">goal</span><span class="o">.</span><span class="n">distance</span><span class="p">)</span> <span class="ow">and</span> <span class="mi">0</span> <span class="o">&lt;</span> <span class="n">goal</span><span class="o">.</span><span class="n">speed</span> <span class="o">&lt;=</span> <span class="mf">0.4</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">pose</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+</span><span id="__span-22-14"><a href="#__codelineno-22-14" id="__codelineno-22-14" name="__codelineno-22-14"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">busy</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">valid</span><span class="p">:</span>
+</span><span id="__span-22-15"><a href="#__codelineno-22-15" id="__codelineno-22-15" name="__codelineno-22-15"></a>            <span class="k">return</span> <span class="n">GoalResponse</span><span class="o">.</span><span class="n">REJECT</span>                      <span class="c1"># say no now, not half way</span>
+</span><span id="__span-22-16"><a href="#__codelineno-22-16" id="__codelineno-22-16" name="__codelineno-22-16"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">busy</span> <span class="o">=</span> <span class="kc">True</span>
+</span><span id="__span-22-17"><a href="#__codelineno-22-17" id="__codelineno-22-17" name="__codelineno-22-17"></a>        <span class="k">return</span> <span class="n">GoalResponse</span><span class="o">.</span><span class="n">ACCEPT</span>
+</span></code></pre></div>
+<p><strong>Thực hiện.</strong> Hàm <code>execute</code> chạy suốt 10 giây, trái với luật "callback phải ngắn". Vì vậy node này cần nhiều thread: một thread chạy <code>execute</code>, thread khác vẫn nhận <code>/odom</code> và lệnh hủy.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/drive_distance.py</span>
+<pre><span></span><code><span id="__span-23-1"><a href="#__codelineno-23-1" id="__codelineno-23-1" name="__codelineno-23-1"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">execute</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">handle</span><span class="p">):</span>
+</span><span id="__span-23-2"><a href="#__codelineno-23-2" id="__codelineno-23-2" name="__codelineno-23-2"></a>        <span class="n">goal</span><span class="p">,</span> <span class="n">start</span> <span class="o">=</span> <span class="n">handle</span><span class="o">.</span><span class="n">request</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">pose</span>
+</span><span id="__span-23-3"><a href="#__codelineno-23-3" id="__codelineno-23-3" name="__codelineno-23-3"></a>        <span class="n">result</span><span class="p">,</span> <span class="n">feedback</span> <span class="o">=</span> <span class="n">DriveDistance</span><span class="o">.</span><span class="n">Result</span><span class="p">(),</span> <span class="n">DriveDistance</span><span class="o">.</span><span class="n">Feedback</span><span class="p">()</span>
+</span><span id="__span-23-4"><a href="#__codelineno-23-4" id="__codelineno-23-4" name="__codelineno-23-4"></a>        <span class="n">best</span><span class="p">,</span> <span class="n">best_time</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+</span><span id="__span-23-5"><a href="#__codelineno-23-5" id="__codelineno-23-5" name="__codelineno-23-5"></a>        <span class="k">try</span><span class="p">:</span>
+</span><span id="__span-23-6"><a href="#__codelineno-23-6" id="__codelineno-23-6" name="__codelineno-23-6"></a>            <span class="k">while</span> <span class="n">rclpy</span><span class="o">.</span><span class="n">ok</span><span class="p">():</span>
+</span><span id="__span-23-7"><a href="#__codelineno-23-7" id="__codelineno-23-7" name="__codelineno-23-7"></a>                <span class="n">travelled</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">dist</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pose</span><span class="p">,</span> <span class="n">start</span><span class="p">)</span>
+</span><span id="__span-23-8"><a href="#__codelineno-23-8" id="__codelineno-23-8" name="__codelineno-23-8"></a>                <span class="n">left</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">goal</span><span class="o">.</span><span class="n">distance</span><span class="p">)</span> <span class="o">-</span> <span class="n">travelled</span>
+</span><span id="__span-23-9"><a href="#__codelineno-23-9" id="__codelineno-23-9" name="__codelineno-23-9"></a>                <span class="n">result</span><span class="o">.</span><span class="n">travelled</span> <span class="o">=</span> <span class="n">feedback</span><span class="o">.</span><span class="n">travelled</span> <span class="o">=</span> <span class="n">travelled</span>
+</span><span id="__span-23-10"><a href="#__codelineno-23-10" id="__codelineno-23-10" name="__codelineno-23-10"></a>                <span class="k">if</span> <span class="n">left</span> <span class="o">&lt;=</span> <span class="n">TOLERANCE</span><span class="p">:</span>
+</span><span id="__span-23-11"><a href="#__codelineno-23-11" id="__codelineno-23-11" name="__codelineno-23-11"></a>                    <span class="n">handle</span><span class="o">.</span><span class="n">succeed</span><span class="p">()</span>
+</span><span id="__span-23-12"><a href="#__codelineno-23-12" id="__codelineno-23-12" name="__codelineno-23-12"></a>                    <span class="k">return</span> <span class="n">result</span>
+</span><span id="__span-23-13"><a href="#__codelineno-23-13" id="__codelineno-23-13" name="__codelineno-23-13"></a>                <span class="k">if</span> <span class="n">handle</span><span class="o">.</span><span class="n">is_cancel_requested</span><span class="p">:</span>
+</span><span id="__span-23-14"><a href="#__codelineno-23-14" id="__codelineno-23-14" name="__codelineno-23-14"></a>                    <span class="n">handle</span><span class="o">.</span><span class="n">canceled</span><span class="p">()</span>
+</span><span id="__span-23-15"><a href="#__codelineno-23-15" id="__codelineno-23-15" name="__codelineno-23-15"></a>                    <span class="k">return</span> <span class="n">result</span>
+</span><span id="__span-23-16"><a href="#__codelineno-23-16" id="__codelineno-23-16" name="__codelineno-23-16"></a>                <span class="k">if</span> <span class="n">travelled</span> <span class="o">&gt;</span> <span class="n">best</span> <span class="o">+</span> <span class="n">TOLERANCE</span><span class="p">:</span>
+</span><span id="__span-23-17"><a href="#__codelineno-23-17" id="__codelineno-23-17" name="__codelineno-23-17"></a>                    <span class="n">best</span><span class="p">,</span> <span class="n">best_time</span> <span class="o">=</span> <span class="n">travelled</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+</span><span id="__span-23-18"><a href="#__codelineno-23-18" id="__codelineno-23-18" name="__codelineno-23-18"></a>                <span class="k">elif</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span> <span class="o">-</span> <span class="n">best_time</span> <span class="o">&gt;</span> <span class="n">STUCK</span><span class="p">:</span>
+</span><span id="__span-23-19"><a href="#__codelineno-23-19" id="__codelineno-23-19" name="__codelineno-23-19"></a>                    <span class="n">handle</span><span class="o">.</span><span class="n">abort</span><span class="p">()</span>                          <span class="c1"># blocked, or odometry died</span>
+</span><span id="__span-23-20"><a href="#__codelineno-23-20" id="__codelineno-23-20" name="__codelineno-23-20"></a>                    <span class="k">return</span> <span class="n">result</span>
+</span><span id="__span-23-21"><a href="#__codelineno-23-21" id="__codelineno-23-21" name="__codelineno-23-21"></a>                <span class="n">cmd</span> <span class="o">=</span> <span class="n">Twist</span><span class="p">()</span>
+</span><span id="__span-23-22"><a href="#__codelineno-23-22" id="__codelineno-23-22" name="__codelineno-23-22"></a>                <span class="n">cmd</span><span class="o">.</span><span class="n">linear</span><span class="o">.</span><span class="n">x</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">copysign</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">goal</span><span class="o">.</span><span class="n">speed</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">DECEL</span> <span class="o">*</span> <span class="n">left</span><span class="p">)),</span> <span class="n">goal</span><span class="o">.</span><span class="n">distance</span><span class="p">)</span>
+</span><span id="__span-23-23"><a href="#__codelineno-23-23" id="__codelineno-23-23" name="__codelineno-23-23"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">pub</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="n">cmd</span><span class="p">)</span>
+</span><span id="__span-23-24"><a href="#__codelineno-23-24" id="__codelineno-23-24" name="__codelineno-23-24"></a>                <span class="n">handle</span><span class="o">.</span><span class="n">publish_feedback</span><span class="p">(</span><span class="n">feedback</span><span class="p">)</span>
+</span><span id="__span-23-25"><a href="#__codelineno-23-25" id="__codelineno-23-25" name="__codelineno-23-25"></a>                <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="n">PERIOD</span><span class="p">)</span>
+</span><span id="__span-23-26"><a href="#__codelineno-23-26" id="__codelineno-23-26" name="__codelineno-23-26"></a>            <span class="k">return</span> <span class="n">result</span>
+</span><span id="__span-23-27"><a href="#__codelineno-23-27" id="__codelineno-23-27" name="__codelineno-23-27"></a>        <span class="k">finally</span><span class="p">:</span>                                            <span class="c1"># every way out ends with a stop</span>
+</span><span id="__span-23-28"><a href="#__codelineno-23-28" id="__codelineno-23-28" name="__codelineno-23-28"></a>            <span class="k">if</span> <span class="n">rclpy</span><span class="o">.</span><span class="n">ok</span><span class="p">():</span>                                  <span class="c1"># after Ctrl+C nothing can be sent any more</span>
+</span><span id="__span-23-29"><a href="#__codelineno-23-29" id="__codelineno-23-29" name="__codelineno-23-29"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">pub</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="n">Twist</span><span class="p">())</span>
+</span><span id="__span-23-30"><a href="#__codelineno-23-30" id="__codelineno-23-30" name="__codelineno-23-30"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">busy</span> <span class="o">=</span> <span class="kc">False</span>
+</span></code></pre></div>
+<p>Tốc độ lệnh là <span class="arithmatex">\(\min(v_{goal},\ \sqrt{2\,a\,\ell})\)</span>, với <span class="arithmatex">\(\ell\)</span> (m) là quãng còn lại và <span class="arithmatex">\(a=0.3\)</span> m/s². Đây là công thức quãng phanh <span class="arithmatex">\(v^2=2a\ell\)</span> ở 3.3, đọc ngược: còn <span class="arithmatex">\(\ell\)</span> mét thì chạy nhanh nhất bao nhiêu để vẫn kịp dừng. Xe tự chậm dần khi gần tới.</p>
+<p>Bốn lối ra khỏi vòng lặp: tới nơi, bị hủy, kẹt quá 3 s, tắt chương trình. Khối <code>finally</code> bảo đảm lối nào cũng qua lệnh dừng.</p>
+<h2 id="vi-du-tung-buoc">3.7.4. Ví dụ từng bước</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-24-1"><a href="#__codelineno-24-1" id="__codelineno-24-1" name="__codelineno-24-1"></a>$ ros2 action send_goal -f /drive_distance my_robot_interfaces/action/DriveDistance '{distance: 0.3, speed: 0.2}'
+</span><span id="__span-24-2"><a href="#__codelineno-24-2" id="__codelineno-24-2" name="__codelineno-24-2"></a>Feedback:
+</span><span id="__span-24-3"><a href="#__codelineno-24-3" id="__codelineno-24-3" name="__codelineno-24-3"></a>    travelled: 0.2892047282512755
+</span><span id="__span-24-4"><a href="#__codelineno-24-4" id="__codelineno-24-4" name="__codelineno-24-4"></a>Result:
+</span><span id="__span-24-5"><a href="#__codelineno-24-5" id="__codelineno-24-5" name="__codelineno-24-5"></a>    travelled: 0.29493513880411903
+</span><span id="__span-24-6"><a href="#__codelineno-24-6" id="__codelineno-24-6" name="__codelineno-24-6"></a>Goal finished with status: SUCCEEDED
+</span></code></pre></div>
+<ol>
+<li>Bắt đầu giảm tốc khi <span class="arithmatex">\(\sqrt{2\cdot0.3\,\ell}=0.2\)</span>, tức <span class="arithmatex">\(\ell=0.2^2/0.6=0.067\)</span> m cuối.</li>
+<li>Dừng khi còn không quá 0.01 m: đi được 0.295 m, sai 5 mm, trong dung sai.</li>
+</ol>
+<p>Xin tốc độ quá giới hạn thì bị từ chối ngay:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-25-1"><a href="#__codelineno-25-1" id="__codelineno-25-1" name="__codelineno-25-1"></a>$ ros2 action send_goal /drive_distance my_robot_interfaces/action/DriveDistance '{distance: 1.0, speed: 2.0}'
+</span><span id="__span-25-2"><a href="#__codelineno-25-2" id="__codelineno-25-2" name="__codelineno-25-2"></a>Goal was rejected.
+</span></code></pre></div>
+<p>Xin đi 9 m trong phòng có tường: cổng an toàn chặn, <code>drive_distance</code> thấy không tiến thêm được 1 cm trong 3 s thì bỏ cuộc:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-26-1"><a href="#__codelineno-26-1" id="__codelineno-26-1" name="__codelineno-26-1"></a>Result:
+</span><span id="__span-26-2"><a href="#__codelineno-26-2" id="__codelineno-26-2" name="__codelineno-26-2"></a>    travelled: 3.6219994401793634
+</span><span id="__span-26-3"><a href="#__codelineno-26-3" id="__codelineno-26-3" name="__codelineno-26-3"></a>Goal finished with status: ABORTED
+</span></code></pre></div>
+<p>Hai node không biết gì về nhau mà vẫn phối hợp đúng: mỗi node tự chịu trách nhiệm phần của mình.</p>
+<h2 id="loi-va-bay-hay-gap">3.7.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong>Dùng <code>rclpy.spin(node)</code> một thread</strong>: đã thử với đúng server này. Xin đi 0.3 m, <code>execute</code> chiếm thread duy nhất nên <code>/odom</code> không vào được. Server tưởng xe đứng yên, báo <code>travelled: 0.0</code> rồi bỏ cuộc sau 3 s. Trong khi đó xe <strong>đã chạy 0.607 m</strong>, gấp đôi yêu cầu.</li>
+<li><strong>Quên gọi <code>succeed()</code>, <code>canceled()</code> hoặc <code>abort()</code></strong>: <code>rclpy</code> ghi <code>Goal state not set, assuming aborted</code>.</li>
+<li><strong>Không kiểm tra <code>is_cancel_requested</code></strong>: client xin hủy, server đồng ý, xe vẫn chạy tiếp.</li>
+<li><strong>Ctrl+C lúc đang chạy</strong>: ROS bị tắt trước khi <code>finally</code> kịp gửi lệnh dừng. Xe dừng nhờ lớp sau: cổng an toàn hết hạn 0.5 s. Đã thử: log chuyển sang <code>no fresh command</code>. Firmware repo A cũng có hạn 500 ms (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:38</code>). Muốn tự gửi được lệnh cuối thì tắt bộ bắt tín hiệu của ROS như repo C (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:553</code>).</li>
+<li><strong><code>travelled</code> là khoảng cách đường thẳng tính từ điểm xuất phát</strong>, theo odometry. Bánh trượt thì nó sai; sai bao nhiêu là chuyện của <a href="../../chuong/07/">chương 7</a>.</li>
+</ul>
+<h2 id="tu-kiem-tra">3.7.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Vì sao kiểm tra tốc độ trong <code>goal_callback</code> chứ không trong <code>execute</code>?</summary>
+<p>Từ chối sớm thì client biết ngay và xe chưa nhúc nhích. Kiểm tra trong <code>execute</code> là đã nhận việc rồi mới bỏ.</p>
+</details>
+<details>
+<summary>2. Gửi goal thứ hai khi goal đầu chưa xong thì sao?</summary>
+<p><code>busy</code> đang là <code>True</code> nên bị từ chối. Nav2 chọn cách khác: goal mới thay goal cũ. Cả hai đều được, miễn là chọn có chủ ý.</p>
+</details>
+<details>
+<summary>3. Muốn xe giảm tốc êm hơn, sửa số nào? Đổi lại mất gì?</summary>
+<p>Giảm <code>DECEL</code>. Từ 0.3 xuống 0.15 thì đoạn giảm tốc dài gấp đôi (0.133 m với 0.2 m/s), chuyến đi lâu hơn.</p>
+</details><hr/>
+

@@ -1,0 +1,141 @@
+<h1>4.5. Node có vòng đời và bộ nhớ cho thời gian thực</h1>
+<h2 id="tai-sao-can">4.5.1. Tại sao cần</h2>
+<p>Bật Nav2 khi chưa có bản đồ, hay mở driver tay máy khi chưa cắm USB, đều cần câu trả lời rõ ràng "node này đã sẵn sàng chưa". Lifecycle biến câu hỏi đó thành trạng thái đọc được. Trong vòng điều khiển, một lần cấp phát bộ nhớ chậm đủ làm lỡ chu kỳ, nên bộ nhớ phải xin trước khi vào trạng thái chạy.</p>
+<h2 id="hinh-dung">4.5.2. Hình dung</h2>
+<pre class="mermaid"><code>stateDiagram-v2
+    [*] --&gt; Unconfigured
+    Unconfigured --&gt; Inactive: configure (cấp phát, mở cổng)
+    Inactive --&gt; Active: activate (bắt đầu phát, điều khiển)
+    Active --&gt; Inactive: deactivate (dừng, giữ tài nguyên)
+    Inactive --&gt; Unconfigured: cleanup (trả tài nguyên)
+    Unconfigured --&gt; Finalized: shutdown
+    Inactive --&gt; Finalized: shutdown
+    Active --&gt; Finalized: shutdown
+    Unconfigured --&gt; ErrorProcessing: configure trả ERROR
+    Active --&gt; ErrorProcessing: lỗi khi chạy
+    ErrorProcessing --&gt; Unconfigured: on_error trả SUCCESS
+    ErrorProcessing --&gt; Finalized: on_error trả FAILURE
+    Finalized --&gt; [*]</code></pre>
+<p>Giống máy bay: <code>configure</code> là kiểm tra trước khi bay, <code>activate</code> là cất cánh. Việc chậm và dễ lỗi làm dưới mặt đất.</p>
+<h2 id="giai-phau">4.5.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Callback <code>on_configure</code> trả về</th>
+<th><code>on_error</code> trả về</th>
+<th>Trạng thái cuối (đã đo)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SUCCESS</code></td>
+<td>không gọi</td>
+<td><code>inactive</code></td>
+</tr>
+<tr>
+<td><code>FAILURE</code></td>
+<td>không gọi</td>
+<td><code>unconfigured</code></td>
+</tr>
+<tr>
+<td><code>ERROR</code></td>
+<td><code>SUCCESS</code></td>
+<td><code>unconfigured</code></td>
+</tr>
+<tr>
+<td><code>ERROR</code></td>
+<td><code>FAILURE</code></td>
+<td><code>finalized</code></td>
+</tr>
+</tbody>
+</table>
+<p>Gọi <code>activate</code> khi còn <code>unconfigured</code> bị từ chối với <code>Transition is not registered</code>. Publisher kiểu lifecycle phát lúc <code>inactive</code> thì message bị bỏ <strong>trong im lặng</strong> (đã đo với <code>rclpy</code>).</p>
+<p><strong>Trong các repo.</strong> Repo A để <code>autostart</code> mặc định là true, <code>lifecycle_manager</code> tự kích hoạt chuỗi Nav2 (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/navigation.launch.py:167</code>). Driver của repo C chia việc đúng tinh thần này: <code>on_configure</code> mở cổng serial và chờ ESP32 khởi động 2 s, <code>on_activate</code> lấy vị trí thật làm lệnh đầu tiên, <code>on_deactivate</code> giữ tay đứng yên chứ không cắt PWM (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_hardware/src/arm_serial_hardware.cpp:135-201</code>).</p>
+<p><strong>Vì sao cấp phát động phá realtime.</strong> Chu kỳ điều khiển đúng hạn khi</p>
+<div class="arithmatex">\[
+C_{calc}+J_{sched}+n\,c_{alloc}\le T
+\]</div>
+<p><span class="arithmatex">\(C_{calc}\)</span> là thời gian tính, <span class="arithmatex">\(J_{sched}\)</span> là độ trễ của scheduler, <span class="arithmatex">\(n\)</span> là số lần cấp phát, <span class="arithmatex">\(c_{alloc}\)</span> là thời gian mỗi lần, <span class="arithmatex">\(T\)</span> là chu kỳ (đều tính bằng s). <span class="arithmatex">\(c_{alloc}\)</span> thường chỉ dưới 1 µs, nhưng khi phải lấy khóa của heap hoặc gặp page fault thì <strong>không có cận trên đảm bảo</strong>. Cách làm là đưa <span class="arithmatex">\(n\)</span> về 0 trong vòng chạy.</p>
+<p>Đo trên <code>rclcpp</code> Humble với Fast DDS, tính cho cả tiến trình, mỗi lần phát và nhận một <code>String</code> 200 byte:</p>
+<table>
+<thead>
+<tr>
+<th>Executor</th>
+<th>Số <code>operator new</code> mỗi message</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SingleThreadedExecutor</code></td>
+<td>11</td>
+</tr>
+<tr>
+<td><code>MultiThreadedExecutor</code> (2 thread)</td>
+<td>11</td>
+</tr>
+<tr>
+<td><code>StaticSingleThreadedExecutor</code></td>
+<td>8</td>
+</tr>
+</tbody>
+</table>
+<p>Kết luận: đường publish/subscribe mặc định của ROS 2 <strong>không</strong> phù hợp để đặt trong vòng realtime.</p>
+<table>
+<thead>
+<tr>
+<th>Kỹ thuật</th>
+<th>Ở đâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cấp phát hết ở <code>on_configure</code>, chỉ dùng lại ở <code>on_activate</code></td>
+<td>mọi node realtime</td>
+</tr>
+<tr>
+<td>Message trỏ vào mảng tĩnh</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:83-122</code></td>
+</tr>
+<tr>
+<td>Bộ đệm cố định, đọc không chặn</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_hardware/src/arm_serial_hardware.cpp:277-293</code></td>
+</tr>
+<tr>
+<td><code>RealtimePublisher</code> với <code>trylock</code>: bận thì bỏ, không chờ</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_hardware/src/arm_serial_hardware.cpp:261-267</code></td>
+</tr>
+<tr>
+<td>Vòng điều khiển là task riêng, nhịp bằng <code>vTaskDelayUntil</code></td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:91,286</code></td>
+</tr>
+<tr>
+<td><code>mlockall</code>, <code>SCHED_FIFO</code>, group realtime chạy trên executor và thread riêng</td>
+<td><code>[Đề xuất mới - chưa có trong repo gốc]</code>, chưa chạy thử</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-so">4.5.4. Ví dụ số</h2>
+<p>Vòng 50 Hz của repo C có <span class="arithmatex">\(T=20\)</span> ms (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_bringup/config/controllers.yaml:3</code>). Giả sử <span class="arithmatex">\(C_{calc}=0.5\)</span> ms và 11 lần cấp phát:</p>
+<ol>
+<li>Bình thường, <span class="arithmatex">\(c_{alloc}=0.5\)</span> µs: thêm 0.0055 ms, không đáng kể.</li>
+<li>Một lần gặp page fault phải đọc đĩa, <span class="arithmatex">\(c_{alloc}=10\)</span> ms: tổng 10.5 ms, vẫn kịp ở 50 Hz.</li>
+<li>Cùng sự cố ở vòng 1 kHz (<span class="arithmatex">\(T=1\)</span> ms): lỡ 10 chu kỳ liên tiếp.</li>
+</ol>
+<p>Trung bình đẹp không nói lên điều gì; realtime xét <strong>trường hợp xấu nhất</strong>.</p>
+<h2 id="bay-hay-gap">4.5.5. Bẫy hay gặp</h2>
+<ul>
+<li>Mở cổng serial trong constructor: lỗi phần cứng thành lỗi tạo node, không thử lại được.</li>
+<li>Quên <code>activate</code>: node chạy, topic tồn tại, không có dữ liệu. Kiểm tra bằng <code>ros2 lifecycle get &lt;node&gt;</code>.</li>
+<li>In log trong vòng realtime. <code>read()</code> của repo C dùng <code>RCLCPP_ERROR_THROTTLE</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_hardware/src/arm_serial_hardware.cpp:284</code>): chỉ chạy khi lỗi nên chấp nhận được ở 50 Hz, nhưng không nên giữ ở 1 kHz.</li>
+<li><code>std::vector::push_back</code>, <code>std::string</code> nối chuỗi, <code>make_shared</code> trong <code>update()</code>: đều có thể cấp phát.</li>
+</ul>
+<h2 id="tu-kiem-tra">4.5.6. Tự kiểm tra</h2>
+<details>
+<summary>1. <code>on_configure</code> không mở được cổng USB. Nên trả <code>FAILURE</code> hay <code>ERROR</code>?</summary>
+<p><code>FAILURE</code> nếu muốn thử lại: node về <code>unconfigured</code> ngay. <code>ERROR</code> đi qua <code>on_error</code> trước, dùng khi cần dọn tài nguyên đang mở dở. Repo C trả <code>ERROR</code>.</p>
+</details>
+<details>
+<summary>2. Vì sao <code>trylock</code> rồi bỏ message lại đúng trong vòng điều khiển?</summary>
+<p>Chờ khóa có thời gian không giới hạn. Mất một mẫu khoảng cách vô hại, lỡ chu kỳ điều khiển thì không.</p>
+</details>
+

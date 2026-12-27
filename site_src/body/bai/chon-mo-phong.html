@@ -1,0 +1,158 @@
+<h1>27.6. Gazebo, MuJoCo hay Isaac Sim; danh sách nghiệm thu</h1>
+<h2 id="tools">27.6.1. Gazebo, MuJoCo hay Isaac Sim</h2>
+<h3 id="tai-sao-can">27.6.1.1. Tại sao cần</h3>
+<p>Chọn sai công cụ tốn vài tuần. Câu hỏi đúng không phải "cái nào tốt nhất" mà là "bài toán của <strong>robot này</strong> hỏng ở đâu": ở tiếp xúc, ở cảm biến, hay ở phần mềm ROS.</p>
+<h3 id="hinh-dung">27.6.1.2. Hình dung</h3>
+<p>Gazebo là <strong>xưởng lắp ráp</strong>: mọi dây cắm ROS có sẵn. MuJoCo là <strong>phòng thí nghiệm lực học</strong>: tiếp xúc chính xác, nhanh, nhưng dây tự nối. Isaac Sim là <strong>phim trường</strong>: hình ảnh thật nhất, nghìn cảnh song song, và cần cả một trạm phát điện.</p>
+<pre class="mermaid"><code>flowchart TB
+    Q{"Rủi ro chính ở đâu?"} --&gt;|"tích hợp ROS, Nav2, nhiều cảm biến"| G["Gazebo"]
+    Q --&gt;|"tiếp xúc, kẹp, điều khiển, sysid"| M["MuJoCo"]
+    Q --&gt;|"ảnh thật, RL nghìn môi trường, có GPU RTX"| I["Isaac Sim / Isaac Lab"]</code></pre>
+<h3 id="giai-phau-so-sanh">27.6.1.3. Giải phẫu: so sánh</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Gazebo (Sim)</th>
+<th>MuJoCo</th>
+<th>Isaac Sim</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vật lý mặc định</td>
+<td>DART, tọa độ suy rộng</td>
+<td>tọa độ suy rộng, tiếp xúc mềm lồi</td>
+<td>PhysX 5, articulation tọa độ rút gọn</td>
+</tr>
+<tr>
+<td>Phần cứng</td>
+<td>CPU, GPU thường</td>
+<td>CPU, laptop cũ chạy tốt</td>
+<td>GPU RTX, tối thiểu RTX 4080 16 GB theo tài liệu bản mới nhất</td>
+</tr>
+<tr>
+<td>Song song hàng nghìn</td>
+<td>không</td>
+<td>CPU đa luồng, hoặc MJX, MuJoCo Warp trên GPU</td>
+<td>có, qua Isaac Lab</td>
+</tr>
+<tr>
+<td>ROS 2 Humble</td>
+<td>tốt nhất: Fortress là cặp chính thức, cài bằng apt</td>
+<td>tự viết bridge hoặc <code>mujoco_ros2_control</code></td>
+<td>đang rút: gói <code>IsaacSim-ros_workspaces</code> 6.13.0 (29/10/2026) <strong>đã bỏ</strong> workspace Humble</td>
+</tr>
+<tr>
+<td>LiDAR, camera, IMU</td>
+<td>plugin có sẵn, có nhiễu</td>
+<td>có hàm gốc, tự ghép</td>
+<td>đẹp nhất: ray tracing</td>
+</tr>
+<tr>
+<td>Skid-steer, Mecanum</td>
+<td>có plugin động học sẵn</td>
+<td>làm được đúng vật lý, <a href="../../bai/banh-xe-mujoco/#wheels">mục 25.7.1</a></td>
+<td>làm được, tự dựng con lăn</td>
+</tr>
+<tr>
+<td>Kẹp vật</td>
+<td>hay trượt, rung, cần chỉnh</td>
+<td>mạnh nhất, <a href="../../bai/vat-troi/">bài 25.6</a></td>
+<td>tốt</td>
+</tr>
+<tr>
+<td>Khớp tham số</td>
+<td>tự viết</td>
+<td><code>mujoco.sysid</code> có sẵn</td>
+<td>tự viết</td>
+</tr>
+<tr>
+<td>Mô hình robot</td>
+<td>SDF, URDF</td>
+<td>MJCF, URDF</td>
+<td>USD, URDF</td>
+</tr>
+</tbody>
+</table>
+<p>Các ô về cảm biến và kẹp vật của Gazebo, Isaac Sim là nhận định từ tài liệu và kinh nghiệm chung, <strong>không</strong> phải phép đo của sách này. Fortress được hỗ trợ tới 5/2027 theo trang phát hành của Gazebo. Gazebo Classic đã hết hạn từ 1/2025, đừng bắt đầu dự án mới với nó.</p>
+<h3 id="vi-du-chon-cho-ba-robot-trong-references">27.6.1.4. Ví dụ: chọn cho ba robot trong <code>_references/</code></h3>
+<table>
+<thead>
+<tr>
+<th>Robot</th>
+<th>Việc</th>
+<th>Chọn</th>
+<th>Vì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Repo A</strong>, xe 2 bánh, SLAM, Nav2</td>
+<td>thử launch, costmap, tham số Nav2</td>
+<td><strong>Gazebo Fortress</strong></td>
+<td>phần khó là tích hợp, vật lý đơn giản. Repo chưa có file Gazebo: thêm plugin DiffDrive và LiDAR vào URDF <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td></td>
+<td>chỉnh PID, bù trễ, sai số odometry, méo LiDAR</td>
+<td><strong>MuJoCo</strong>, <a href="../../bai/bridge-node/#bridge">bridge mục 26.7.1</a></td>
+<td>cần trễ, encoder nguyên xung, thời gian chính xác</td>
+</tr>
+<tr>
+<td><strong>Repo B</strong>, đội AGV, băng tải, khay lật</td>
+<td>tất cả</td>
+<td><strong>MuJoCo</strong> (đang dùng)</td>
+<td>tiếp xúc hàng–khay là cốt lõi. Cả kho chạy trên CPU với bước 2 ms, 4 ms khi chạy cả đội (<code>_references/sorting-robot-sim/sim/scene.py:15</code>)</td>
+</tr>
+<tr>
+<td></td>
+<td>huấn luyện nhìn mã QR với ảnh thật</td>
+<td>Isaac Sim, nếu có GPU</td>
+<td>chất lượng ảnh</td>
+</tr>
+<tr>
+<td><strong>Repo C</strong>, tay 5 bậc, camera cổ tay, IBVS</td>
+<td>kẹp vật, động lực học, servo</td>
+<td><strong>MuJoCo</strong> với <code>mujoco_ros2_control</code></td>
+<td>đã có <code>ros2_control</code>, đổi một plugin</td>
+</tr>
+<tr>
+<td></td>
+<td>sinh ảnh huấn luyện YOLO</td>
+<td>Isaac Sim, hoặc MuJoCo với ngẫu nhiên hóa mạnh</td>
+<td>tùy GPU</td>
+</tr>
+<tr>
+<td></td>
+<td>học chính sách RL</td>
+<td>MuJoCo Warp hoặc Isaac Lab</td>
+<td>song song trên GPU</td>
+</tr>
+</tbody>
+</table>
+<p>Đề xuất cho repo A và C trên một laptop không có RTX: <strong>MuJoCo cho vật lý, Gazebo cho diễn tập hệ thống, robot thật cho phần còn lại</strong>.</p>
+<h3 id="bay-hay-gap">27.6.1.5. Bẫy hay gặp</h3>
+<ul>
+<li><strong>Chép tham số ma sát giữa các công cụ.</strong> Mỗi engine có mô hình tiếp xúc riêng. Chép <strong>phép đo</strong> (góc trượt, <span class="arithmatex">\(\chi\)</span>, độ lún), rồi khớp lại.</li>
+<li><strong>Đánh giá bằng video đẹp.</strong> Đánh giá bằng sai số khi phát lại log thật.</li>
+<li><strong>Cài Gazebo Harmonic trên Humble</strong> từ <code>packages.osrfoundation.org</code>: theo tài liệu Gazebo, gói đó xung đột với <code>ros-humble-ros-gz*</code>. Dùng Fortress, hoặc container riêng.</li>
+<li><strong>MuJoCo Warp chưa bằng MuJoCo CPU</strong>: README của dự án ghi chưa hỗ trợ <code>PGS</code> và một số tổ hợp <code>noslip</code>. Đọc danh sách đó trước khi chuyển bài toán kẹp lên GPU.</li>
+</ul>
+<h3 id="tu-kiem-tra">27.6.1.6. Tự kiểm tra</h3>
+<details>
+<summary>Sinh viên có laptop không GPU rời, muốn làm luận văn "Nav2 cho xe repo A với MPPI". Chọn gì?</summary>
+<p>Gazebo Fortress để chạy Nav2 đầy đủ, vì mọi plugin đã có. Thêm một mô hình MuJoCo có trễ và odometry lượng tử để kiểm tra độ bền của tham số MPPI, chạy nhanh hơn thời gian thực nhiều lần (<a href="../../bai/mujoco-cpp/">bài 26.5</a> đo được 105 lần). Isaac Sim không chạy được trên máy này.</p>
+</details>
+<h2 id="checklist">27.6.2. Danh sách nghiệm thu</h2>
+<ul class="task-list">
+<li class="task-list-item"><label class="task-list-control"><input disabled="" type="checkbox"/><span class="task-list-indicator"></span></label> Khối lượng, trọng tâm đo bằng cân. Lực lên từng bánh trong mô phỏng khớp với cân dưới 5 %.</li>
+<li class="task-list-item"><label class="task-list-control"><input disabled="" type="checkbox"/><span class="task-list-indicator"></span></label> Mỗi khớp có <code>armature</code> khác 0, đo hoặc ước lượng có ghi nguồn.</li>
+<li class="task-list-item"><label class="task-list-control"><input disabled="" type="checkbox"/><span class="task-list-indicator"></span></label> Phát lại một log lạ: sai số góc bánh cỡ 1–3 xung encoder cho mỗi giây.</li>
+<li class="task-list-item"><label class="task-list-control"><input disabled="" type="checkbox"/><span class="task-list-indicator"></span></label> Trễ đo được p50, p99, đã ghi vào <code>actuator_delay</code>.</li>
+<li class="task-list-item"><label class="task-list-control"><input disabled="" type="checkbox"/><span class="task-list-indicator"></span></label> Số bánh chạm sàn trung bình bằng số bánh thật, <span class="arithmatex">\(\chi\)</span> khớp với phép xoay 10 vòng dưới 5 %.</li>
+<li class="task-list-item"><label class="task-list-control"><input disabled="" type="checkbox"/><span class="task-list-indicator"></span></label> <span class="arithmatex">\(N\)</span>, <span class="arithmatex">\(K\)</span> của IMU từ log của <strong>chính con IMU đó</strong>.</li>
+<li class="task-list-item"><label class="task-list-control"><input disabled="" type="checkbox"/><span class="task-list-indicator"></span></label> Gain cuối cùng thử trên các mẫu ngẫu nhiên chưa dùng để chỉnh.</li>
+<li class="task-list-item"><label class="task-list-control"><input disabled="" type="checkbox"/><span class="task-list-indicator"></span></label> Lần chạy thật đầu tiên: tốc độ 30 %, tay để trên nút dừng.</li>
+</ul>
+

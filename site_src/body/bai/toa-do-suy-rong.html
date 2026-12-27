@@ -1,0 +1,126 @@
+<h1>25.1. Tọa độ suy rộng và tọa độ cực đại</h1>
+<h2 id="tai-sao-can">25.1.1. Tại sao cần</h2>
+<p>Hai trường phái mô tả cùng một cánh tay. Chọn trường phái nào quyết định khớp có bị "rời ra" khi chịu tải không, và tốn bao nhiêu phép tính. Đây là khác biệt gốc rễ giữa MuJoCo và ODE, không phải chuyện nhanh chậm của code.</p>
+<h2 id="hinh-dung">25.1.2. Hình dung</h2>
+<ul>
+<li><strong>Suy rộng</strong> (generalized, reduced): cánh tay là một <strong>danh sách góc</strong>. Khớp không thể rời vì không có con số nào diễn tả việc nó rời.</li>
+<li><strong>Cực đại</strong> (maximal): mỗi khâu là một vật bay tự do, khớp là <strong>sợi dây chun</strong> kéo chúng lại. Sai số nằm ở sợi dây.</li>
+</ul>
+<pre class="mermaid"><code>flowchart TB
+    subgraph S["Suy rộng"]
+      direction LR
+      Q["q1 … q5&lt;br/&gt;5 số"] --&gt; F["FK"] --&gt; P1["pose mọi khâu,&lt;br/&gt;luôn dính nhau"]
+    end
+    subgraph X["Cực đại"]
+      direction LR
+      P2["5 khâu × 6 số&lt;br/&gt;= 30 số"] --&gt; C["25 phương trình&lt;br/&gt;giữ khớp"] --&gt; E["sai số phải sửa&lt;br/&gt;mỗi bước"]
+    end</code></pre>
+<h2 id="giai-phau">25.1.3. Giải phẫu</h2>
+<p>Con lắc điểm khối lượng <span class="arithmatex">\(m\)</span> trên thanh dài <span class="arithmatex">\(\ell\)</span>:</p>
+<ul>
+<li>Suy rộng: một biến <span class="arithmatex">\(q\)</span>, <span class="arithmatex">\(m\ell^2\ddot q=-mg\ell\cos q\)</span>. Vị trí <span class="arithmatex">\(\mathbf p=\ell(\cos q,-\sin q)\)</span> <strong>luôn</strong> cách tâm đúng <span class="arithmatex">\(\ell\)</span>.</li>
+<li>Cực đại: hai biến <span class="arithmatex">\(\mathbf p=(x,y)\)</span> và ràng buộc <span class="arithmatex">\(c(\mathbf p)=\tfrac12(\mathbf p^\top\mathbf p-\ell^2)=0\)</span>. Đạo hàm: <span class="arithmatex">\(\dot c=\mathbf p^\top\dot{\mathbf p}=\mathbf J\dot{\mathbf p}\)</span>. Mỗi bước tìm lực căng <span class="arithmatex">\(\lambda\)</span> để <span class="arithmatex">\(\mathbf J\mathbf v^+=0\)</span>.</li>
+</ul>
+<p><span class="arithmatex">\(\mathbf J\mathbf v^+=0\)</span> chỉ cấm <strong>vận tốc</strong> dọc thanh. Bước vị trí <span class="arithmatex">\(\mathbf p^+=\mathbf p+h\mathbf v^+\)</span> đi theo tiếp tuyến, nên</p>
+<div class="arithmatex">\[
+\lVert\mathbf p^+\rVert^2=\lVert\mathbf p\rVert^2+h^2\lVert\mathbf v^+\rVert^2&gt;\lVert\mathbf p\rVert^2
+\]</div>
+<p>Thanh <strong>chỉ dài ra</strong>, không bao giờ co lại. Baumgarte chữa bằng cách đòi <span class="arithmatex">\(\mathbf J\mathbf v^+=-\frac\beta hc\)</span>, tức mỗi bước sửa một phần <span class="arithmatex">\(\beta\)</span> của sai số, đổi lại bơm thêm chút năng lượng.</p>
+<table>
+<thead>
+<tr>
+<th>Công cụ</th>
+<th>Khớp của robot</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MuJoCo</td>
+<td>suy rộng</td>
+<td>vòng kín và tiếp xúc là ràng buộc mềm</td>
+</tr>
+<tr>
+<td>Gazebo Classic với ODE (mặc định)</td>
+<td>cực đại</td>
+<td><code>erp</code>, <code>cfm</code> chính là Baumgarte và độ mềm</td>
+</tr>
+<tr>
+<td>Gazebo Sim với DART (mặc định)</td>
+<td>suy rộng</td>
+<td>bản đi kèm Humble là Fortress</td>
+</tr>
+<tr>
+<td>Bullet</td>
+<td>cả hai: <code>btRigidBody</code> cực đại, <code>btMultiBody</code> suy rộng (Featherstone)</td>
+<td>tùy cách nạp URDF</td>
+</tr>
+<tr>
+<td>PhysX, Isaac Sim</td>
+<td>articulation: suy rộng; joint nối vật rời: cực đại</td>
+<td>tài liệu PhysX ghi articulation "không có sai số khớp"</td>
+</tr>
+</tbody>
+</table>
+<p>Với <span class="arithmatex">\(n\)</span> khâu nối tiếp, suy rộng có <span class="arithmatex">\(n\)</span> ẩn, cực đại có <span class="arithmatex">\(6n\)</span> ẩn và <span class="arithmatex">\(5n\)</span> phương trình khớp. Đổi lại, cực đại xử lý vòng kín và vật gãy rời tự nhiên hơn.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_contact_lab.py</span>
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">pendulum_maximal</span><span class="p">(</span><span class="n">h</span><span class="p">,</span> <span class="n">seconds</span><span class="p">,</span> <span class="n">beta</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">length</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a><span class="w">    </span><span class="sd">"""Point mass on a rod, simulated with x, y and one constraint. Returns the final rod length (m)."""</span>
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    <span class="n">p</span><span class="p">,</span> <span class="n">v</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">length</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">seconds</span> <span class="o">/</span> <span class="n">h</span><span class="p">))):</span>
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>        <span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">p</span> <span class="o">@</span> <span class="n">p</span> <span class="o">-</span> <span class="n">length</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>                      <span class="c1"># constraint error</span>
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>        <span class="n">jac</span> <span class="o">=</span> <span class="n">p</span>                                            <span class="c1"># dc/dp</span>
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>        <span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="n">G</span><span class="p">])</span>
+</span><span id="__span-1-8"><a href="#__codelineno-1-8" id="__codelineno-1-8" name="__codelineno-1-8"></a>        <span class="c1"># J v_next = -beta/h c   (beta = 0: velocity only, beta &gt; 0: Baumgarte)</span>
+</span><span id="__span-1-9"><a href="#__codelineno-1-9" id="__codelineno-1-9" name="__codelineno-1-9"></a>        <span class="n">lam</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="n">jac</span> <span class="o">@</span> <span class="p">(</span><span class="n">v</span> <span class="o">+</span> <span class="n">h</span> <span class="o">*</span> <span class="n">a</span><span class="p">)</span> <span class="o">+</span> <span class="n">beta</span> <span class="o">/</span> <span class="n">h</span> <span class="o">*</span> <span class="n">c</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">jac</span> <span class="o">@</span> <span class="n">jac</span><span class="p">)</span>
+</span><span id="__span-1-10"><a href="#__codelineno-1-10" id="__codelineno-1-10" name="__codelineno-1-10"></a>        <span class="n">v</span> <span class="o">=</span> <span class="n">v</span> <span class="o">+</span> <span class="n">h</span> <span class="o">*</span> <span class="n">a</span> <span class="o">+</span> <span class="n">jac</span> <span class="o">*</span> <span class="n">lam</span>
+</span><span id="__span-1-11"><a href="#__codelineno-1-11" id="__codelineno-1-11" name="__codelineno-1-11"></a>        <span class="n">p</span> <span class="o">=</span> <span class="n">p</span> <span class="o">+</span> <span class="n">h</span> <span class="o">*</span> <span class="n">v</span>
+</span><span id="__span-1-12"><a href="#__codelineno-1-12" id="__codelineno-1-12" name="__codelineno-1-12"></a>    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">p</span><span class="p">))</span>
+</span><span id="__span-1-13"><a href="#__codelineno-1-13" id="__codelineno-1-13" name="__codelineno-1-13"></a>
+</span><span id="__span-1-14"><a href="#__codelineno-1-14" id="__codelineno-1-14" name="__codelineno-1-14"></a>
+</span><span id="__span-1-15"><a href="#__codelineno-1-15" id="__codelineno-1-15" name="__codelineno-1-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">pendulum_generalized</span><span class="p">(</span><span class="n">h</span><span class="p">,</span> <span class="n">seconds</span><span class="p">,</span> <span class="n">length</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-1-16"><a href="#__codelineno-1-16" id="__codelineno-1-16" name="__codelineno-1-16"></a>    <span class="n">m</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="sa">f</span><span class="s1">'&lt;mujoco&gt;&lt;option timestep="</span><span class="si">{</span><span class="n">h</span><span class="si">}</span><span class="s1">"/&gt;&lt;worldbody&gt;&lt;body&gt;&lt;joint axis="0 1 0"/&gt;'</span>
+</span><span id="__span-1-17"><a href="#__codelineno-1-17" id="__codelineno-1-17" name="__codelineno-1-17"></a>                 <span class="sa">f</span><span class="s1">'&lt;geom size="0.01" pos="</span><span class="si">{</span><span class="n">length</span><span class="si">}</span><span class="s1"> 0 0"/&gt;&lt;/body&gt;&lt;/worldbody&gt;&lt;/mujoco&gt;'</span><span class="p">)</span>
+</span><span id="__span-1-18"><a href="#__codelineno-1-18" id="__codelineno-1-18" name="__codelineno-1-18"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">seconds</span> <span class="o">/</span> <span class="n">h</span><span class="p">))):</span>
+</span><span id="__span-1-19"><a href="#__codelineno-1-19" id="__codelineno-1-19" name="__codelineno-1-19"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-1-20"><a href="#__codelineno-1-20" id="__codelineno-1-20" name="__codelineno-1-20"></a>    <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_kinematics</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-1-21"><a href="#__codelineno-1-21" id="__codelineno-1-21" name="__codelineno-1-21"></a>    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">geom_xpos</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">25.1.4. Ví dụ số</h2>
+<p>Con lắc dài 1 m thả từ phương ngang, chạy 10 s:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(h\)</span></th>
+<th>Cực đại, chỉ ép vận tốc</th>
+<th>Cực đại, Baumgarte <span class="arithmatex">\(\beta=0.2\)</span></th>
+<th>Suy rộng (MuJoCo)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 ms</td>
+<td>1.0427 m</td>
+<td>1.0000 m</td>
+<td>1 m, sai dưới <span class="arithmatex">\(10^{-14}\)</span></td>
+</tr>
+<tr>
+<td>5 ms</td>
+<td><strong>1.1852 m</strong></td>
+<td>1.0011 m</td>
+<td>1 m, sai dưới <span class="arithmatex">\(10^{-14}\)</span></td>
+</tr>
+</tbody>
+</table>
+<h2 id="bay-hay-gap">25.1.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>"MuJoCo không có sai số ràng buộc"</strong> chỉ đúng với khớp trong cây. <code>equality</code>, giới hạn khớp, tiếp xúc đều mềm.</li>
+<li><strong>So Gazebo với MuJoCo mà quên hỏi engine nào.</strong> Gazebo Classic + ODE và Gazebo Sim + DART khác nhau nhiều hơn DART khác MuJoCo.</li>
+<li><strong>Chuỗi rất dài</strong> (cáp 100 đốt): ma trận suy rộng dày dần theo chiều dài chuỗi, tọa độ cực đại có thể nhanh hơn.</li>
+</ul>
+<h2 id="tu-kiem-tra">25.1.6. Tự kiểm tra</h2>
+<details>
+<summary>Cánh tay repo C có 5 khớp tay và 1 khớp kẹp. Mỗi trường phái cần bao nhiêu ẩn vị trí và phương trình khớp?</summary>
+<p>Suy rộng: 6 ẩn, 0 phương trình. Cực đại: <span class="arithmatex">\(6\cdot6=36\)</span> ẩn, <span class="arithmatex">\(5\cdot6=30\)</span> phương trình. Hiệu đúng bằng 6 bậc tự do.</p>
+</details>
+

@@ -1,0 +1,4816 @@
+
+<!doctype html>
+<html lang="vi" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Giáo trình thuật toán robotics và điều khiển trên ROS 2 Humble (Ubuntu 22.04)">
+      
+      
+      
+        <link rel="canonical" href="https://dghieuk56yd1.github.io/ros2-algorithm-masterbook/bai/hand-eye/">
+      
+      
+        <link rel="prev" href="../pnp/">
+      
+      
+        <link rel="next" href="../dieu-khien-theo-anh/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>21.3. Hiệu chuẩn tay và mắt: AX = XB - ROS 2 Algorithm Masterbook</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#tai-sao-can" class="md-skip">
+          Bỏ qua
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Đầu trang">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-header__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROS 2 Algorithm Masterbook
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              21.3. Hiệu chuẩn tay và mắt: AX = XB
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền tối"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền tối" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền sáng"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền sáng" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Tìm kiếm" placeholder="Tìm kiếm" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Tìm kiếm">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Xoá" aria-label="Xoá" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Thanh điều hướng" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-nav__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ROS 2 Algorithm Masterbook
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../.." class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bắt đầu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Bắt đầu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../loi-noi-dau/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lời nói đầu
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cách học
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 1. Công cụ
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 1. Công cụ
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/01/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1. Linux cho robot
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/02/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2. Dùng ROS 2 từ dòng lệnh
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/03/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    3. Tự viết node ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/04/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    4. Bên trong ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 2. Chiếc xe đầu tiên
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 2. Chiếc xe đầu tiên
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/05/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    5. Hình học và khung tọa độ
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/06/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    6. Dựng thân robot và cho nó sống trong mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/07/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7. Xe lăn thế nào: động học và odometry
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/08/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    8. Bánh quay đúng tốc độ: PID
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/09/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    9. LiDAR: từ byte đến vòng quét đúng
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/10/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    10. ESP32: đưa phần cứng lên ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 3. Biết mình ở đâu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 3. Biết mình ở đâu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/11/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    11. Bản đồ lưới và khoảng cách trên đó
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/12/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    12. Định vị trên bản đồ có sẵn
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/13/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    13. Gộp cảm biến: họ bộ lọc Kalman
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/14/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    14. SLAM: vừa vẽ bản đồ vừa định vị
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 4. Tự đi tới đích
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 4. Tự đi tới đích
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/15/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    15. Tìm đường và lên lịch chạy
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/16/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    16. Né vật và bám đường
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/17/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    17. Nav2 từ đầu đến cuối
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/18/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    18. Robot tự làm trọn một việc
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 5. Tay máy và camera
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 5. Tay máy và camera
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/19/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    19. Tay máy: động học và động lực học
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/20/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    20. MoveIt 2: tay máy tự tìm đường
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_3" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../chuong/21/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21. Thị giác cho robot
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_6_3" id="__nav_6_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    21. Thị giác cho robot
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../camera/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21.1. Mô hình camera và hiệu chuẩn Zhang
+  
+
+    
+  </span>
+  
+  
+    
+  
+  
+    <span class="md-status md-status--extra" title="Mở rộng, học ở Lượt 2">
+    </span>
+  
+
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pnp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21.2. PnP: từ điểm ảnh ra tư thế
+  
+
+    
+  </span>
+  
+  
+    
+  
+  
+    <span class="md-status md-status--extra" title="Mở rộng, học ở Lượt 2">
+    </span>
+  
+
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21.3. Hiệu chuẩn tay và mắt: AX = XB
+  
+
+    
+  </span>
+  
+  
+    
+  
+  
+    <span class="md-status md-status--extra" title="Mở rộng, học ở Lượt 2">
+    </span>
+  
+
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21.3. Hiệu chuẩn tay và mắt: AX = XB
+  
+
+    
+  </span>
+  
+  
+    
+  
+  
+    <span class="md-status md-status--extra" title="Mở rộng, học ở Lượt 2">
+    </span>
+  
+
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ma-gia-va-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.4. Mã giả và code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.5. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.6. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.7. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dieu-khien-theo-anh/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21.4. Điều khiển theo ảnh: IBVS và PBVS
+  
+
+    
+  </span>
+  
+  
+    
+  
+  
+    <span class="md-status md-status--extra" title="Mở rộng, học ở Lượt 2">
+    </span>
+  
+
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tu-the-6d/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21.5. Từ phát hiện vật đến tư thế 6D ổn định
+  
+
+    
+  </span>
+  
+  
+    
+  
+  
+    <span class="md-status md-status--extra" title="Mở rộng, học ở Lượt 2">
+    </span>
+  
+
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hai-anh/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21.6. Từ hai ảnh ra chuyển động: KLT, ma trận essential
+  
+
+    
+  </span>
+  
+  
+    
+  
+  
+    <span class="md-status md-status--extra" title="Mở rộng, học ở Lượt 2">
+    </span>
+  
+
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../chon-thi-giac/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21.7. Chọn thuật toán thị giác và giao thức
+  
+
+    
+  </span>
+  
+  
+    
+  
+  
+    <span class="md-status md-status--extra" title="Mở rộng, học ở Lượt 2">
+    </span>
+  
+
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 6. Điều khiển nâng cao và nhiều robot
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 6. Điều khiển nâng cao và nhiều robot
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/22/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    22. Điều khiển nâng cao
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/23/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    23. Nhiều robot và người đi lại
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 7. Mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 7. Mô phỏng
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/24/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    24. MuJoCo: mô hình robot
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/25/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    25. MuJoCo: vật lý và tiếp xúc
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/26/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    26. Nối MuJoCo với ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/27/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    27. Từ mô phỏng ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 8. Ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 8. Ra robot thật
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/28/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    28. Đưa lên xe thật và vận hành
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/29/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    29. Repo A: xe AMR dùng ESP32
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/30/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    30. Repo B: đội AGV phân loại hàng
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/31/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    31. Repo C: tay máy có camera ở cổ tay
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 9. Nâng cấp và nghiên cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 9. Nâng cấp và nghiên cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/32/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    32. Nâng cấp thuật toán cho xe 4WD
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/33/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    33. Chuyển sang bánh Mecanum
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tra cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tra cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../algorithm_ladder/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bậc thang thuật toán
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../chon-thuat-toan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chọn thuật toán
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../thuat-ngu/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thuật ngữ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code chạy kèm sách
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../nguon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kiểm chứng và nguồn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../00_audit_inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bản kiểm kê ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/yaml_parameters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tham số YAML của ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ma-gia-va-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.4. Mã giả và code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.5. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.6. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        21.3.7. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1>21.3. Hiệu chuẩn tay và mắt: AX = XB</h1><div class="lesson" data-slug="hand-eye"><p class="lesson__line"><a href="../../chuong/21/">Chương 21. Thị giác cho robot</a> <span class="stars" title="Độ khó 4 trên 5">★★★★☆</span></p><dl><dt>Cần có trước</dt><dd><a href="../../bai/pnp/">21.2. PnP: từ điểm ảnh ra tư thế</a>, <a href="../../bai/dong-hoc-thuan/">19.1. Động học thuận: DH và PoE</a></dd><dt>Học xong</dt><dd>Biết camera gắn ở đâu trên tay</dd><dt>Lượt 2</dt><dd>Bài mở rộng, lượt đầu bỏ qua được. Sang <a href="../../bai/chon-may-tinh/">28.1. Chọn máy tính cho robot, và chia việc</a>.</dd></dl></div>
+<h2 id="tai-sao-can">21.3.1. Tại sao cần<a class="headerlink" href="#tai-sao-can" title="Permanent link">&para;</a></h2>
+<p>PnP cho vật trong frame <strong>camera</strong>. Cánh tay cần vật trong frame <strong>đế</strong>. Mắt xích còn thiếu là <span class="arithmatex">\(\mathbf T_{gc}\)</span>: camera nằm ở đâu trên mặt bích. Repo C lấy con số này từ ảnh chụp: <code>ESTIMATED from photos - measure on the real arm</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:32</code>), với <code>cam_x</code> "~4.5-5 cm" (dòng 38). README của repo hướng dẫn đo tay, nâng cao thì dùng <code>easy_handeye2</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/README.md:129</code>). Trong code của repo chưa có bước hiệu chuẩn nào.</p>
+<p>Sai góc nguy hiểm hơn sai vị trí: lệch <span class="arithmatex">\(\delta\)</span> rad ở khoảng cách <span class="arithmatex">\(Z\)</span> đẩy vật đi <span class="arithmatex">\(Z\delta\)</span>. Camera nghiêng thêm 3° mà không biết, ở 0.176 m là 9 mm, ở 0.4 m là 21 mm.</p>
+<h2 id="hinh-dung">21.3.2. Hình dung<a class="headerlink" href="#hinh-dung" title="Permanent link">&para;</a></h2>
+<p>Hai hành khách ngồi trên cùng một xe, mỗi người tự ghi lại chuyển động của mình: "xe tiến 10 m rồi rẽ trái 90°". Hai bản ghi khác nhau chỉ vì hai người ngồi <strong>khác chỗ và quay mặt khác hướng</strong>. So hai bản ghi thì suy ra được người này ngồi ở đâu so với người kia, không cần thước.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph ih["Eye-in-hand: camera trên tay, bàn cờ đứng yên"]
+        direction LR
+        B1["đế b"] --&gt;|"T_bg (đo)"| G1["tay g"] --&gt;|"X = T_gc ?"| C1["camera c"] --&gt;|"T_ct (PnP)"| T1["bàn cờ t"]
+        B1 -.-&gt;|"Y = T_bt, không đổi"| T1
+    end
+    subgraph th["Eye-to-hand: camera đứng yên, bàn cờ trên tay"]
+        direction LR
+        G2["tay g"] --&gt;|"T_gb = nghịch đảo của T_bg"| B2["đế b"] --&gt;|"X = T_bc ?"| C2["camera c"] --&gt;|"T_ct (PnP)"| T2["bàn cờ t"]
+        G2 -.-&gt;|"T_gt, không đổi"| T2
+    end
+    ih ~~~ th</code></pre>
+<h2 id="giai-phau">21.3.3. Giải phẫu<a class="headerlink" href="#giai-phau" title="Permanent link">&para;</a></h2>
+<p><strong>Bước 1: chuỗi khép kín.</strong> Bàn cờ đứng yên nên ở mọi trạm <span class="arithmatex">\(i\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf T_{bg,i}\,\mathbf X\,\mathbf T_{ct,i}=\mathbf T_{bt}=\text{const}
+\]</div>
+<p><strong>Bước 2: khử hằng số.</strong> Viết cho trạm <span class="arithmatex">\(i\)</span> và <span class="arithmatex">\(j\)</span> rồi cho bằng nhau. Nhân trái với <span class="arithmatex">\(\mathbf T_{bg,j}^{-1}\)</span>, nhân phải với <span class="arithmatex">\(\mathbf T_{ct,i}^{-1}\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\ \underbrace{\mathbf T_{bg,j}^{-1}\mathbf T_{bg,i}}_{\mathbf A}\ \mathbf X=\mathbf X\ \underbrace{\mathbf T_{ct,j}\mathbf T_{ct,i}^{-1}}_{\mathbf B}\ }
+\]</div>
+<p><span class="arithmatex">\(\mathbf A\)</span> là chuyển động của tay giữa hai trạm, đo bằng khớp. <span class="arithmatex">\(\mathbf B\)</span> là cùng chuyển động đó nhưng camera nhìn thấy. <span class="arithmatex">\(n\)</span> trạm cho <span class="arithmatex">\(n(n-1)/2\)</span> cặp.</p>
+<p><strong>Bước 3: eye-to-hand.</strong> Bàn cờ gắn vào tay, camera cố định. Đại lượng không đổi là <span class="arithmatex">\(\mathbf T_{gt}=\mathbf T_{bg,i}^{-1}\,\mathbf T_{bc}\,\mathbf T_{ct,i}\)</span>. Phương trình <strong>y hệt</strong> bước 1, chỉ thay <span class="arithmatex">\(\mathbf T_{bg}\)</span> bằng nghịch đảo của nó, và <span class="arithmatex">\(\mathbf X=\mathbf T_{bc}\)</span>. Cùng một hàm giải được cả hai cách lắp.</p>
+<p><strong>Bước 4: tách quay và tịnh tiến.</strong> Nhân khối hai vế:</p>
+<div class="arithmatex">\[
+\mathbf R_A\mathbf R_X=\mathbf R_X\mathbf R_B,\qquad
+(\mathbf R_A-\mathbf I)\,\mathbf t_X=\mathbf R_X\mathbf t_B-\mathbf t_A
+\]</div>
+<p>Phương trình đầu chỉ chứa <span class="arithmatex">\(\mathbf R_X\)</span>. Có <span class="arithmatex">\(\mathbf R_X\)</span> rồi thì phương trình sau tuyến tính theo <span class="arithmatex">\(\mathbf t_X\)</span>. Vì vậy mọi phương pháp cổ điển đều đi hai bước.</p>
+<p><strong>Bước 5: hai trục quay chỉ khác nhau một phép quay.</strong> Từ <span class="arithmatex">\(\mathbf R_A=\mathbf R_X\mathbf R_B\mathbf R_X^\top\)</span> và <span class="arithmatex">\(\mathbf R\,e^{[\boldsymbol\beta]_\times}\mathbf R^\top=e^{[\mathbf R\boldsymbol\beta]_\times}\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\ \boldsymbol\alpha=\mathbf R_X\,\boldsymbol\beta\ },\qquad \boldsymbol\alpha=\log\mathbf R_A,\quad\boldsymbol\beta=\log\mathbf R_B
+\]</div>
+<p><em>Hai con số không cần biết <span class="arithmatex">\(\mathbf X\)</span>.</em> Mọi chuyển động cứng là một <strong>đường vít</strong>: quay góc <span class="arithmatex">\(\theta\)</span> quanh một trục và trượt một đoạn <span class="arithmatex">\(d\)</span> dọc trục đó. <span class="arithmatex">\(\mathbf A\)</span> và <span class="arithmatex">\(\mathbf B\)</span> là cùng một đường vít nhìn từ hai frame gắn cứng với nhau, nên <span class="arithmatex">\(\theta\)</span> và <span class="arithmatex">\(d\)</span> phải bằng nhau. Chứng minh cho <span class="arithmatex">\(d\)</span>: gọi <span class="arithmatex">\(\mathbf a,\mathbf b\)</span> là hai trục đơn vị, <span class="arithmatex">\(\mathbf a=\mathbf R_X\mathbf b\)</span>. Nhân <span class="arithmatex">\(\mathbf a^\top\)</span> vào phương trình tịnh tiến. Vế trái <span class="arithmatex">\(\mathbf a^\top(\mathbf R_A-\mathbf I)\mathbf t_X=0\)</span> vì <span class="arithmatex">\(\mathbf R_A^\top\mathbf a=\mathbf a\)</span>. Còn lại <span class="arithmatex">\(\mathbf a^\top\mathbf R_X\mathbf t_B=\mathbf a^\top\mathbf t_A\)</span>, mà <span class="arithmatex">\(\mathbf a^\top\mathbf R_X=\mathbf b^\top\)</span>. ∎</p>
+<div class="arithmatex">\[
+\boxed{\ \lVert\boldsymbol\alpha\rVert=\lVert\boldsymbol\beta\rVert,\qquad \mathbf a^\top\mathbf t_A=\mathbf b^\top\mathbf t_B\ }
+\]</div>
+<p>Kiểm tra được trên từng cặp trước khi giải gì cả. Trạm nào lệch với hầu hết các trạm khác là trạm hỏng: ghép nhầm ảnh, PnP lật mặt, tay còn rung lúc chụp. <code>drop_bad_stations</code> làm việc này.</p>
+<p><strong>Bước 6: Tsai–Lenz.</strong> Tìm trục và góc của <span class="arithmatex">\(\mathbf R_X\)</span> qua vector <span class="arithmatex">\(\mathbf p=\tan(\theta/2)\,\mathbf n\)</span>. Công thức Cayley viết phép quay theo <span class="arithmatex">\(\mathbf p\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf R_X=(\mathbf I-[\mathbf p]_\times)^{-1}(\mathbf I+[\mathbf p]_\times)
+\]</div>
+<p>Gọi <span class="arithmatex">\(\mathbf P_A,\mathbf P_B\)</span> là hai vector cùng hướng, cùng tỉ lệ với <span class="arithmatex">\(\boldsymbol\alpha,\boldsymbol\beta\)</span>, nên <span class="arithmatex">\(\mathbf P_A=\mathbf R_X\mathbf P_B\)</span>. Tsai và Lenz chọn độ dài <span class="arithmatex">\(2\sin(\lVert\boldsymbol\alpha\rVert/2)\)</span> để không có số vô cùng tại 180°. Nhân <span class="arithmatex">\((\mathbf I-[\mathbf p]_\times)\)</span> vào hai vế:</p>
+<div class="arithmatex">\[
+\mathbf P_A-\mathbf p\times\mathbf P_A=\mathbf P_B+\mathbf p\times\mathbf P_B
+\ \Longrightarrow\
+\boxed{\ [\mathbf P_A+\mathbf P_B]_\times\,\mathbf p=\mathbf P_B-\mathbf P_A\ }
+\]</div>
+<p><em>Vì sao công thức Cayley đúng.</em> Vector dọc <span class="arithmatex">\(\mathbf n\)</span> bị <span class="arithmatex">\([\mathbf p]_\times\)</span> biến thành 0 nên giữ nguyên, đúng như phép quay quanh <span class="arithmatex">\(\mathbf n\)</span>. Trong mặt phẳng vuông góc với <span class="arithmatex">\(\mathbf n\)</span>, <span class="arithmatex">\([\mathbf n]_\times\)</span> là phép xoay 90°, tức phép nhân với <span class="arithmatex">\(i\)</span> nếu coi mặt phẳng đó là mặt phẳng phức. Đặt <span class="arithmatex">\(\tau=\tan(\theta/2)\)</span>:</p>
+<div class="arithmatex">\[
+\frac{1+i\tau}{1-i\tau}=\frac{\cos\frac\theta2+i\sin\frac\theta2}{\cos\frac\theta2-i\sin\frac\theta2}=e^{i\theta}
+\]</div>
+<p>đúng là xoay góc <span class="arithmatex">\(\theta\)</span>. ∎ Phương trình trong khung luôn có nghiệm khi không có nhiễu: <span class="arithmatex">\(\lVert\mathbf P_A\rVert=\lVert\mathbf P_B\rVert\)</span> nên <span class="arithmatex">\((\mathbf P_A+\mathbf P_B)\cdot(\mathbf P_B-\mathbf P_A)=0\)</span>, vế phải nằm đúng trong tập giá trị của <span class="arithmatex">\([\mathbf P_A+\mathbf P_B]_\times\)</span>.</p>
+<p>Phương trình này <strong>tuyến tính</strong> theo <span class="arithmatex">\(\mathbf p\)</span>. Ma trận phản đối xứng chỉ có hạng 2 nên một cặp là chưa đủ; xếp từ hai cặp trở lên rồi giải bình phương tối thiểu. Đổi về ma trận quay với <span class="arithmatex">\(\mathbf P=2\mathbf p/\sqrt{1+\lVert\mathbf p\rVert^2}\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf R_X=\Big(1-\tfrac{\lVert\mathbf P\rVert^2}2\Big)\mathbf I+\tfrac12\Big(\mathbf P\mathbf P^\top+\sqrt{4-\lVert\mathbf P\rVert^2}\,[\mathbf P]_\times\Big)
+\]</div>
+<p>Điểm yếu: <span class="arithmatex">\(\mathbf p\to\infty\)</span> khi <span class="arithmatex">\(\mathbf R_X\)</span> quay gần 180°.</p>
+<p><strong>Bước 7: Park–Martin.</strong> Giải thẳng <span class="arithmatex">\(\boldsymbol\alpha=\mathbf R_X\boldsymbol\beta\)</span> trên <span class="arithmatex">\(SO(3)\)</span>:</p>
+<div class="arithmatex">\[
+\min_{\mathbf R\in SO(3)}\sum_i\lVert\boldsymbol\alpha_i-\mathbf R\boldsymbol\beta_i\rVert^2
+=\text{const}-2\max_{\mathbf R}\operatorname{tr}(\mathbf R^\top\mathbf M),\qquad
+\mathbf M=\sum_i\boldsymbol\alpha_i\boldsymbol\beta_i^\top
+\]</div>
+<p>Phân tích <span class="arithmatex">\(\mathbf M=\mathbf U\boldsymbol\Sigma\mathbf V^\top\)</span>, đáp số là ma trận quay gần <span class="arithmatex">\(\mathbf M\)</span> nhất:</p>
+<div class="arithmatex">\[
+\boxed{\ \mathbf R_X=\mathbf U\operatorname{diag}(1,1,\det\mathbf U\mathbf V^\top)\,\mathbf V^\top\ }
+\]</div>
+<p><em>Chứng minh.</em> Đặt <span class="arithmatex">\(\mathbf W=\mathbf V^\top\mathbf R^\top\mathbf U\)</span>, một ma trận trực giao. Khi đó <span class="arithmatex">\(\operatorname{tr}(\mathbf R^\top\mathbf M)=\operatorname{tr}(\mathbf R^\top\mathbf U\boldsymbol\Sigma\mathbf V^\top)=\sum_i\sigma_iW_{ii}\)</span> với <span class="arithmatex">\(\sigma_1\ge\sigma_2\ge\sigma_3\ge0\)</span>. Mọi phần tử của ma trận trực giao đều không quá 1. <span class="arithmatex">\(\det\mathbf W=\det\mathbf U\mathbf V^\top\)</span> cố định, nên có hai trường hợp:</p>
+<ul>
+<li><span class="arithmatex">\(\det=+1\)</span>: tổng nhỏ hơn hoặc bằng <span class="arithmatex">\(\sigma_1+\sigma_2+\sigma_3\)</span>, đạt được khi <span class="arithmatex">\(\mathbf W=\mathbf I\)</span>, tức <span class="arithmatex">\(\mathbf R=\mathbf U\mathbf V^\top\)</span>.</li>
+<li>
+<p><span class="arithmatex">\(\det=-1\)</span>: <span class="arithmatex">\(-\mathbf W\)</span> là phép quay, vết của phép quay là <span class="arithmatex">\(1+2\cos\psi\ge-1\)</span>, nên <span class="arithmatex">\(\operatorname{tr}\mathbf W\le1\)</span>. Tách tổng ra:</p>
+<div class="arithmatex">\[
+\sum_i\sigma_iW_{ii}=\sigma_3\operatorname{tr}\mathbf W+(\sigma_1-\sigma_3)W_{11}+(\sigma_2-\sigma_3)W_{22}\le\sigma_1+\sigma_2-\sigma_3
+\]</div>
+<p>đạt được khi <span class="arithmatex">\(\mathbf W=\operatorname{diag}(1,1,-1)\)</span>: hy sinh đúng hướng ít thông tin nhất. ∎</p>
+</li>
+</ul>
+<p>Đây cũng là chứng minh còn thiếu của bước khớp hai tập điểm 3D ở <a href="../khop-vong-quet/">bài 14.1</a>: cùng một <span class="arithmatex">\(\mathbf M\)</span>, chỉ thay <span class="arithmatex">\(\boldsymbol\alpha_i,\boldsymbol\beta_i\)</span> bằng tọa độ điểm đã trừ trọng tâm.</p>
+<p>Bài báo gốc viết dạng <span class="arithmatex">\((\mathbf M^\top\mathbf M)^{-1/2}\mathbf M^\top\)</span> (với <span class="arithmatex">\(\mathbf M\)</span> của họ là chuyển vị của <span class="arithmatex">\(\mathbf M\)</span> ở đây). Dạng SVD tương đương và vẫn chạy khi <span class="arithmatex">\(\mathbf M\)</span> có hạng 2, tức khi chỉ có đúng hai cặp. Không có tham số hóa nào bị vô cùng, nên không có góc <span class="arithmatex">\(\mathbf R_X\)</span> nào là xấu.</p>
+<p><strong>Bước 8: điều kiện đủ hạng.</strong> Tính từng phương trình một:</p>
+<ul>
+<li><strong>Quay.</strong> Một cặp <span class="arithmatex">\((\boldsymbol\alpha,\boldsymbol\beta)\)</span> khóa 2 trong 3 bậc của <span class="arithmatex">\(\mathbf R_X\)</span>: còn quay tự do quanh <span class="arithmatex">\(\boldsymbol\alpha\)</span>. Cặp thứ hai có trục <strong>không song song</strong> khóa nốt bậc còn lại.</li>
+<li><strong>Tịnh tiến.</strong> <span class="arithmatex">\((\mathbf R_A-\mathbf I)\mathbf v=\mathbf 0\)</span> khi và chỉ khi <span class="arithmatex">\(\mathbf v\)</span> nằm dọc trục quay <span class="arithmatex">\(\mathbf a\)</span>. Vậy một cặp cho hạng 2, và phần của <span class="arithmatex">\(\mathbf t_X\)</span> dọc <span class="arithmatex">\(\mathbf a\)</span> không xuất hiện trong phương trình. Hai trục không song song: giao của hai không gian null là <span class="arithmatex">\(\{\mathbf 0\}\)</span>, đủ hạng 3.</li>
+</ul>
+<div class="arithmatex">\[
+\boxed{\ \operatorname{rank}\begin{bmatrix}\mathbf R_{A,1}-\mathbf I\\\vdots\\\mathbf R_{A,n}-\mathbf I\end{bmatrix}=3\iff\exists\,i,j:\ \boldsymbol\alpha_i\times\boldsymbol\alpha_j\ne\mathbf 0\ }
+\]</div>
+<p>Nói bằng lời: cần ít nhất hai chuyển động <strong>quay</strong> có trục không song song.</p>
+<p>Tối thiểu 3 trạm. Tịnh tiến thuần cho <span class="arithmatex">\(\mathbf R_A=\mathbf I\)</span>: hữu ích cho phép quay nhưng vô dụng với <span class="arithmatex">\(\mathbf t_X\)</span>.</p>
+<p><strong>Bước 9: khi mọi trục song song, mất đúng một bậc.</strong> Trượt camera một đoạn <span class="arithmatex">\(s\)</span> dọc trục chung <span class="arithmatex">\(\mathbf a\)</span>: <span class="arithmatex">\(\mathbf X'=\operatorname{Trans}(s\mathbf a)\,\mathbf X\)</span>. Vì <span class="arithmatex">\(\mathbf R_A\mathbf a=\mathbf a\)</span> nên <span class="arithmatex">\(\mathbf A\operatorname{Trans}(s\mathbf a)=\operatorname{Trans}(s\mathbf a)\mathbf A\)</span>, do đó</p>
+<div class="arithmatex">\[
+\mathbf A\mathbf X'=\operatorname{Trans}(s\mathbf a)\,\mathbf A\mathbf X=\operatorname{Trans}(s\mathbf a)\,\mathbf X\mathbf B=\mathbf X'\mathbf B\qquad\forall s
+\]</div>
+<p><span class="arithmatex">\(\mathbf X'\)</span> thỏa <strong>mọi</strong> phương trình: không thuật toán nào tìm được <span class="arithmatex">\(s\)</span>. Đây là lý do robot chạy trên sàn phẳng không thể tự hiệu chuẩn độ cao của cảm biến. Còn quay thêm quanh <span class="arithmatex">\(\mathbf a\)</span> thì vẫn thỏa phương trình quay nhưng phá phương trình tịnh tiến: phương pháp hai bước mất cả bậc này, phương pháp giải chung thì không.</p>
+<p><strong>Bước 10: đo mức kích thích.</strong> Hai số, càng gần 0 càng suy biến, <span class="arithmatex">\(n\)</span> là số cặp:</p>
+<div class="arithmatex">\[
+\sigma_2\Big(\tfrac1{\sqrt n}\,[\boldsymbol\alpha_1\cdots\boldsymbol\alpha_n]\Big),\qquad
+\sigma_{min}\Big(\tfrac1{\sqrt n}\,[\mathbf R_{A,1}-\mathbf I;\ \dots;\ \mathbf R_{A,n}-\mathbf I]\Big)
+\]</div>
+<p><span class="arithmatex">\(\sigma_2\)</span> là giá trị kỳ dị <strong>thứ hai</strong> (hai trục đủ khóa phép quay nên không cần thứ ba).</p>
+<p><strong>Bước 11: chuyển động nào tốt nhất.</strong> Xét đúng hai chuyển động, cùng góc quay <span class="arithmatex">\(\theta\)</span>, hai trục đơn vị <span class="arithmatex">\(\mathbf a_1,\mathbf a_2\)</span> lệch nhau góc <span class="arithmatex">\(\varphi\)</span>. Từ <span class="arithmatex">\(\mathbf R+\mathbf R^\top=2\cos\theta\,\mathbf I+2(1-\cos\theta)\,\mathbf a\mathbf a^\top\)</span>:</p>
+<div class="arithmatex">\[
+(\mathbf R_A-\mathbf I)^\top(\mathbf R_A-\mathbf I)=2\mathbf I-\mathbf R_A-\mathbf R_A^\top=4\sin^2\tfrac\theta2\,(\mathbf I-\mathbf a\mathbf a^\top)
+\]</div>
+<p>Cộng hai chuyển động, ma trận thông tin của <span class="arithmatex">\(\mathbf t_X\)</span> là <span class="arithmatex">\(4\sin^2\frac\theta2\,(2\mathbf I-\mathbf a_1\mathbf a_1^\top-\mathbf a_2\mathbf a_2^\top)\)</span>. Ma trận trong ngoặc có ba trị riêng <span class="arithmatex">\(2\)</span>, <span class="arithmatex">\(1-\cos\varphi\)</span>, <span class="arithmatex">\(1+\cos\varphi\)</span>. Vết của nghịch đảo là <span class="arithmatex">\(\frac12+\frac1{1-\cos\varphi}+\frac1{1+\cos\varphi}=\frac12+\frac2{\sin^2\varphi}\)</span>. Vậy nhiễu <span class="arithmatex">\(\sigma\)</span> mỗi trục trên phép đo chuyển động trở thành sai số rms của <span class="arithmatex">\(\mathbf X\)</span> bằng <span class="arithmatex">\(g\,\sigma\)</span> với</p>
+<div class="arithmatex">\[
+\boxed{\ g(\theta,\varphi)=\frac{1}{2\sin(\theta/2)}\sqrt{\frac2{\sin^2\varphi}+\frac12}\ }
+\]</div>
+<p>Phép quay <span class="arithmatex">\(\mathbf R_X\)</span> cho <strong>cùng</strong> hệ số: nhiễu quay <span class="arithmatex">\(\sigma\)</span> trên <span class="arithmatex">\(\mathbf R_B\)</span> làm <span class="arithmatex">\(\boldsymbol\beta\)</span> lệch ngang <span class="arithmatex">\(\sigma\frac{\theta/2}{\sin(\theta/2)}\)</span>, chia cho độ dài <span class="arithmatex">\(\theta\)</span> còn đúng <span class="arithmatex">\(\sigma/(2\sin\frac\theta2)\)</span>. Ba kết luận:</p>
+<ul>
+<li><strong>Quay thật nhiều</strong>: <span class="arithmatex">\(1/(2\sin\frac\theta2)\)</span> giảm tới tận 180°. Từ 10° lên 60° lợi 5.7 lần.</li>
+<li><strong>Hai trục vuông góc</strong>: <span class="arithmatex">\(\varphi=90°\)</span> là tốt nhất. Lệch 30° thì tệ gấp 1.8 lần, lệch 10° thì 5.2 lần.</li>
+<li><strong>Dịch thật ít</strong>: sai số quay <span class="arithmatex">\(\delta\)</span> của <span class="arithmatex">\(\mathbf R_X\)</span> nhân với cánh tay đòn <span class="arithmatex">\(\lVert\mathbf t_B\rVert\)</span> rồi cộng vào phương trình tịnh tiến. Quay camera quanh bàn cờ mà vẫn ở gần nó.</li>
+</ul>
+<p><strong>Bước 12: tinh chỉnh chung.</strong> Hai bước đẩy sai số quay sang tịnh tiến, và các cặp dùng chung trạm nên nhiễu của chúng tương quan. Tối ưu trực tiếp trên từng <strong>trạm</strong>, với hai ẩn <span class="arithmatex">\(\mathbf X\)</span> và <span class="arithmatex">\(\mathbf Y=\mathbf T_{bt}\)</span>:</p>
+<div class="arithmatex">\[
+\min_{\mathbf X,\mathbf Y}\sum_i\Big\lVert\log\big(\mathbf T_{ct,i}^{-1}\,\mathbf X^{-1}\,\mathbf T_{bg,i}^{-1}\,\mathbf Y\big)\Big\rVert^2_{\boldsymbol\Sigma_i^{-1}}
+\]</div>
+<p><span class="arithmatex">\(\boldsymbol\Sigma_i\)</span> là hiệp phương sai của PnP. Trong code, phần quay và phần tịnh tiến của sai lệch được chia cho <span class="arithmatex">\(\sigma\)</span> riêng. Được thêm hai thứ: hiệp phương sai của <span class="arithmatex">\(\mathbf X\)</span>, và <span class="arithmatex">\(\chi^2\)</span> trên bậc tự do, phải gần 1 nếu mô hình nhiễu đúng.</p>
+<h2 id="ma-gia-va-code">21.3.4. Mã giả và code<a class="headerlink" href="#ma-gia-va-code" title="Permanent link">&para;</a></h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a>di chuyển tay tới n &gt;= 10 trạm, nghiêng camera quanh ít nhất hai trục, dừng hẳn rồi mới chụp
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a>với mỗi trạm:  ghi T_bg (khớp), T_ct (PnP)              # eye-to-hand: dùng nghịch đảo của T_bg
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a>với mỗi cặp (i, j):  A = inv(T_bg_j) T_bg_i ;  B = T_ct_j inv(T_ct_i)
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a>bỏ trạm có góc hoặc bước trượt của A và B lệch quá 4 sigma với đa số trạm khác
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a>nếu mức kích thích &lt; 0.2: dừng, báo thiếu chuyển động
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a>R_X = SVD của tổng log(A) log(B)'                       # Park-Martin
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a>t_X = bình phương tối thiểu (R_A - I) t = R_X t_B - t_A
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a>tinh chỉnh X, Y trên mọi trạm ; báo sigma và chi2
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a>kiểm tra bằng các trạm KHÔNG dùng để giải
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="3:7"><input checked="checked" id="__tabbed_3_1" name="__tabbed_3" type="radio"/><input id="__tabbed_3_2" name="__tabbed_3" type="radio"/><input id="__tabbed_3_3" name="__tabbed_3" type="radio"/><input id="__tabbed_3_4" name="__tabbed_3" type="radio"/><input id="__tabbed_3_5" name="__tabbed_3" type="radio"/><input id="__tabbed_3_6" name="__tabbed_3" type="radio"/><input id="__tabbed_3_7" name="__tabbed_3" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_3_1">Ghép cặp</label><label for="__tabbed_3_2">Tsai–Lenz</label><label for="__tabbed_3_3">Park–Martin</label><label for="__tabbed_3_4">Tinh chỉnh X, Y</label><label for="__tabbed_3_5">Mức kích thích</label><label for="__tabbed_3_6">Hệ số nhiễu, loại trạm hỏng</label><label for="__tabbed_3_7">Dữ liệu giả</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/handeye_axxb.py</span>
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">motion_pairs</span><span class="p">(</span><span class="n">T_bg</span><span class="p">,</span> <span class="n">T_ct</span><span class="p">,</span> <span class="n">min_angle</span><span class="o">=</span><span class="mf">0.0</span><span class="p">):</span>
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a><span class="w">    </span><span class="sd">"""Relative motions between all pairs of stations, A X = X B. Pairs that turn less than min_angle are dropped."""</span>
+</span><span id="__span-11-3"><a href="#__codelineno-11-3" id="__codelineno-11-3" name="__codelineno-11-3"></a>    <span class="n">pairs</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-11-4"><a href="#__codelineno-11-4" id="__codelineno-11-4" name="__codelineno-11-4"></a>    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">T_bg</span><span class="p">)):</span>
+</span><span id="__span-11-5"><a href="#__codelineno-11-5" id="__codelineno-11-5" name="__codelineno-11-5"></a>        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">T_bg</span><span class="p">)):</span>
+</span><span id="__span-11-6"><a href="#__codelineno-11-6" id="__codelineno-11-6" name="__codelineno-11-6"></a>            <span class="n">A</span> <span class="o">=</span> <span class="n">inv</span><span class="p">(</span><span class="n">T_bg</span><span class="p">[</span><span class="n">j</span><span class="p">])</span> <span class="o">@</span> <span class="n">T_bg</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>                          <span class="c1"># gripper frame i seen from gripper frame j</span>
+</span><span id="__span-11-7"><a href="#__codelineno-11-7" id="__codelineno-11-7" name="__codelineno-11-7"></a>            <span class="n">B</span> <span class="o">=</span> <span class="n">T_ct</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">@</span> <span class="n">inv</span><span class="p">(</span><span class="n">T_ct</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>                          <span class="c1"># camera frame i seen from camera frame j</span>
+</span><span id="__span-11-8"><a href="#__codelineno-11-8" id="__codelineno-11-8" name="__codelineno-11-8"></a>            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">rot_log</span><span class="p">(</span><span class="n">A</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]))</span> <span class="o">&gt;=</span> <span class="n">min_angle</span><span class="p">:</span>
+</span><span id="__span-11-9"><a href="#__codelineno-11-9" id="__codelineno-11-9" name="__codelineno-11-9"></a>                <span class="n">pairs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">))</span>
+</span><span id="__span-11-10"><a href="#__codelineno-11-10" id="__codelineno-11-10" name="__codelineno-11-10"></a>    <span class="k">return</span> <span class="n">pairs</span>
+</span><span id="__span-11-11"><a href="#__codelineno-11-11" id="__codelineno-11-11" name="__codelineno-11-11"></a>
+</span><span id="__span-11-12"><a href="#__codelineno-11-12" id="__codelineno-11-12" name="__codelineno-11-12"></a>
+</span><span id="__span-11-13"><a href="#__codelineno-11-13" id="__codelineno-11-13" name="__codelineno-11-13"></a><span class="k">def</span><span class="w"> </span><span class="nf">solve_translation</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">pairs</span><span class="p">):</span>
+</span><span id="__span-11-14"><a href="#__codelineno-11-14" id="__codelineno-11-14" name="__codelineno-11-14"></a><span class="w">    </span><span class="sd">"""(R_A - I) t = R t_B - t_A, stacked over all pairs, least squares."""</span>
+</span><span id="__span-11-15"><a href="#__codelineno-11-15" id="__codelineno-11-15" name="__codelineno-11-15"></a>    <span class="n">C</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">A</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="k">for</span> <span class="n">A</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">])</span>
+</span><span id="__span-11-16"><a href="#__codelineno-11-16" id="__codelineno-11-16" name="__codelineno-11-16"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">R</span> <span class="o">@</span> <span class="n">B</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">A</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="k">for</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">])</span>
+</span><span id="__span-11-17"><a href="#__codelineno-11-17" id="__codelineno-11-17" name="__codelineno-11-17"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">C</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">rcond</span><span class="o">=</span><span class="kc">None</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/handeye_axxb.py</span>
+<pre><span></span><code><span id="__span-12-1"><a href="#__codelineno-12-1" id="__codelineno-12-1" name="__codelineno-12-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">tsai_lenz</span><span class="p">(</span><span class="n">pairs</span><span class="p">):</span>
+</span><span id="__span-12-2"><a href="#__codelineno-12-2" id="__codelineno-12-2" name="__codelineno-12-2"></a><span class="w">    </span><span class="sd">"""Tsai and Lenz, 1989. Rotation from modified Rodrigues vectors P = 2 sin(a/2) n, then translation."""</span>
+</span><span id="__span-12-3"><a href="#__codelineno-12-3" id="__codelineno-12-3" name="__codelineno-12-3"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">mod_rodrigues</span><span class="p">(</span><span class="n">R</span><span class="p">):</span>
+</span><span id="__span-12-4"><a href="#__codelineno-12-4" id="__codelineno-12-4" name="__codelineno-12-4"></a>        <span class="n">w</span> <span class="o">=</span> <span class="n">rot_log</span><span class="p">(</span><span class="n">R</span><span class="p">)</span>
+</span><span id="__span-12-5"><a href="#__codelineno-12-5" id="__codelineno-12-5" name="__codelineno-12-5"></a>        <span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
+</span><span id="__span-12-6"><a href="#__codelineno-12-6" id="__codelineno-12-6" name="__codelineno-12-6"></a>        <span class="k">return</span> <span class="n">w</span> <span class="o">*</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">a</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">a</span> <span class="k">if</span> <span class="n">a</span> <span class="o">&gt;</span> <span class="mf">1e-9</span> <span class="k">else</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-12-7"><a href="#__codelineno-12-7" id="__codelineno-12-7" name="__codelineno-12-7"></a>
+</span><span id="__span-12-8"><a href="#__codelineno-12-8" id="__codelineno-12-8" name="__codelineno-12-8"></a>    <span class="n">S</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
+</span><span id="__span-12-9"><a href="#__codelineno-12-9" id="__codelineno-12-9" name="__codelineno-12-9"></a>    <span class="k">for</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">:</span>
+</span><span id="__span-12-10"><a href="#__codelineno-12-10" id="__codelineno-12-10" name="__codelineno-12-10"></a>        <span class="n">Pa</span><span class="p">,</span> <span class="n">Pb</span> <span class="o">=</span> <span class="n">mod_rodrigues</span><span class="p">(</span><span class="n">A</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]),</span> <span class="n">mod_rodrigues</span><span class="p">(</span><span class="n">B</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">])</span>
+</span><span id="__span-12-11"><a href="#__codelineno-12-11" id="__codelineno-12-11" name="__codelineno-12-11"></a>        <span class="n">S</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">skew</span><span class="p">(</span><span class="n">Pa</span> <span class="o">+</span> <span class="n">Pb</span><span class="p">))</span>
+</span><span id="__span-12-12"><a href="#__codelineno-12-12" id="__codelineno-12-12" name="__codelineno-12-12"></a>        <span class="n">d</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Pb</span> <span class="o">-</span> <span class="n">Pa</span><span class="p">)</span>
+</span><span id="__span-12-13"><a href="#__codelineno-12-13" id="__codelineno-12-13" name="__codelineno-12-13"></a>    <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">(</span><span class="n">S</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">d</span><span class="p">),</span> <span class="n">rcond</span><span class="o">=</span><span class="kc">None</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>       <span class="c1"># p = tan(theta/2) n</span>
+</span><span id="__span-12-14"><a href="#__codelineno-12-14" id="__codelineno-12-14" name="__codelineno-12-14"></a>    <span class="n">P</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">p</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">p</span> <span class="o">@</span> <span class="n">p</span><span class="p">)</span>
+</span><span id="__span-12-15"><a href="#__codelineno-12-15" id="__codelineno-12-15" name="__codelineno-12-15"></a>    <span class="n">n2</span> <span class="o">=</span> <span class="n">P</span> <span class="o">@</span> <span class="n">P</span>
+</span><span id="__span-12-16"><a href="#__codelineno-12-16" id="__codelineno-12-16" name="__codelineno-12-16"></a>    <span class="n">R</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">n2</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">P</span><span class="p">,</span> <span class="n">P</span><span class="p">)</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="mi">4</span> <span class="o">-</span> <span class="n">n2</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span> <span class="o">*</span> <span class="n">skew</span><span class="p">(</span><span class="n">P</span><span class="p">))</span>
+</span><span id="__span-12-17"><a href="#__codelineno-12-17" id="__codelineno-12-17" name="__codelineno-12-17"></a>    <span class="k">return</span> <span class="n">make</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">solve_translation</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">pairs</span><span class="p">))</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/handeye_axxb.py</span>
+<pre><span></span><code><span id="__span-13-1"><a href="#__codelineno-13-1" id="__codelineno-13-1" name="__codelineno-13-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">park_martin</span><span class="p">(</span><span class="n">pairs</span><span class="p">):</span>
+</span><span id="__span-13-2"><a href="#__codelineno-13-2" id="__codelineno-13-2" name="__codelineno-13-2"></a><span class="w">    </span><span class="sd">"""Park and Martin, 1994. log A = R_X log B, solved in closed form by SVD, then translation."""</span>
+</span><span id="__span-13-3"><a href="#__codelineno-13-3" id="__codelineno-13-3" name="__codelineno-13-3"></a>    <span class="n">M</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">rot_log</span><span class="p">(</span><span class="n">A</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]),</span> <span class="n">rot_log</span><span class="p">(</span><span class="n">B</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]))</span> <span class="k">for</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">)</span>
+</span><span id="__span-13-4"><a href="#__codelineno-13-4" id="__codelineno-13-4" name="__codelineno-13-4"></a>    <span class="n">R</span> <span class="o">=</span> <span class="n">nearest_rotation</span><span class="p">(</span><span class="n">M</span><span class="p">)</span>
+</span><span id="__span-13-5"><a href="#__codelineno-13-5" id="__codelineno-13-5" name="__codelineno-13-5"></a>    <span class="k">return</span> <span class="n">make</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">solve_translation</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">pairs</span><span class="p">))</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/handeye_axxb.py</span>
+<pre><span></span><code><span id="__span-14-1"><a href="#__codelineno-14-1" id="__codelineno-14-1" name="__codelineno-14-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">refine</span><span class="p">(</span><span class="n">T_bg</span><span class="p">,</span> <span class="n">T_ct</span><span class="p">,</span> <span class="n">X</span><span class="p">,</span> <span class="n">sigma_rot</span><span class="p">,</span> <span class="n">sigma_trans</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">20</span><span class="p">):</span>
+</span><span id="__span-14-2"><a href="#__codelineno-14-2" id="__codelineno-14-2" name="__codelineno-14-2"></a><span class="w">    </span><span class="sd">"""Gauss-Newton on X = T_gc and Y = T_bt together: every station must place the target at the same Y."""</span>
+</span><span id="__span-14-3"><a href="#__codelineno-14-3" id="__codelineno-14-3" name="__codelineno-14-3"></a>    <span class="n">Y</span> <span class="o">=</span> <span class="n">T_bg</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">@</span> <span class="n">X</span> <span class="o">@</span> <span class="n">T_ct</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-14-4"><a href="#__codelineno-14-4" id="__codelineno-14-4" name="__codelineno-14-4"></a>
+</span><span id="__span-14-5"><a href="#__codelineno-14-5" id="__codelineno-14-5" name="__codelineno-14-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">residual</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">Y</span><span class="p">):</span>
+</span><span id="__span-14-6"><a href="#__codelineno-14-6" id="__codelineno-14-6" name="__codelineno-14-6"></a>        <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-14-7"><a href="#__codelineno-14-7" id="__codelineno-14-7" name="__codelineno-14-7"></a>        <span class="k">for</span> <span class="n">G</span><span class="p">,</span> <span class="n">C</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">T_bg</span><span class="p">,</span> <span class="n">T_ct</span><span class="p">):</span>
+</span><span id="__span-14-8"><a href="#__codelineno-14-8" id="__codelineno-14-8" name="__codelineno-14-8"></a>            <span class="n">E</span> <span class="o">=</span> <span class="n">inv</span><span class="p">(</span><span class="n">C</span><span class="p">)</span> <span class="o">@</span> <span class="n">inv</span><span class="p">(</span><span class="n">X</span><span class="p">)</span> <span class="o">@</span> <span class="n">inv</span><span class="p">(</span><span class="n">G</span><span class="p">)</span> <span class="o">@</span> <span class="n">Y</span>                    <span class="c1"># identity when station, X and Y agree</span>
+</span><span id="__span-14-9"><a href="#__codelineno-14-9" id="__codelineno-14-9" name="__codelineno-14-9"></a>            <span class="n">out</span> <span class="o">+=</span> <span class="p">[</span><span class="n">rot_log</span><span class="p">(</span><span class="n">E</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">])</span> <span class="o">/</span> <span class="n">sigma_rot</span><span class="p">,</span> <span class="n">E</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">/</span> <span class="n">sigma_trans</span><span class="p">]</span>
+</span><span id="__span-14-10"><a href="#__codelineno-14-10" id="__codelineno-14-10" name="__codelineno-14-10"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+</span><span id="__span-14-11"><a href="#__codelineno-14-11" id="__codelineno-14-11" name="__codelineno-14-11"></a>
+</span><span id="__span-14-12"><a href="#__codelineno-14-12" id="__codelineno-14-12" name="__codelineno-14-12"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">moved</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">d</span><span class="p">):</span>
+</span><span id="__span-14-13"><a href="#__codelineno-14-13" id="__codelineno-14-13" name="__codelineno-14-13"></a>        <span class="k">return</span> <span class="n">T</span> <span class="o">@</span> <span class="n">make</span><span class="p">(</span><span class="n">rot_exp</span><span class="p">(</span><span class="n">d</span><span class="p">[:</span><span class="mi">3</span><span class="p">]),</span> <span class="n">d</span><span class="p">[</span><span class="mi">3</span><span class="p">:])</span>
+</span><span id="__span-14-14"><a href="#__codelineno-14-14" id="__codelineno-14-14" name="__codelineno-14-14"></a>
+</span><span id="__span-14-15"><a href="#__codelineno-14-15" id="__codelineno-14-15" name="__codelineno-14-15"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">iters</span><span class="p">):</span>
+</span><span id="__span-14-16"><a href="#__codelineno-14-16" id="__codelineno-14-16" name="__codelineno-14-16"></a>        <span class="n">r</span><span class="p">,</span> <span class="n">h</span> <span class="o">=</span> <span class="n">residual</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">Y</span><span class="p">),</span> <span class="mf">1e-6</span>
+</span><span id="__span-14-17"><a href="#__codelineno-14-17" id="__codelineno-14-17" name="__codelineno-14-17"></a>        <span class="n">J</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([(</span><span class="n">residual</span><span class="p">(</span><span class="n">moved</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">h</span> <span class="o">*</span> <span class="n">e</span><span class="p">[:</span><span class="mi">6</span><span class="p">]),</span> <span class="n">moved</span><span class="p">(</span><span class="n">Y</span><span class="p">,</span> <span class="n">h</span> <span class="o">*</span> <span class="n">e</span><span class="p">[</span><span class="mi">6</span><span class="p">:]))</span> <span class="o">-</span> <span class="n">r</span><span class="p">)</span> <span class="o">/</span> <span class="n">h</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">12</span><span class="p">)],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-14-18"><a href="#__codelineno-14-18" id="__codelineno-14-18" name="__codelineno-14-18"></a>        <span class="n">step</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">J</span><span class="p">,</span> <span class="o">-</span><span class="n">r</span><span class="p">,</span> <span class="n">rcond</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>            <span class="c1"># a direction the data cannot see is left alone</span>
+</span><span id="__span-14-19"><a href="#__codelineno-14-19" id="__codelineno-14-19" name="__codelineno-14-19"></a>        <span class="n">X</span><span class="p">,</span> <span class="n">Y</span> <span class="o">=</span> <span class="n">moved</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">step</span><span class="p">[:</span><span class="mi">6</span><span class="p">]),</span> <span class="n">moved</span><span class="p">(</span><span class="n">Y</span><span class="p">,</span> <span class="n">step</span><span class="p">[</span><span class="mi">6</span><span class="p">:])</span>
+</span><span id="__span-14-20"><a href="#__codelineno-14-20" id="__codelineno-14-20" name="__codelineno-14-20"></a>        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">step</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mf">1e-10</span><span class="p">:</span>
+</span><span id="__span-14-21"><a href="#__codelineno-14-21" id="__codelineno-14-21" name="__codelineno-14-21"></a>            <span class="k">break</span>
+</span><span id="__span-14-22"><a href="#__codelineno-14-22" id="__codelineno-14-22" name="__codelineno-14-22"></a>    <span class="n">cov</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">pinv</span><span class="p">(</span><span class="n">J</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">J</span><span class="p">,</span> <span class="n">rcond</span><span class="o">=</span><span class="mf">1e-12</span><span class="p">)</span>
+</span><span id="__span-14-23"><a href="#__codelineno-14-23" id="__codelineno-14-23" name="__codelineno-14-23"></a>    <span class="k">return</span> <span class="n">X</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">cov</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">r</span> <span class="o">@</span> <span class="n">r</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="o">-</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>        <span class="c1"># last: near 1 if the sigmas are right</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/handeye_axxb.py</span>
+<pre><span></span><code><span id="__span-15-1"><a href="#__codelineno-15-1" id="__codelineno-15-1" name="__codelineno-15-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">excitation</span><span class="p">(</span><span class="n">pairs</span><span class="p">):</span>
+</span><span id="__span-15-2"><a href="#__codelineno-15-2" id="__codelineno-15-2" name="__codelineno-15-2"></a><span class="w">    </span><span class="sd">"""How well the motions determine X. Both numbers near zero: degenerate.</span>
+</span><span id="__span-15-3"><a href="#__codelineno-15-3" id="__codelineno-15-3" name="__codelineno-15-3"></a>
+</span><span id="__span-15-4"><a href="#__codelineno-15-4" id="__codelineno-15-4" name="__codelineno-15-4"></a><span class="sd">    first : second singular value of the stacked rotation axes, sees parallel axes</span>
+</span><span id="__span-15-5"><a href="#__codelineno-15-5" id="__codelineno-15-5" name="__codelineno-15-5"></a><span class="sd">    second: smallest singular value of the stacked (R_A - I), scales the error of the translation</span>
+</span><span id="__span-15-6"><a href="#__codelineno-15-6" id="__codelineno-15-6" name="__codelineno-15-6"></a><span class="sd">    """</span>
+</span><span id="__span-15-7"><a href="#__codelineno-15-7" id="__codelineno-15-7" name="__codelineno-15-7"></a>    <span class="n">w</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">rot_log</span><span class="p">(</span><span class="n">A</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">])</span> <span class="k">for</span> <span class="n">A</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">])</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">pairs</span><span class="p">))</span>
+</span><span id="__span-15-8"><a href="#__codelineno-15-8" id="__codelineno-15-8" name="__codelineno-15-8"></a>    <span class="n">C</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">A</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="k">for</span> <span class="n">A</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">])</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">pairs</span><span class="p">))</span>
+</span><span id="__span-15-9"><a href="#__codelineno-15-9" id="__codelineno-15-9" name="__codelineno-15-9"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">svd</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">compute_uv</span><span class="o">=</span><span class="kc">False</span><span class="p">)[</span><span class="mi">1</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">svd</span><span class="p">(</span><span class="n">C</span><span class="p">,</span> <span class="n">compute_uv</span><span class="o">=</span><span class="kc">False</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/handeye_axxb.py</span>
+<pre><span></span><code><span id="__span-16-1"><a href="#__codelineno-16-1" id="__codelineno-16-1" name="__codelineno-16-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">noise_gain</span><span class="p">(</span><span class="n">theta</span><span class="p">,</span> <span class="n">phi</span><span class="p">):</span>
+</span><span id="__span-16-2"><a href="#__codelineno-16-2" id="__codelineno-16-2" name="__codelineno-16-2"></a><span class="w">    </span><span class="sd">"""Noise of X divided by noise of one motion, for two motions that turn by theta about axes phi apart [rad].</span>
+</span><span id="__span-16-3"><a href="#__codelineno-16-3" id="__codelineno-16-3" name="__codelineno-16-3"></a>
+</span><span id="__span-16-4"><a href="#__codelineno-16-4" id="__codelineno-16-4" name="__codelineno-16-4"></a><span class="sd">    The same factor holds for the rotation and for the translation (with a known rotation)."""</span>
+</span><span id="__span-16-5"><a href="#__codelineno-16-5" id="__codelineno-16-5" name="__codelineno-16-5"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">phi</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">theta</span> <span class="o">/</span> <span class="mi">2</span><span class="p">))</span>
+</span><span id="__span-16-6"><a href="#__codelineno-16-6" id="__codelineno-16-6" name="__codelineno-16-6"></a>
+</span><span id="__span-16-7"><a href="#__codelineno-16-7" id="__codelineno-16-7" name="__codelineno-16-7"></a>
+</span><span id="__span-16-8"><a href="#__codelineno-16-8" id="__codelineno-16-8" name="__codelineno-16-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">screw_mismatch</span><span class="p">(</span><span class="n">pairs</span><span class="p">):</span>
+</span><span id="__span-16-9"><a href="#__codelineno-16-9" id="__codelineno-16-9" name="__codelineno-16-9"></a><span class="w">    </span><span class="sd">"""A and B are the same screw seen from two frames: same angle, same slide along the axis, whatever X is.</span>
+</span><span id="__span-16-10"><a href="#__codelineno-16-10" id="__codelineno-16-10" name="__codelineno-16-10"></a>
+</span><span id="__span-16-11"><a href="#__codelineno-16-11" id="__codelineno-16-11" name="__codelineno-16-11"></a><span class="sd">    Returns (n, 2): difference of the angles [rad] and of the slides [m]. Large rows are bad stations."""</span>
+</span><span id="__span-16-12"><a href="#__codelineno-16-12" id="__codelineno-16-12" name="__codelineno-16-12"></a>    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-16-13"><a href="#__codelineno-16-13" id="__codelineno-16-13" name="__codelineno-16-13"></a>    <span class="k">for</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">:</span>
+</span><span id="__span-16-14"><a href="#__codelineno-16-14" id="__codelineno-16-14" name="__codelineno-16-14"></a>        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">rot_log</span><span class="p">(</span><span class="n">A</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]),</span> <span class="n">rot_log</span><span class="p">(</span><span class="n">B</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">])</span>
+</span><span id="__span-16-15"><a href="#__codelineno-16-15" id="__codelineno-16-15" name="__codelineno-16-15"></a>        <span class="n">na</span><span class="p">,</span> <span class="n">nb</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
+</span><span id="__span-16-16"><a href="#__codelineno-16-16" id="__codelineno-16-16" name="__codelineno-16-16"></a>        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">na</span> <span class="o">-</span> <span class="n">nb</span><span class="p">,</span> <span class="n">a</span> <span class="o">@</span> <span class="n">A</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">/</span> <span class="n">na</span> <span class="o">-</span> <span class="n">b</span> <span class="o">@</span> <span class="n">B</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">/</span> <span class="n">nb</span><span class="p">))</span>
+</span><span id="__span-16-17"><a href="#__codelineno-16-17" id="__codelineno-16-17" name="__codelineno-16-17"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+</span><span id="__span-16-18"><a href="#__codelineno-16-18" id="__codelineno-16-18" name="__codelineno-16-18"></a>
+</span><span id="__span-16-19"><a href="#__codelineno-16-19" id="__codelineno-16-19" name="__codelineno-16-19"></a>
+</span><span id="__span-16-20"><a href="#__codelineno-16-20" id="__codelineno-16-20" name="__codelineno-16-20"></a><span class="k">def</span><span class="w"> </span><span class="nf">drop_bad_stations</span><span class="p">(</span><span class="n">T_bg</span><span class="p">,</span> <span class="n">T_ct</span><span class="p">,</span> <span class="n">sigma_rot</span><span class="p">,</span> <span class="n">sigma_trans</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mf">4.0</span><span class="p">):</span>
+</span><span id="__span-16-21"><a href="#__codelineno-16-21" id="__codelineno-16-21" name="__codelineno-16-21"></a><span class="w">    </span><span class="sd">"""Remove the station with the worst median screw mismatch until every station is below `limit` sigmas."""</span>
+</span><span id="__span-16-22"><a href="#__codelineno-16-22" id="__codelineno-16-22" name="__codelineno-16-22"></a>    <span class="n">keep</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">T_bg</span><span class="p">)))</span>
+</span><span id="__span-16-23"><a href="#__codelineno-16-23" id="__codelineno-16-23" name="__codelineno-16-23"></a>    <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="n">keep</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">4</span><span class="p">:</span>
+</span><span id="__span-16-24"><a href="#__codelineno-16-24" id="__codelineno-16-24" name="__codelineno-16-24"></a>        <span class="n">score</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-16-25"><a href="#__codelineno-16-25" id="__codelineno-16-25" name="__codelineno-16-25"></a>        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">keep</span><span class="p">:</span>
+</span><span id="__span-16-26"><a href="#__codelineno-16-26" id="__codelineno-16-26" name="__codelineno-16-26"></a>            <span class="n">m</span> <span class="o">=</span> <span class="p">[</span><span class="n">screw_mismatch</span><span class="p">([(</span><span class="n">inv</span><span class="p">(</span><span class="n">T_bg</span><span class="p">[</span><span class="n">j</span><span class="p">])</span> <span class="o">@</span> <span class="n">T_bg</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">T_ct</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">@</span> <span class="n">inv</span><span class="p">(</span><span class="n">T_ct</span><span class="p">[</span><span class="n">i</span><span class="p">]))])[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">keep</span> <span class="k">if</span> <span class="n">j</span> <span class="o">!=</span> <span class="n">i</span><span class="p">]</span>
+</span><span id="__span-16-27"><a href="#__codelineno-16-27" id="__codelineno-16-27" name="__codelineno-16-27"></a>            <span class="n">score</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">median</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">m</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">sigma_rot</span><span class="p">,</span> <span class="n">sigma_trans</span><span class="p">])),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)))</span>
+</span><span id="__span-16-28"><a href="#__codelineno-16-28" id="__codelineno-16-28" name="__codelineno-16-28"></a>        <span class="k">if</span> <span class="nb">max</span><span class="p">(</span><span class="n">score</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">limit</span><span class="p">:</span>
+</span><span id="__span-16-29"><a href="#__codelineno-16-29" id="__codelineno-16-29" name="__codelineno-16-29"></a>            <span class="k">break</span>
+</span><span id="__span-16-30"><a href="#__codelineno-16-30" id="__codelineno-16-30" name="__codelineno-16-30"></a>        <span class="n">keep</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">score</span><span class="p">)))</span>
+</span><span id="__span-16-31"><a href="#__codelineno-16-31" id="__codelineno-16-31" name="__codelineno-16-31"></a>    <span class="k">return</span> <span class="n">keep</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/handeye_axxb.py</span>
+<pre><span></span><code><span id="__span-17-1"><a href="#__codelineno-17-1" id="__codelineno-17-1" name="__codelineno-17-1"></a><span class="n">X_TRUE</span> <span class="o">=</span> <span class="n">make</span><span class="p">(</span><span class="n">rot_exp</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.10</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.15</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">])),</span> <span class="p">[</span><span class="o">-</span><span class="mf">0.045</span><span class="p">,</span> <span class="mf">0.012</span><span class="p">,</span> <span class="mf">0.031</span><span class="p">])</span>     <span class="c1"># camera on the flange</span>
+</span><span id="__span-17-2"><a href="#__codelineno-17-2" id="__codelineno-17-2" name="__codelineno-17-2"></a><span class="n">Y_TRUE</span> <span class="o">=</span> <span class="n">make</span><span class="p">(</span><span class="n">rot_exp</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">math</span><span class="o">.</span><span class="n">pi</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])),</span> <span class="p">[</span><span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.02</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>                 <span class="c1"># board on the table</span>
+</span><span id="__span-17-3"><a href="#__codelineno-17-3" id="__codelineno-17-3" name="__codelineno-17-3"></a>
+</span><span id="__span-17-4"><a href="#__codelineno-17-4" id="__codelineno-17-4" name="__codelineno-17-4"></a>
+</span><span id="__span-17-5"><a href="#__codelineno-17-5" id="__codelineno-17-5" name="__codelineno-17-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">stations</span><span class="p">(</span><span class="n">rng</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">spread</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">distance</span><span class="o">=</span><span class="mf">0.25</span><span class="p">):</span>
+</span><span id="__span-17-6"><a href="#__codelineno-17-6" id="__codelineno-17-6" name="__codelineno-17-6"></a><span class="w">    </span><span class="sd">"""Flange poses that look at the board from about `distance`, tilted by up to `spread` rad.</span>
+</span><span id="__span-17-7"><a href="#__codelineno-17-7" id="__codelineno-17-7" name="__codelineno-17-7"></a>
+</span><span id="__span-17-8"><a href="#__codelineno-17-8" id="__codelineno-17-8" name="__codelineno-17-8"></a><span class="sd">    axis given: only rotate about that axis of the camera (a planar arm or a lazy operator).</span>
+</span><span id="__span-17-9"><a href="#__codelineno-17-9" id="__codelineno-17-9" name="__codelineno-17-9"></a><span class="sd">    """</span>
+</span><span id="__span-17-10"><a href="#__codelineno-17-10" id="__codelineno-17-10" name="__codelineno-17-10"></a>    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-17-11"><a href="#__codelineno-17-11" id="__codelineno-17-11" name="__codelineno-17-11"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+</span><span id="__span-17-12"><a href="#__codelineno-17-12" id="__codelineno-17-12" name="__codelineno-17-12"></a>        <span class="n">tilt</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="n">spread</span><span class="p">,</span> <span class="n">spread</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span> <span class="k">if</span> <span class="n">axis</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="n">spread</span><span class="p">,</span> <span class="n">spread</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">axis</span><span class="p">)</span>
+</span><span id="__span-17-13"><a href="#__codelineno-17-13" id="__codelineno-17-13" name="__codelineno-17-13"></a>        <span class="n">offset</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="mf">0.03</span><span class="p">,</span> <span class="mf">0.03</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="n">distance</span> <span class="o">+</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="mf">0.05</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">))</span>
+</span><span id="__span-17-14"><a href="#__codelineno-17-14" id="__codelineno-17-14" name="__codelineno-17-14"></a>        <span class="n">T_ct</span> <span class="o">=</span> <span class="n">make</span><span class="p">(</span><span class="n">rot_exp</span><span class="p">(</span><span class="n">tilt</span><span class="p">),</span> <span class="n">offset</span><span class="p">)</span>
+</span><span id="__span-17-15"><a href="#__codelineno-17-15" id="__codelineno-17-15" name="__codelineno-17-15"></a>        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Y_TRUE</span> <span class="o">@</span> <span class="n">inv</span><span class="p">(</span><span class="n">T_ct</span><span class="p">)</span> <span class="o">@</span> <span class="n">inv</span><span class="p">(</span><span class="n">X_TRUE</span><span class="p">))</span>
+</span><span id="__span-17-16"><a href="#__codelineno-17-16" id="__codelineno-17-16" name="__codelineno-17-16"></a>    <span class="k">return</span> <span class="n">out</span>
+</span><span id="__span-17-17"><a href="#__codelineno-17-17" id="__codelineno-17-17" name="__codelineno-17-17"></a>
+</span><span id="__span-17-18"><a href="#__codelineno-17-18" id="__codelineno-17-18" name="__codelineno-17-18"></a>
+</span><span id="__span-17-19"><a href="#__codelineno-17-19" id="__codelineno-17-19" name="__codelineno-17-19"></a><span class="k">def</span><span class="w"> </span><span class="nf">observe</span><span class="p">(</span><span class="n">rng</span><span class="p">,</span> <span class="n">T_bg</span><span class="p">,</span> <span class="n">sigma_rot</span><span class="p">,</span> <span class="n">sigma_trans</span><span class="p">,</span> <span class="n">sigma_arm</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)):</span>
+</span><span id="__span-17-20"><a href="#__codelineno-17-20" id="__codelineno-17-20" name="__codelineno-17-20"></a><span class="w">    </span><span class="sd">"""Camera poses of the board with noise, and flange poses as the arm reports them."""</span>
+</span><span id="__span-17-21"><a href="#__codelineno-17-21" id="__codelineno-17-21" name="__codelineno-17-21"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">noisy</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">sr</span><span class="p">,</span> <span class="n">st</span><span class="p">):</span>
+</span><span id="__span-17-22"><a href="#__codelineno-17-22" id="__codelineno-17-22" name="__codelineno-17-22"></a>        <span class="k">return</span> <span class="n">T</span> <span class="o">@</span> <span class="n">make</span><span class="p">(</span><span class="n">rot_exp</span><span class="p">(</span><span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">sr</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span> <span class="k">if</span> <span class="n">sr</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">)),</span> <span class="n">rng</span><span class="o">.</span><span class="n">normal</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">st</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span> <span class="k">if</span> <span class="n">st</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+</span><span id="__span-17-23"><a href="#__codelineno-17-23" id="__codelineno-17-23" name="__codelineno-17-23"></a>    <span class="n">T_ct</span> <span class="o">=</span> <span class="p">[</span><span class="n">noisy</span><span class="p">(</span><span class="n">inv</span><span class="p">(</span><span class="n">X_TRUE</span><span class="p">)</span> <span class="o">@</span> <span class="n">inv</span><span class="p">(</span><span class="n">G</span><span class="p">)</span> <span class="o">@</span> <span class="n">Y_TRUE</span><span class="p">,</span> <span class="n">sigma_rot</span><span class="p">,</span> <span class="n">sigma_trans</span><span class="p">)</span> <span class="k">for</span> <span class="n">G</span> <span class="ow">in</span> <span class="n">T_bg</span><span class="p">]</span>
+</span><span id="__span-17-24"><a href="#__codelineno-17-24" id="__codelineno-17-24" name="__codelineno-17-24"></a>    <span class="k">return</span> <span class="p">[</span><span class="n">noisy</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="o">*</span><span class="n">sigma_arm</span><span class="p">)</span> <span class="k">for</span> <span class="n">G</span> <span class="ow">in</span> <span class="n">T_bg</span><span class="p">],</span> <span class="n">T_ct</span>
+</span><span id="__span-17-25"><a href="#__codelineno-17-25" id="__codelineno-17-25" name="__codelineno-17-25"></a>
+</span><span id="__span-17-26"><a href="#__codelineno-17-26" id="__codelineno-17-26" name="__codelineno-17-26"></a>
+</span><span id="__span-17-27"><a href="#__codelineno-17-27" id="__codelineno-17-27" name="__codelineno-17-27"></a><span class="k">def</span><span class="w"> </span><span class="nf">error</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">ref</span><span class="o">=</span><span class="n">X_TRUE</span><span class="p">):</span>
+</span><span id="__span-17-28"><a href="#__codelineno-17-28" id="__codelineno-17-28" name="__codelineno-17-28"></a><span class="w">    </span><span class="sd">"""(rotation error [deg], translation error [mm])"""</span>
+</span><span id="__span-17-29"><a href="#__codelineno-17-29" id="__codelineno-17-29" name="__codelineno-17-29"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">degrees</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">rot_log</span><span class="p">(</span><span class="n">ref</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">X</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]))),</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">X</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">ref</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Đối chiếu.</strong> Park–Martin ở trên trùng với <code>cv2.CALIB_HAND_EYE_PARK</code> tới <span class="arithmatex">\(10^{-13}\)</span> mm. Bản Tsai lệch <code>CALIB_HAND_EYE_TSAI</code> 0.01 đến 0.06° và 0.08 đến 0.33 mm vì OpenCV cài biến thể khác, sai số so với giá trị đúng thì ngang nhau.</p>
+<p><strong>Độ phức tạp.</strong> <span class="arithmatex">\(n\)</span> trạm: <span class="arithmatex">\(O(n^2)\)</span> cặp, mỗi cặp <span class="arithmatex">\(O(1)\)</span>. Tinh chỉnh: <span class="arithmatex">\(O(n)\)</span> mỗi vòng lặp. Mọi thứ chạy trong mili giây, chi phí thật là thời gian di chuyển tay.</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Gợi ý</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Số trạm</td>
+<td>10 đến 20</td>
+<td>Dưới 5 thì sai số tịnh tiến gấp đôi trở lên</td>
+</tr>
+<tr>
+<td>Góc nghiêng</td>
+<td>25° đến 45° về nhiều phía</td>
+<td>Quan trọng hơn số trạm</td>
+</tr>
+<tr>
+<td>Khoảng cách tới bàn cờ</td>
+<td>Gần nhất mà vẫn thấy đủ góc</td>
+<td>Sai số tịnh tiến của PnP tăng theo khoảng cách</td>
+</tr>
+<tr>
+<td>Mức kích thích</td>
+<td><span class="arithmatex">\(\ge0.3\)</span> cho cả hai số</td>
+<td>Tính trước khi giải</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\chi^2\)</span> trên bậc tự do</td>
+<td>0.7 đến 1.5</td>
+<td>Lớn hẳn: động học cánh tay sai, không phải camera</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Điều kiện thất bại</strong>: mọi trục song song; góc quay dưới 5°; chụp khi tay còn rung; động học của tay sai (độ dài link, offset khớp, trễ servo).</p>
+<h2 id="vi-du-so">21.3.5. Ví dụ số<a class="headerlink" href="#vi-du-so" title="Permanent link">&para;</a></h2>
+<p><strong>Tính tay với hai chuyển động.</strong> Đáp số biết trước: <span class="arithmatex">\(\mathbf R_X\)</span> quay 90° quanh <span class="arithmatex">\(z\)</span>, <span class="arithmatex">\(\mathbf t_X=(0.05,0,0.03)\)</span> m.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><span class="arithmatex">\(\log\mathbf R_A\)</span></th>
+<th><span class="arithmatex">\(\mathbf t_A\)</span> (m)</th>
+<th><span class="arithmatex">\(\log\mathbf R_B\)</span></th>
+<th><span class="arithmatex">\(\mathbf t_B\)</span> (m)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cặp 1</td>
+<td><span class="arithmatex">\((90°,0,0)\)</span></td>
+<td><span class="arithmatex">\((0,0,0.10)\)</span></td>
+<td><span class="arithmatex">\((0,-90°,0)\)</span></td>
+<td><span class="arithmatex">\((-0.03,0,0.07)\)</span></td>
+</tr>
+<tr>
+<td>Cặp 2</td>
+<td><span class="arithmatex">\((0,90°,0)\)</span></td>
+<td><span class="arithmatex">\((0.10,0,0)\)</span></td>
+<td><span class="arithmatex">\((90°,0,0)\)</span></td>
+<td><span class="arithmatex">\((0,-0.08,-0.08)\)</span></td>
+</tr>
+</tbody>
+</table>
+<p><em>Tsai–Lenz.</em> Mọi góc 90° nên độ dài là <span class="arithmatex">\(2\sin45°=\sqrt2\)</span>, chia bỏ thừa số chung này:</p>
+<ol>
+<li>Cặp 1: <span class="arithmatex">\((1,-1,0)\times\mathbf p=(0,-1,0)-(1,0,0)\)</span>, tức <span class="arithmatex">\((-p_3,-p_3,p_1+p_2)=(-1,-1,0)\)</span>. Vậy <span class="arithmatex">\(p_3=1\)</span>, <span class="arithmatex">\(p_1=-p_2\)</span>.</li>
+<li>Cặp 2: <span class="arithmatex">\((1,1,0)\times\mathbf p=(1,-1,0)\)</span>, tức <span class="arithmatex">\((p_3,-p_3,p_2-p_1)=(1,-1,0)\)</span>. Vậy <span class="arithmatex">\(p_1=p_2\)</span>, kết hợp lại <span class="arithmatex">\(p_1=p_2=0\)</span>.</li>
+<li><span class="arithmatex">\(\mathbf p=(0,0,1)=\tan(\theta/2)\,\hat{\mathbf z}\)</span>, <span class="arithmatex">\(\theta=90°\)</span>. Đúng.</li>
+</ol>
+<p><em>Park–Martin.</em> <span class="arithmatex">\(\mathbf M/(\pi/2)^2=\hat{\mathbf x}(-\hat{\mathbf y})^\top+\hat{\mathbf y}\hat{\mathbf x}^\top\)</span>:</p>
+<div class="arithmatex">\[
+\frac{\mathbf M}{(\pi/2)^2}=\begin{bmatrix}0&amp;-1&amp;0\\1&amp;0&amp;0\\0&amp;0&amp;0\end{bmatrix}\ \xrightarrow{\ \text{SVD}\ }\ \mathbf R_X=\begin{bmatrix}0&amp;-1&amp;0\\1&amp;0&amp;0\\0&amp;0&amp;1\end{bmatrix}
+\]</div>
+<p>Số 1 ở góc dưới phải do <span class="arithmatex">\(\det\)</span> quyết định. Đó là chỗ hạng 2 vẫn đủ.</p>
+<p><em>Tịnh tiến.</em> <span class="arithmatex">\(\mathbf R_X\)</span> đổi <span class="arithmatex">\((x,y,z)\)</span> thành <span class="arithmatex">\((-y,x,z)\)</span>. Cặp 1: vế phải <span class="arithmatex">\((0,-0.03,0.07)-(0,0,0.10)=(0,-0.03,-0.03)\)</span>. Cặp 2: <span class="arithmatex">\((0.08,0,-0.08)-(0.10,0,0)=(-0.02,0,-0.08)\)</span>:</p>
+<div class="arithmatex">\[
+\begin{cases}-t_y-t_z=-0.03\\ \ \ \,t_y-t_z=-0.03\end{cases}\qquad\qquad
+\begin{cases}-t_x+t_z=-0.02\\-t_x-t_z=-0.08\end{cases}
+\]</div>
+<p>Cặp 1 cho <span class="arithmatex">\(t_y=0\)</span>, <span class="arithmatex">\(t_z=0.03\)</span> và <strong>không nói gì về <span class="arithmatex">\(t_x\)</span></strong>, đúng là trục quay của nó. Cặp 2 cho <span class="arithmatex">\(t_x=0.05\)</span>.</p>
+<p><strong>Dữ liệu giả có nhiễu</strong>: mỗi pose của bàn cờ nhiễu 0.3° và 1 mm trên mỗi trục, trung vị 40 lần thử:</p>
+<table>
+<thead>
+<tr>
+<th>Trạm</th>
+<th>Nghiêng tối đa</th>
+<th>Tsai–Lenz</th>
+<th>Park–Martin</th>
+<th>Tinh chỉnh</th>
+<th>Kích thích</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3</td>
+<td>29°</td>
+<td>1.08°, 7.5 mm</td>
+<td>1.00°, 7.2 mm</td>
+<td>0.86°, 6.0 mm</td>
+<td>0.30, 0.30</td>
+</tr>
+<tr>
+<td>5</td>
+<td>29°</td>
+<td>0.63°, 3.5 mm</td>
+<td>0.63°, 3.5 mm</td>
+<td>0.53°, 3.0 mm</td>
+<td>0.37, 0.41</td>
+</tr>
+<tr>
+<td>10</td>
+<td>29°</td>
+<td>0.40°, 2.5 mm</td>
+<td>0.35°, 2.5 mm</td>
+<td>0.34°, 1.8 mm</td>
+<td>0.40, 0.46</td>
+</tr>
+<tr>
+<td>20</td>
+<td>29°</td>
+<td>0.20°, 1.6 mm</td>
+<td>0.20°, 1.5 mm</td>
+<td>0.20°, 1.2 mm</td>
+<td>0.40, 0.50</td>
+</tr>
+<tr>
+<td>10</td>
+<td><strong>6°</strong></td>
+<td>1.90°, 13.8 mm</td>
+<td>1.71°, 13.6 mm</td>
+<td>0.90°, 8.9 mm</td>
+<td>0.08, 0.09</td>
+</tr>
+<tr>
+<td>10</td>
+<td>14°</td>
+<td>0.76°, 5.2 mm</td>
+<td>0.68°, 5.0 mm</td>
+<td>0.57°, 3.6 mm</td>
+<td>0.20, 0.23</td>
+</tr>
+<tr>
+<td>10</td>
+<td>46°</td>
+<td>0.26°, 1.6 mm</td>
+<td>0.23°, 1.6 mm</td>
+<td>0.24°, 1.2 mm</td>
+<td>0.63, 0.71</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Tăng góc nghiêng từ 29° lên 46° có lợi ngang tăng gấp đôi số trạm.</li>
+<li>Tsai và Park gần như ngang nhau khi dữ liệu tốt. Khác biệt lớn nằm ở bước tinh chỉnh.</li>
+<li>Cho cánh tay thêm nhiễu 0.5° và 2 mm: sai số chỉ tăng lên 0.8°, 3.9 mm nhưng <span class="arithmatex">\(\chi^2\)</span> nhảy từ 0.9 lên <strong>6.3</strong>. Con số này tố cáo cánh tay.</li>
+</ul>
+<p><strong>Kiểm tra hệ số <span class="arithmatex">\(g\)</span></strong> của bước 11, hai chuyển động, 400 lần, chỉ gây nhiễu trên <span class="arithmatex">\(\mathbf B\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th>Góc quay <span class="arithmatex">\(\theta\)</span></th>
+<th>Hai trục lệch <span class="arithmatex">\(\varphi\)</span></th>
+<th>Công thức</th>
+<th>Đo: quay</th>
+<th>Đo: tịnh tiến</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10°</td>
+<td>90°</td>
+<td>9.07</td>
+<td>9.26</td>
+<td>8.79</td>
+</tr>
+<tr>
+<td>30°</td>
+<td>90°</td>
+<td>3.05</td>
+<td>3.10</td>
+<td>2.94</td>
+</tr>
+<tr>
+<td>60°</td>
+<td>90°</td>
+<td>1.58</td>
+<td>1.60</td>
+<td>1.52</td>
+</tr>
+<tr>
+<td>90°</td>
+<td>90°</td>
+<td>1.12</td>
+<td>1.13</td>
+<td>1.08</td>
+</tr>
+<tr>
+<td>60°</td>
+<td>30°</td>
+<td>2.92</td>
+<td>2.98</td>
+<td>2.81</td>
+</tr>
+<tr>
+<td>60°</td>
+<td>10°</td>
+<td>8.17</td>
+<td>8.41</td>
+<td>7.90</td>
+</tr>
+</tbody>
+</table>
+<p>Tính tay dòng 3: <span class="arithmatex">\(\sin30°=0.5\)</span>, <span class="arithmatex">\(\sqrt{2+0.5}=1.58\)</span>, chia cho <span class="arithmatex">\(2\cdot0.5\)</span> được 1.58. <span class="arithmatex">\(\mathbf B\)</span> nhiễu 0.3° mỗi trục thì <span class="arithmatex">\(\mathbf R_X\)</span> sai 0.47° (rms) chỉ với hai chuyển động.</p>
+<p><strong>Trạm hỏng.</strong> 12 trạm, trong đó 2 trạm tay đã nhúc nhích 5° và 10 mm trước khi chụp, trung vị 40 lần. Giải thẳng: 1.61°, 4.8 mm. Loại trạm bằng phép thử đường vít rồi mới giải: <strong>0.40°, 2.1 mm</strong>, cả 40 lần đều tìm ra đúng hai trạm hỏng.</p>
+<p><strong>Năm phương pháp của OpenCV</strong> trên cùng 100 bộ dữ liệu, 12 trạm, nhiễu 0.3° và 1 mm:</p>
+<table>
+<thead>
+<tr>
+<th>Phương pháp</th>
+<th>Trung vị</th>
+<th>95 % số lần dưới</th>
+<th>Thời gian</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TSAI</code></td>
+<td>0.39°, 2.1 mm</td>
+<td>0.77°, 4.0 mm</td>
+<td>1.3 ms</td>
+</tr>
+<tr>
+<td><code>PARK</code></td>
+<td>0.36°, 2.1 mm</td>
+<td>0.66°, 3.8 mm</td>
+<td>1.8 ms</td>
+</tr>
+<tr>
+<td><code>HORAUD</code> (quaternion)</td>
+<td>0.36°, 2.1 mm</td>
+<td>0.66°, 3.8 mm</td>
+<td>1.5 ms</td>
+</tr>
+<tr>
+<td><code>ANDREFF</code> (tuyến tính, giải chung)</td>
+<td>0.36°, <strong>25 mm</strong></td>
+<td>0.66°, 41 mm</td>
+<td>4.2 ms</td>
+</tr>
+<tr>
+<td><code>DANIILIDIS</code> (dual quaternion, giải chung)</td>
+<td>0.39°, 2.3 mm</td>
+<td>0.76°, 4.3 mm</td>
+<td>1.7 ms</td>
+</tr>
+<tr>
+<td>Park rồi tinh chỉnh theo trạm (bản Python trong sách)</td>
+<td><strong>0.33°, 1.5 mm</strong></td>
+<td>0.62°, 2.9 mm</td>
+<td>33 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Chọn phương pháp đóng nào gần như không quan trọng, trừ <code>ANDREFF</code> trong bản OpenCV này (5.1.0) sai tịnh tiến gấp mười lần. Bước tinh chỉnh thì đáng: tịnh tiến tốt hơn 30 %.</p>
+<p><strong>Suy biến</strong>, 10 trạm, cùng mức nhiễu:</p>
+<table>
+<thead>
+<tr>
+<th>Chuyển động</th>
+<th>Tsai–Lenz</th>
+<th>Park–Martin</th>
+<th>Tinh chỉnh</th>
+<th>Kích thích</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chỉ xoay quanh một trục của camera</td>
+<td>13°, 56 mm</td>
+<td>78°, 304 mm</td>
+<td>0.69°, 17 mm</td>
+<td>0.000, 0.000</td>
+</tr>
+<tr>
+<td>Gần như chỉ tịnh tiến (quay 0.06°)</td>
+<td>92°, 13 m</td>
+<td>130°, 15 m</td>
+<td>1.08°, 673 mm</td>
+<td>0.001, 0.001</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng đầu, tinh chỉnh ra 0.69° vì phương trình tịnh tiến giữ được góc quanh trục chung. 17 mm còn lại nằm <strong>dọc trục</strong>, đúng bậc tự do của bước 9: với dữ liệu không nhiễu, trượt <span class="arithmatex">\(\mathbf X\)</span> đi 20 mm dọc trục vẫn thỏa mọi phương trình tới <span class="arithmatex">\(10^{-13}\)</span> mm.</p>
+<p><strong>Repo C.</strong> <code>joint2</code>, <code>joint3</code>, <code>joint5</code> cùng trục <span class="arithmatex">\(y\)</span> trong URDF (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:169,174,184</code>), và IBVS khóa <code>joint4</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:4</code>). Nếu chỉ gật vai, khuỷu, cổ tay để chụp bàn cờ thì mọi trục song song: rơi đúng vào dòng suy biến đầu tiên. Phải dùng thêm <code>joint4</code> (xoay cổ tay) và <code>joint1</code> <code>[Đề xuất mới - chưa có trong repo gốc]</code>. File cấu hình của repo cũng ghi vai thật bị võng 2°, thấp đi 8 mm (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:37</code>): chờ đợi <span class="arithmatex">\(\chi^2\)</span> lớn hơn 1.</p>
+<h2 id="bay-hay-gap">21.3.6. Bẫy hay gặp<a class="headerlink" href="#bay-hay-gap" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Quên nghịch đảo ở eye-to-hand.</strong> Hàm không báo lỗi, chỉ trả số vô nghĩa: trong thử nghiệm là 177° và 759 mm.</li>
+<li><strong>Nhầm chiều <span class="arithmatex">\(\mathbf T_{ct}\)</span>.</strong> <code>solvePnP</code> trả <span class="arithmatex">\(\mathbf T_{ct}\)</span> (bàn cờ → camera). TF <code>lookup_transform("camera", "marker")</code> cũng là <span class="arithmatex">\(\mathbf T_{ct}\)</span>. Đảo nhầm một trong hai thì cả hai bất biến của đường vít vẫn đúng (chuyển động đảo chỉ là cùng đường vít nhìn từ frame khác, đi ngược chiều), nên phép kiểm tra trước khi giải <strong>không</strong> bắt được lỗi này. <span class="arithmatex">\(\chi^2\)</span> thì có: cùng bộ dữ liệu, đảo nhầm cho <span class="arithmatex">\(\chi^2\)</span> trên bậc tự do khoảng 1700.</li>
+<li><strong>Frame mặt bích lạ.</strong> <span class="arithmatex">\(\mathbf X\)</span> đo từ đúng link đã đưa vào <span class="arithmatex">\(\mathbf T_{bg}\)</span>. Repo C gắn camera vào <code>link5</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:220-222</code>), không phải đầu kẹp.</li>
+<li><strong>Frame quang học.</strong> Kết quả là pose của <code>camera_optical_frame</code>. Muốn điền vào URDF thì nhân thêm nghịch đảo của phép xoay <code>camera_optical_joint</code> (dòng 225-227).</li>
+<li><strong>Kiểm tra bằng chính dữ liệu đã giải.</strong> Giữ lại vài trạm. Hoặc chạm đầu kẹp vào một góc bàn cờ và so với dự đoán.</li>
+</ul>
+<h2 id="tu-kiem-tra">21.3.7. Tự kiểm tra<a class="headerlink" href="#tu-kiem-tra" title="Permanent link">&para;</a></h2>
+<details>
+<summary>1. Ba trạm, hai chuyển động quay cùng quanh trục z của tay, góc 40° và −70°. Biết được những gì về X?</summary>
+<p>Trục song song (dấu và độ lớn không quan trọng) nên hạng thiếu. Phương trình chung cho <span class="arithmatex">\(\mathbf R_X\)</span> và hai thành phần của <span class="arithmatex">\(\mathbf t_X\)</span> vuông góc với <span class="arithmatex">\(z\)</span>. Thành phần dọc <span class="arithmatex">\(z\)</span> không xác định: cần đo bằng thước hoặc thêm một chuyển động nghiêng.</p>
+</details>
+<details>
+<summary>2. χ² trên bậc tự do bằng 0.1. Hiệu chuẩn rất tốt?</summary>
+<p>Chưa chắc. Sai lệch nhỏ hơn nhiều so với <span class="arithmatex">\(\sigma\)</span> đã khai: hoặc khai <span class="arithmatex">\(\sigma\)</span> của PnP quá lớn, hoặc các trạm gần như trùng nhau. Sửa <span class="arithmatex">\(\sigma\)</span> rồi xem lại hiệp phương sai.</p>
+</details>
+<details>
+<summary>3. Vì sao nhiều cặp có góc quay nhỏ kéo kết quả xấu đi, và xử lý thế nào?</summary>
+<p>Trục của phép quay nhỏ rất nhiễu: hướng sai cỡ <span class="arithmatex">\(\sigma/\theta\)</span>. Tsai–Lenz và Park–Martin đã tự giảm trọng số theo góc vì độ dài vector tỉ lệ với góc. Có thể lọc hẳn bằng <code>min_angle</code> trong <code>motion_pairs</code>, hoặc dùng bước tinh chỉnh theo trạm.</p>
+</details>
+<details>
+<summary>4. Kế hoạch A: hai chuyển động quay 20°, trục vuông góc. Kế hoạch B: quay 60°, hai trục chỉ lệch 30°. Chọn kế hoạch nào?</summary>
+<p>Hệ số <span class="arithmatex">\(g\)</span> của bước 11. A: <span class="arithmatex">\(1.58/(2\sin10°)=4.55\)</span>. B: <span class="arithmatex">\(\sqrt{2/0.25+0.5}/(2\sin30°)=2.92\)</span>. Chọn B: góc quay lớn bù được trục chưa vuông góc. Tốt nhất vẫn là quay 60° với trục vuông góc, <span class="arithmatex">\(g=1.58\)</span>.</p>
+</details>
+
+<div class="lesson lesson--end"><label class="lesson__done"><input type="checkbox" data-done="hand-eye"> Đã học xong bài này</label><p><strong>Lượt 1 đi tiếp:</strong> <a href="../../bai/chon-may-tinh/">28.1. Chọn máy tính cho robot, và chia việc</a></p><p><strong>Bài này dùng lại ở:</strong> <a href="../../bai/repo-c-nang-cap/">31.3. Nâng cấp, đo và kiểm chứng</a></p><p><a href="../../nguon/#pe">Code, mức kiểm chứng và nguồn của bài</a></p></div><script src="../../vendor/mermaid/mermaid.min.js"></script>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Trở lại mục lục
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Chân trang" >
+        
+          
+          <a href="../pnp/" class="md-footer__link md-footer__link--prev" aria-label="Trước: 21.2. PnP: từ điểm ảnh ra tư thế">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Trước
+              </span>
+              <div class="md-ellipsis">
+                21.2. PnP: từ điểm ảnh ra tư thế
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../dieu-khien-theo-anh/" class="md-footer__link md-footer__link--next" aria-label="Sau: 21.4. Điều khiển theo ảnh: IBVS và PBVS">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Sau
+              </span>
+              <div class="md-ellipsis">
+                21.4. Điều khiển theo ảnh: IBVS và PBVS
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.indexes", "navigation.prune", "navigation.footer", "navigation.top", "toc.follow", "content.code.copy", "content.code.annotate", "content.tabs.link", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u0110\u00e3 sao ch\u00e9p", "clipboard.copy": "Sao ch\u00e9p v\u00e0o b\u1ed9 nh\u1edb t\u1ea1m", "search.result.more.one": "1 t\u1eeb kh\u00e1c trong trang", "search.result.more.other": "# t\u1eeb kh\u00e1c trong trang", "search.result.none": "Kh\u00f4ng t\u00ecm th\u1ea5y t\u00e0i li\u1ec7u li\u00ean quan", "search.result.one": "1 t\u00e0i li\u1ec7u li\u00ean quan", "search.result.other": "# t\u00e0i li\u1ec7u li\u00ean quan", "search.result.placeholder": "Nh\u1eadp \u0111\u1ec3 b\u1eaft \u0111\u1ea7u t\u00ecm ki\u1ebfm", "search.result.term.missing": "Kh\u00f4ng", "select.version": "Ch\u1ecdn phi\u00ean b\u1ea3n"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/progress.js"></script>
+      
+        <script src="../../javascripts/offline.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="../../vendor/mathjax/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

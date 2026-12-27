@@ -1,5 +1,6 @@
-"""Tests for chapter 03. Optional parts are skipped when their library is missing:
+"""Tests for chapter 13. Optional parts are skipped when their library is missing:
 ahrs, small_gicp (PyPI), mujoco with repo B, and robot_localization (ROS 2 Humble)."""
+import html
 import math
 import os
 import re
@@ -16,7 +17,7 @@ import pytest
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-import ch01_diff_drive as c1  # noqa: E402
+import diff_drive as c1  # noqa: E402
 import estimation_ekf2d as e  # noqa: E402
 from se3_quaternion_slerp import exp_so3, log_so3, matrix_from_quat, quat_from_matrix  # noqa: E402
 
@@ -279,9 +280,10 @@ def test_registration_matches_small_gicp():
 
 # ------------------------------------------------------------------ robot_localization
 def chapter_config():
-    """The ekf.yaml printed in the chapter, so the book never shows a config that was not run."""
-    text = (ROOT / "docs/book/03_estimation_localization.md").read_text(encoding="utf-8")
-    return re.search(r"```yaml title=\"ekf.yaml[^\n]*\n(.*?)```", text, re.S).group(1)
+    """The ekf.yaml printed in lesson 13.5, so the book never shows a config that was not run."""
+    text = (ROOT / "site_src/body/bai/robot-localization.html").read_text(encoding="utf-8")
+    block = re.search(r'<span class="filename">ekf\.yaml.*?<code>(.*?)</code>', text, re.S)[1]
+    return html.unescape(re.sub(r"<[^>]+>", "", block))
 
 
 @pytest.fixture(scope="module")

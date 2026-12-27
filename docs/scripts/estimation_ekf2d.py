@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chapter 03: Kalman filters, IMU attitude filters, integration error and scan matching.
+"""Chapter 13 and lesson 14.1: Kalman filters, IMU attitude filters, integration error and scan matching.
 
 Run from the repo root to print every number used in the chapter (about 40 s):
     python3 docs/scripts/estimation_ekf2d.py
@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-import ch01_diff_drive as c1  # noqa: E402
-import ch03_lidar as c3  # noqa: E402
+import diff_drive as c1  # noqa: E402
+import lidar_scan as c3  # noqa: E402
 from se3_quaternion_slerp import exp_so3, hat, log_so3, quat_integrate, quat_mul  # noqa: E402
 
 G = 9.81                         # gravity [m/s^2]
@@ -59,7 +59,7 @@ def kf_update(x, P, z, H, R, joseph=True):
 def twist_covariance(dl, dr, dt, k, tick=TICK, l=c1.L, eps_v=0.0, eps_w=0.0):
     """2x2 covariance of the encoder twist (v, w).
 
-    k [m]: slip noise, Var(dl) = k |dl| (chapter 1). tick [m]: quantization, tick^2/6 per difference.
+    k [m]: slip noise, Var(dl) = k |dl| (chapter 7). tick [m]: quantization, tick^2/6 per difference.
     eps_v, eps_w: relative scale errors (wheel radius, wheel separation), added as if they were noise.
     """
     sl, sr = k * abs(dl) + tick ** 2 / 6, k * abs(dr) + tick ** 2 / 6
@@ -154,7 +154,7 @@ def simulate(seed=0, laps=3, l_true=0.229, bias=math.radians(0.8), slip=True, dt
 
 # --8<-- [start:fuse]
 def dead_reckoning(enc, gyro=None, dt=0.02):
-    """Wheel odometry of chapter 1; with `gyro`, its raw rate replaces the encoder heading."""
+    """Wheel odometry of chapter 7; with `gyro`, its raw rate replaces the encoder heading."""
     pose, out = (0.0, 0.0, 0.0), [np.zeros(3)]
     for i, (dl, dr) in enumerate(enc):
         if gyro is not None:                         # same distance, heading change from the gyro
@@ -458,7 +458,7 @@ def deg(x):
 
 
 def show_gauss():
-    print("03.1 covariance propagation")
+    print("13.2 covariance propagation")
     f = lambda p: np.array([p[0] * math.cos(p[1]), p[0] * math.sin(p[1])])          # noqa: E731
     rng = np.random.default_rng(1)
     for r, sr, sa in ((3.0, 0.015, math.radians(0.5)), (3.0, 0.015, math.radians(20))):
@@ -485,7 +485,7 @@ def covariance_run(joseph, kind, steps=500, dt=0.02):
 
 
 def show_kf():
-    print("03.2 linear KF")
+    print("13.3 linear KF")
     x, P = np.array([2.0]), np.array([[0.04]])
     x, P = kf_predict(x, P, np.eye(1), np.array([[0.01]]), 0.5)
     print(f"  predict x={x[0]:.4f} P={P[0, 0]:.4f}")
@@ -523,7 +523,7 @@ def fusion_run(args):
 
 
 def show_ekf(seeds=8):
-    print("03.3 EKF 2D against dead reckoning, 3 laps of a 1.2 m square, true L 0.229 m, firmware L 0.223 m")
+    print("13.4 EKF 2D against dead reckoning, 3 laps of a 1.2 m square, true L 0.229 m, firmware L 0.223 m")
     truth, enc, gyro = simulate(0, slip=False)
     dist = np.hypot(*np.diff(truth[:, :2], axis=0).T).sum()
     print(f"  {0.02 * len(enc):.0f} s, {dist:.1f} m, {seeds} runs; true bias 0.80 deg/s, true scale {0.229 / 0.223 - 1:.4f}")
@@ -546,7 +546,7 @@ def show_ekf(seeds=8):
 
 
 def show_ukf():
-    print("03.4 UKF")
+    print("13.6 UKF")
     f = lambda p: np.array([p[0] * math.cos(p[1]), p[0] * math.sin(p[1])])          # noqa: E731
     x, P = np.array([1.0, math.pi / 2]), np.diag([0.02 ** 2, math.radians(15) ** 2])
     pts, wm, wc = sigma_points(x, P)
@@ -611,7 +611,7 @@ def run_imu_filters(data):
 
 
 def show_eskf():
-    print("03.5 ESKF")
+    print("13.8 ESKF")
     f, w = AttitudeEskf(sigma_th=0.3), np.array([0, 0.5, 0])
     R, rng, b = np.eye(3), np.random.default_rng(3), np.array([0.02, -0.01, 0.015])
     peak = 0.0
@@ -641,7 +641,7 @@ def imu_run(seed):
 
 
 def show_imu(seeds=4):
-    print("03.6 IMU attitude filters")
+    print("13.7 IMU attitude filters")
     for a in (0.8, 0.4 * 3.0):
         print(f"  accelerating at {a:.2f} m/s^2 on flat floor fakes {deg(math.atan2(a, G)):.2f} deg of tilt")
     b, n, r = math.radians(0.5), 0.003, 100
@@ -660,7 +660,7 @@ def show_imu(seeds=4):
 
 
 def show_rk():
-    print("03.7 integration")
+    print("13.5 integration")
     w0 = lambda t: 0.5                                                              # noqa: E731
     v0 = lambda t: 0.2                                                              # noqa: E731
     T = math.pi / 2 / 0.5
@@ -699,7 +699,7 @@ def show_rk():
 
 
 def show_cov():
-    print("03.8 covariance for robot_localization, repo A at 0.2 m/s, 0.5 rad/s, 50 Hz")
+    print("13.5 covariance for robot_localization, repo A at 0.2 m/s, 0.5 rad/s, 50 Hz")
     dt, v, w = 0.02, 0.2, 0.5
     dl, dr = (v - w * c1.L / 2) * dt, (v + w * c1.L / 2) * dt
     print(f"  dl={dl * 1e3:.4f} mm dr={dr * 1e3:.4f} mm tick={TICK * 1e3:.4f} mm")
@@ -718,7 +718,7 @@ def show_cov():
 
 
 def scan_pair(true, seed=0, noise=0.015, walls=None):
-    """Two scans of the room of chapter 3: reference at the origin, second one from pose `true`."""
+    """Two scans of the room of chapter 9: reference at the origin, second one from pose `true`."""
     rng = np.random.default_rng(seed)
     a = np.arange(c3.N_BINS) * 2 * np.pi / c3.N_BINS
     keep = c3.ROOM
@@ -764,7 +764,7 @@ def basin_run(args, trials=16):
 
 
 def show_icp():
-    print("03.9 scan matching, room of chapter 3, 360 rays, 15 mm noise")
+    print("14.1 scan matching, room of chapter 9, 360 rays, 15 mm noise")
     p = np.array([[1.0, 0.0], [0.0, 1.0]])
     q = move((0.5, 0.2, math.radians(30)), p)
     T = fit_rigid(p, q)
@@ -799,7 +799,7 @@ def dense_mults(n, m):
 
 
 def show_cost():
-    print("03.10 cost: float32 state + covariance, multiplications per predict + update")
+    print("13.9 cost: float32 state + covariance, multiplications per predict + update")
     for name, n, m in (("EKF 2D, n=7, m=3", 7, 3), ("ESKF attitude, n=6, m=3", 6, 3),
                        ("robot_localization, n=15, m=4", 15, 4), ("UKF covariance, n=15, 31 points", 15, 4)):
         mul = dense_mults(n, m) if "UKF" not in name else n ** 3 // 3 + 2 * (2 * n + 1) * (n * n + n * m + m * m)

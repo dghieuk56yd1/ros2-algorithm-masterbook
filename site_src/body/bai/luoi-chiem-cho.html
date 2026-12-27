@@ -1,0 +1,297 @@
+<h1>11.1. Lưới chiếm chỗ và log-odds</h1>
+<h2 id="tai-sao-can">11.1.1. Tại sao cần</h2>
+<p>Nav2 cần biết ô nào đi được, ô nào có vật, ô nào chưa biết. Một vòng quét có nhiễu và có người đi ngang, nên không thể tin một lần đo. Cần cách <strong>cộng dồn bằng chứng</strong> cho từng ô, rẻ đến mức làm được hàng triệu ô mỗi giây.</p>
+<h2 id="hinh-dung">11.1.2. Hình dung</h2>
+<p>Mỗi ô là một phiên tòa. Tia kết thúc ở ô là một nhân chứng nói "có vật". Tia đi xuyên qua là một nhân chứng nói "trống". Quan tòa cộng điểm hai phe; điểm 0 là chưa biết gì.</p>
+<pre class="mermaid"><code>flowchart LR
+    S["Vòng quét + pose"] --&gt; R["Bresenham&lt;br/&gt;các ô mỗi tia đi qua"]
+    R --&gt; M["Ô bị xuyên qua&lt;br/&gt;cộng l_miss &lt; 0"]
+    R --&gt; H["Ô cuối tia&lt;br/&gt;cộng l_hit &gt; 0"]
+    M --&gt; C["Kẹp trong ±l_max"]
+    H --&gt; C
+    C --&gt; O["/map: -1, 0..100"]</code></pre>
+<h2 id="giai-phau">11.1.3. Giải phẫu</h2>
+<p>Gọi <span class="arithmatex">\(m\in\{0,1\}\)</span> là "ô bị chiếm". Hai giả thiết: thế giới đứng yên, và các ô độc lập với nhau.</p>
+<p><strong>Bước 1: Bayes.</strong> Với <span class="arithmatex">\(\mathbf z_t\)</span> là vòng quét lần <span class="arithmatex">\(t\)</span> (pose coi như đã biết):</p>
+<div class="arithmatex">\[
+p(m\mid\mathbf z_{1:t})=\frac{p(\mathbf z_t\mid m)\,p(m\mid\mathbf z_{1:t-1})}{p(\mathbf z_t\mid\mathbf z_{1:t-1})}
+\]</div>
+<p><strong>Bước 2: đảo mô hình đo.</strong> <span class="arithmatex">\(p(\mathbf z_t\mid m)\)</span> khó viết, nhưng <span class="arithmatex">\(p(m\mid\mathbf z_t)\)</span> (<strong>inverse sensor model</strong>: "thấy tia này thì ô bị chiếm với xác suất bao nhiêu") thì dễ. Bayes lần nữa: <span class="arithmatex">\(p(\mathbf z_t\mid m)=\frac{p(m\mid\mathbf z_t)\,p(\mathbf z_t)}{p(m)}\)</span>.</p>
+<p><strong>Bước 3: chia cho phương trình của <span class="arithmatex">\(\bar m\)</span></strong> (ô trống). Mọi thừa số chỉ chứa <span class="arithmatex">\(\mathbf z\)</span> triệt tiêu:</p>
+<div class="arithmatex">\[
+\frac{p(m\mid\mathbf z_{1:t})}{p(\bar m\mid\mathbf z_{1:t})}=
+\frac{p(m\mid\mathbf z_t)}{p(\bar m\mid\mathbf z_t)}\cdot
+\frac{p(m\mid\mathbf z_{1:t-1})}{p(\bar m\mid\mathbf z_{1:t-1})}\cdot
+\frac{p(\bar m)}{p(m)}
+\]</div>
+<p><strong>Bước 4: lấy log.</strong> Đặt <span class="arithmatex">\(l=\ln\frac{p}{1-p}\)</span> (log-odds):</p>
+<div class="arithmatex">\[
+\boxed{l_t=l_{t-1}+\underbrace{\ln\frac{p(m\mid\mathbf z_t)}{1-p(m\mid\mathbf z_t)}}_{l_{hit}\ /\ l_{miss}}-l_0},\qquad p=\frac{1}{1+e^{-l}}
+\]</div>
+<p><span class="arithmatex">\(l_0=0\)</span> khi xác suất ban đầu là 0.5. Với <span class="arithmatex">\(p_{hit}=0.7\)</span>: <span class="arithmatex">\(l_{hit}=\ln\frac{0.7}{0.3}=+0.847\)</span>. Với <span class="arithmatex">\(p_{miss}=0.4\)</span>: <span class="arithmatex">\(l_{miss}=\ln\frac{0.4}{0.6}=-0.405\)</span>.</p>
+<p><strong>Tại sao cộng log-odds thay vì nhân xác suất.</strong> Về toán hai cách là một. Khác nhau ở ba chỗ thực tế:</p>
+<ol>
+<li><strong>Rẻ</strong>: một phép cộng, không chuẩn hóa. Nhân xác suất cần 2 phép nhân, 1 phép cộng và 1 phép chia.</li>
+<li><strong>Không kẹt ở 1.</strong> Trong <code>float32</code>, nhân xác suất cho ra đúng 1.0 sau 20 lần hit (<span class="arithmatex">\(1-p&lt;6\cdot10^{-8}\)</span>). Từ đó <span class="arithmatex">\(1-p=0\)</span>, và 1000 lần miss sau cũng không kéo xuống được. <code>float64</code> kẹt sau 44 lần.</li>
+<li><strong>Kẹp dễ.</strong> Giới hạn <span class="arithmatex">\(|l|\le l_{max}\)</span> giữ cho bản đồ còn khả năng đổi ý. Với <span class="arithmatex">\(l_{max}=3.5\)</span> (<span class="arithmatex">\(p=0.971\)</span>), ô bị chiếm lâu bao nhiêu cũng trống lại sau 9 lần miss. Không kẹp, sau 200 hit cần 418 miss.</li>
+</ol>
+<p><strong>Bresenham: tia đi qua ô nào.</strong> Đi từ ô <span class="arithmatex">\((x_0,y_0)\)</span> đến <span class="arithmatex">\((x_1,y_1)\)</span> chỉ bằng số nguyên. Đường thẳng là <span class="arithmatex">\(F(x,y)=d_y(x-x_0)-d_x(y-y_0)=0\)</span> với <span class="arithmatex">\(d_x=|x_1-x_0|\)</span>, <span class="arithmatex">\(d_y=|y_1-y_0|\)</span>. Biến <code>err</code> theo dõi <span class="arithmatex">\(F\)</span> tại vị trí xét, nên mỗi bước chỉ cần cộng <span class="arithmatex">\(d_x\)</span> hoặc <span class="arithmatex">\(-d_y\)</span> và so dấu, không có phép chia hay số thực. Độ lệch khỏi đường thật không quá nửa ô (có test).</p>
+<h2 id="ma-gia-va-code">11.1.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>function INTEGRATE(scan, pose):
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>    for each ray:
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>        cells &lt;- BRESENHAM(cell(sensor), cell(end))
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>        misses &lt;- misses + cells[:-1]
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>        if range &lt; max_range: hits &lt;- hits + cells[-1]
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>    for c in misses \ hits: l[c] &lt;- clamp(l[c] + l_miss)       # each cell once per scan
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>    for c in hits:          l[c] &lt;- clamp(l[c] + l_hit)
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio"/><input id="__tabbed_1_2" name="__tabbed_1" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_1_1">Bresenham</label><label for="__tabbed_1_2">Lưới log-odds</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/slam_occupancy_posegraph.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">bresenham</span><span class="p">(</span><span class="n">x0</span><span class="p">,</span> <span class="n">y0</span><span class="p">,</span> <span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">):</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""Cells of the line from (x0, y0) to (x1, y1), both ends included. Integers only, all octants."""</span>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a>    <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">x1</span> <span class="o">-</span> <span class="n">x0</span><span class="p">),</span> <span class="o">-</span><span class="nb">abs</span><span class="p">(</span><span class="n">y1</span> <span class="o">-</span> <span class="n">y0</span><span class="p">)</span>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a>    <span class="n">sx</span><span class="p">,</span> <span class="n">sy</span> <span class="o">=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">x0</span> <span class="o">&lt;</span> <span class="n">x1</span> <span class="k">else</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">y0</span> <span class="o">&lt;</span> <span class="n">y1</span> <span class="k">else</span> <span class="o">-</span><span class="mi">1</span>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a>    <span class="n">err</span><span class="p">,</span> <span class="n">cells</span> <span class="o">=</span> <span class="n">dx</span> <span class="o">+</span> <span class="n">dy</span><span class="p">,</span> <span class="p">[(</span><span class="n">x0</span><span class="p">,</span> <span class="n">y0</span><span class="p">)]</span>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a>    <span class="k">while</span> <span class="p">(</span><span class="n">x0</span><span class="p">,</span> <span class="n">y0</span><span class="p">)</span> <span class="o">!=</span> <span class="p">(</span><span class="n">x1</span><span class="p">,</span> <span class="n">y1</span><span class="p">):</span>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a>        <span class="n">e2</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">err</span>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a>        <span class="k">if</span> <span class="n">e2</span> <span class="o">&gt;=</span> <span class="n">dy</span><span class="p">:</span>                                 <span class="c1"># the line has moved on by one column</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a>            <span class="n">err</span><span class="p">,</span> <span class="n">x0</span> <span class="o">=</span> <span class="n">err</span> <span class="o">+</span> <span class="n">dy</span><span class="p">,</span> <span class="n">x0</span> <span class="o">+</span> <span class="n">sx</span>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a>        <span class="k">if</span> <span class="n">e2</span> <span class="o">&lt;=</span> <span class="n">dx</span><span class="p">:</span>                                 <span class="c1"># ... and / or by one row</span>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a>            <span class="n">err</span><span class="p">,</span> <span class="n">y0</span> <span class="o">=</span> <span class="n">err</span> <span class="o">+</span> <span class="n">dx</span><span class="p">,</span> <span class="n">y0</span> <span class="o">+</span> <span class="n">sy</span>
+</span><span id="__span-2-12"><a href="#__codelineno-2-12" id="__codelineno-2-12" name="__codelineno-2-12"></a>        <span class="n">cells</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">x0</span><span class="p">,</span> <span class="n">y0</span><span class="p">))</span>
+</span><span id="__span-2-13"><a href="#__codelineno-2-13" id="__codelineno-2-13" name="__codelineno-2-13"></a>    <span class="k">return</span> <span class="n">cells</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/slam_occupancy_posegraph.py</span>
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">logit</span><span class="p">(</span><span class="n">p</span><span class="p">):</span>
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">p</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">p</span><span class="p">))</span>
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a><span class="k">class</span><span class="w"> </span><span class="nc">LogOddsGrid</span><span class="p">:</span>
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a><span class="w">    </span><span class="sd">"""Occupancy grid that stores l = log(p / (1 - p)); l = 0 means unknown (prior 0.5)."""</span>
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a>
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="n">c4</span><span class="o">.</span><span class="n">SHAPE</span><span class="p">,</span> <span class="n">res</span><span class="o">=</span><span class="n">c4</span><span class="o">.</span><span class="n">RES</span><span class="p">,</span> <span class="n">origin</span><span class="o">=</span><span class="n">c4</span><span class="o">.</span><span class="n">ORIGIN</span><span class="p">,</span> <span class="n">p_hit</span><span class="o">=</span><span class="mf">0.7</span><span class="p">,</span> <span class="n">p_miss</span><span class="o">=</span><span class="mf">0.4</span><span class="p">,</span> <span class="n">l_max</span><span class="o">=</span><span class="mf">3.5</span><span class="p">):</span>
+</span><span id="__span-3-9"><a href="#__codelineno-3-9" id="__codelineno-3-9" name="__codelineno-3-9"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">l</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">res</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">origin</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">shape</span><span class="p">),</span> <span class="n">res</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">origin</span><span class="p">)</span>
+</span><span id="__span-3-10"><a href="#__codelineno-3-10" id="__codelineno-3-10" name="__codelineno-3-10"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">l_hit</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">l_miss</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">l_max</span> <span class="o">=</span> <span class="n">logit</span><span class="p">(</span><span class="n">p_hit</span><span class="p">),</span> <span class="n">logit</span><span class="p">(</span><span class="n">p_miss</span><span class="p">),</span> <span class="n">l_max</span>
+</span><span id="__span-3-11"><a href="#__codelineno-3-11" id="__codelineno-3-11" name="__codelineno-3-11"></a>
+</span><span id="__span-3-12"><a href="#__codelineno-3-12" id="__codelineno-3-12" name="__codelineno-3-12"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">cell</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">p</span><span class="p">):</span>
+</span><span id="__span-3-13"><a href="#__codelineno-3-13" id="__codelineno-3-13" name="__codelineno-3-13"></a><span class="w">        </span><span class="sd">"""World point(s) [m] -&gt; integer (ix, iy)."""</span>
+</span><span id="__span-3-14"><a href="#__codelineno-3-14" id="__codelineno-3-14" name="__codelineno-3-14"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">((</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">origin</span><span class="p">)</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">res</span> <span class="o">+</span> <span class="mf">1e-6</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+</span><span id="__span-3-15"><a href="#__codelineno-3-15" id="__codelineno-3-15" name="__codelineno-3-15"></a>
+</span><span id="__span-3-16"><a href="#__codelineno-3-16" id="__codelineno-3-16" name="__codelineno-3-16"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">integrate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">pose</span><span class="p">,</span> <span class="n">points</span><span class="p">,</span> <span class="n">max_range</span><span class="o">=</span><span class="mf">8.0</span><span class="p">):</span>
+</span><span id="__span-3-17"><a href="#__codelineno-3-17" id="__codelineno-3-17" name="__codelineno-3-17"></a><span class="w">        </span><span class="sd">"""One scan: pose (x, y, theta) of the sensor in the map, points in the sensor frame [m]."""</span>
+</span><span id="__span-3-18"><a href="#__codelineno-3-18" id="__codelineno-3-18" name="__codelineno-3-18"></a>        <span class="n">start</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">cell</span><span class="p">(</span><span class="n">pose</span><span class="p">[:</span><span class="mi">2</span><span class="p">]))</span>
+</span><span id="__span-3-19"><a href="#__codelineno-3-19" id="__codelineno-3-19" name="__codelineno-3-19"></a>        <span class="n">hits</span><span class="p">,</span> <span class="n">misses</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(),</span> <span class="nb">set</span><span class="p">()</span>
+</span><span id="__span-3-20"><a href="#__codelineno-3-20" id="__codelineno-3-20" name="__codelineno-3-20"></a>        <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">end</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="o">*</span><span class="n">points</span><span class="o">.</span><span class="n">T</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">cell</span><span class="p">(</span><span class="n">c3</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">points</span><span class="p">))):</span>
+</span><span id="__span-3-21"><a href="#__codelineno-3-21" id="__codelineno-3-21" name="__codelineno-3-21"></a>            <span class="n">ray</span> <span class="o">=</span> <span class="n">bresenham</span><span class="p">(</span><span class="o">*</span><span class="n">start</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">end</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">int</span><span class="p">(</span><span class="n">end</span><span class="p">[</span><span class="mi">1</span><span class="p">]))</span>
+</span><span id="__span-3-22"><a href="#__codelineno-3-22" id="__codelineno-3-22" name="__codelineno-3-22"></a>            <span class="n">misses</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">ray</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-3-23"><a href="#__codelineno-3-23" id="__codelineno-3-23" name="__codelineno-3-23"></a>            <span class="k">if</span> <span class="n">r</span> <span class="o">&lt;</span> <span class="n">max_range</span><span class="p">:</span>                        <span class="c1"># no echo: the ray is free, its end is not a wall</span>
+</span><span id="__span-3-24"><a href="#__codelineno-3-24" id="__codelineno-3-24" name="__codelineno-3-24"></a>                <span class="n">hits</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">ray</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-3-25"><a href="#__codelineno-3-25" id="__codelineno-3-25" name="__codelineno-3-25"></a>        <span class="k">for</span> <span class="n">cells</span><span class="p">,</span> <span class="n">dl</span> <span class="ow">in</span> <span class="p">((</span><span class="n">misses</span> <span class="o">-</span> <span class="n">hits</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">l_miss</span><span class="p">),</span> <span class="p">(</span><span class="n">hits</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">l_hit</span><span class="p">)):</span>     <span class="c1"># each cell once per scan</span>
+</span><span id="__span-3-26"><a href="#__codelineno-3-26" id="__codelineno-3-26" name="__codelineno-3-26"></a>            <span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">cells</span> <span class="k">if</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">k</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">l</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="ow">and</span> <span class="mi">0</span> <span class="o">&lt;=</span> <span class="n">k</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">l</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]],</span> <span class="nb">int</span><span class="p">)</span>
+</span><span id="__span-3-27"><a href="#__codelineno-3-27" id="__codelineno-3-27" name="__codelineno-3-27"></a>            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">):</span>
+</span><span id="__span-3-28"><a href="#__codelineno-3-28" id="__codelineno-3-28" name="__codelineno-3-28"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">l</span><span class="p">[</span><span class="n">c</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">c</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">l</span><span class="p">[</span><span class="n">c</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">c</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]]</span> <span class="o">+</span> <span class="n">dl</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">l_max</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">l_max</span><span class="p">)</span>
+</span><span id="__span-3-29"><a href="#__codelineno-3-29" id="__codelineno-3-29" name="__codelineno-3-29"></a>
+</span><span id="__span-3-30"><a href="#__codelineno-3-30" id="__codelineno-3-30" name="__codelineno-3-30"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">probability</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-3-31"><a href="#__codelineno-3-31" id="__codelineno-3-31" name="__codelineno-3-31"></a>        <span class="k">return</span> <span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">l</span><span class="p">))</span>
+</span><span id="__span-3-32"><a href="#__codelineno-3-32" id="__codelineno-3-32" name="__codelineno-3-32"></a>
+</span><span id="__span-3-33"><a href="#__codelineno-3-33" id="__codelineno-3-33" name="__codelineno-3-33"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">to_msg</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-3-34"><a href="#__codelineno-3-34" id="__codelineno-3-34" name="__codelineno-3-34"></a><span class="w">        </span><span class="sd">"""nav_msgs/OccupancyGrid data: -1 unknown, 0 to 100 occupied."""</span>
+</span><span id="__span-3-35"><a href="#__codelineno-3-35" id="__codelineno-3-35" name="__codelineno-3-35"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">l</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">100</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">probability</span><span class="p">()))</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">int8</span><span class="p">)</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Độ phức tạp</strong>: mỗi vòng quét <span class="arithmatex">\(O(N\,r/h)\)</span> với <span class="arithmatex">\(N\)</span> tia, tầm <span class="arithmatex">\(r\)</span> (m), cạnh ô <span class="arithmatex">\(h\)</span> (m). 360 tia, trung bình 2.5 m, <span class="arithmatex">\(h=0.05\)</span> m: 18 000 ô. <strong>RAM</strong>: 4 byte mỗi ô <code>float32</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Giá trị</th>
+<th>Nếu tăng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(h\)</span></td>
+<td>0.05 m</td>
+<td>Bản đồ nhẹ hơn, mất khe hẹp</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(p_{hit}\)</span></td>
+<td>0.7</td>
+<td>Vật mới hiện nhanh, nhiễu cũng hiện nhanh</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(p_{miss}\)</span></td>
+<td>0.4</td>
+<td>Gần 0.5: vật đã dời đi biến mất chậm</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(l_{max}\)</span></td>
+<td>3.5</td>
+<td>Bản đồ ổn định hơn, đổi ý chậm hơn</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-so">11.1.5. Ví dụ số</h2>
+<p><strong>Một ô, năm vòng quét</strong>: hit, hit, miss, hit, miss.</p>
+<table>
+<thead>
+<tr>
+<th>Lần</th>
+<th>Cộng</th>
+<th><span class="arithmatex">\(l\)</span></th>
+<th><span class="arithmatex">\(p\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>hit</td>
+<td>+0.847</td>
+<td>0.847</td>
+<td>0.700</td>
+</tr>
+<tr>
+<td>hit</td>
+<td>+0.847</td>
+<td>1.695</td>
+<td>0.845</td>
+</tr>
+<tr>
+<td>miss</td>
+<td>−0.405</td>
+<td>1.289</td>
+<td>0.784</td>
+</tr>
+<tr>
+<td>hit</td>
+<td>+0.847</td>
+<td>2.136</td>
+<td>0.894</td>
+</tr>
+<tr>
+<td>miss</td>
+<td>−0.405</td>
+<td>1.731</td>
+<td>0.850</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Bresenham</strong> từ <span class="arithmatex">\((0,0)\)</span> đến <span class="arithmatex">\((5,2)\)</span>: <span class="arithmatex">\(d_x=5\)</span>, <code>dy = -2</code>, <code>err = 3</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Bước</th>
+<th><code>e2 = 2·err</code></th>
+<th>Sang cột (<code>e2 ≥ -2</code>)</th>
+<th>Lên hàng (<code>e2 ≤ 5</code>)</th>
+<th>Ô</th>
+<th><code>err</code> mới</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>6</td>
+<td>có</td>
+<td>không</td>
+<td>(1,0)</td>
+<td>1</td>
+</tr>
+<tr>
+<td>2</td>
+<td>2</td>
+<td>có</td>
+<td>có</td>
+<td>(2,1)</td>
+<td>4</td>
+</tr>
+<tr>
+<td>3</td>
+<td>8</td>
+<td>có</td>
+<td>không</td>
+<td>(3,1)</td>
+<td>2</td>
+</tr>
+<tr>
+<td>4</td>
+<td>4</td>
+<td>có</td>
+<td>có</td>
+<td>(4,2)</td>
+<td>5</td>
+</tr>
+<tr>
+<td>5</td>
+<td>10</td>
+<td>có</td>
+<td>không</td>
+<td>(5,2)</td>
+<td>3</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Người đứng rồi đi.</strong> Người đứng ở một ô trong một số vòng quét rồi rời đi. Cần bao nhiêu tia xuyên qua để ô trống lại?</p>
+<table>
+<thead>
+<tr>
+<th>Số hit</th>
+<th>Log-odds của bài này</th>
+<th>SLAM Toolbox với cấu hình repo A</th>
+<th>Cartographer (0.55 / 0.49)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2</td>
+<td>5</td>
+<td><strong>16</strong></td>
+<td>11</td>
+</tr>
+<tr>
+<td>5</td>
+<td>9</td>
+<td><strong>40</strong></td>
+<td>26</td>
+</tr>
+<tr>
+<td>20</td>
+<td>9</td>
+<td><strong>160</strong></td>
+<td>55</td>
+</tr>
+</tbody>
+</table>
+<p>SLAM Toolbox <strong>không</strong> dùng log-odds. Karto đếm và lấy tỉ số <code>hit/pass</code>, so với <code>occupancy_threshold</code>. Hàm vạch tia tăng <code>pass</code> ở cả ô cuối, rồi phần xử lý điểm cuối tăng <code>pass</code> thêm một lần nữa, nên mỗi hit tính là 2 pass:</p>
+<div class="arithmatex">\[
+\frac{hit}{2\,hit+miss}&gt;0.1\iff miss&lt;8\,hit
+\]</div>
+<p>Repo A để ngưỡng 0.1 và cần hơn 2 pass (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:63,64</code>). Hệ quả: người đứng lâu lúc vẽ bản đồ để lại <strong>bóng ma</strong> gần như không xóa được. Số 16 và 40 đã kiểm tra bằng thư viện Karto thật.</p>
+<h2 id="bay-hay-gap">11.1.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Cộng một ô nhiều lần trong một vòng quét.</strong> Hàng trăm tia cùng đi qua các ô sát robot. Cộng dồn làm bản đồ quá tự tin. Code gom ô vào tập hợp rồi cộng một lần.</li>
+<li><strong>Tia không có tiếng vọng.</strong> Bỏ hẳn thì vùng trống xa không được ghi. Coi là hit ở tầm tối đa thì sinh tường giả hình cung. Đúng: ghi miss dọc tia, không ghi hit.</li>
+<li><strong>Tưởng log-odds sửa được pose sai.</strong> Mọi công thức trên coi pose là đúng. Pose lệch 2° thì tường cách 5 m bị vẽ dày 17 cm. Phần còn lại của chương lo việc này.</li>
+<li><strong>Kính và vật dưới tầm quét.</strong> LiDAR xuyên kính, và quét trên đầu vật thấp. Vẽ tay thêm vào ảnh bản đồ hoặc dùng keepout zone.</li>
+</ul>
+<h2 id="tu-kiem-tra">11.1.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Vì sao p_miss chọn 0.4 mà không phải 0.3 cho đối xứng với p_hit = 0.7?</summary>
+<p>Tia xuyên qua ô là bằng chứng yếu hơn: ô 5 cm chỉ bị chiếm một phần, hoặc tia sượt mép. Ngoài ra ô trống nhận nhiều tia hơn ô tường rất nhiều. Miss quá mạnh sẽ gặm mòn các bức tường mỏng nhìn xiên.</p>
+</details>
+<details>
+<summary>2. Ô có l = 0 có phải lúc nào cũng là "chưa biết" không?</summary>
+<p>Không hẳn. Hit và miss có thể triệt tiêu gần về 0. Với hai số 0.847 và −0.405 thì gần như không bao giờ bằng đúng 0, nên code dùng <code>l == 0</code> làm dấu "chưa biết". Hệ thống thật thường giữ thêm một cờ riêng.</p>
+</details>
+<details>
+<summary>3. Muốn bản đồ của repo A bớt bóng ma, nên tăng hay giảm occupancy_threshold?</summary>
+<p>Tăng. Ngưỡng 0.25 cho <span class="arithmatex">\(miss&lt;2\,hit\)</span>. Cái giá: tường nhìn xiên hoặc chân ghế có ít hit có thể biến mất. Tường nhìn thẳng có tỉ số gần 0.5, nên ngưỡng phải nhỏ hơn 0.5. Cách rẻ hơn: vẽ bản đồ lúc vắng người.</p>
+</details>
+

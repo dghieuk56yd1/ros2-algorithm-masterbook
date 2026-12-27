@@ -1,0 +1,188 @@
+<h1>7.4. Hiệu chỉnh bán kính bánh và khoảng cách bánh</h1>
+<h2 id="calibration">7.4.1. Hiệu chỉnh bán kính bánh và khoảng cách bánh</h2>
+<h3 id="bai-toan">7.4.1.1. Bài toán</h3>
+<h4 id="tai-sao-can_3">Tại sao cần</h4>
+<p><span class="arithmatex">\(r\)</span> sai 3 % thì cứ 1 m odometry sai 3 cm, lần nào cũng sai về cùng một phía. <span class="arithmatex">\(L\)</span> sai 3 % thì quay một vòng lệch 11°. Không bộ lọc nào ở bài 7.3 bắt được loại lỗi này, vì nó không phải nhiễu.</p>
+<p>Thước kẹp không đủ: lốp cao su lún khi chở tải, còn điểm tiếp xúc thật của bánh khó xác định bằng mắt. Phải đo <strong>bằng cách cho xe chạy</strong>.</p>
+<h4 id="hinh-dung_3">Hình dung</h4>
+<p>Odometry là một cây thước. <span class="arithmatex">\(r\)</span> là khoảng cách giữa hai vạch trên thước, <span class="arithmatex">\(L\)</span> là vạch chia độ của thước đo góc. Thước in sai thì chỉ cần đo một vật đã biết chiều dài rồi chia lại vạch: 2 m thật mà thước báo 2.06 m thì mọi vạch phải co lại theo tỉ số <span class="arithmatex">\(\frac{2}{2.06}\)</span>.</p>
+<pre class="mermaid"><code>flowchart LR
+    A["Đi thẳng&lt;br/&gt;đo bằng thước dây"] --&gt;|"d thật / d odometry"| B["Sửa r"]
+    B --&gt; C["Nạp firmware&lt;br/&gt;khởi động lại"]
+    C --&gt; D["Xoay tại chỗ&lt;br/&gt;đếm số vòng"]
+    D --&gt;|"góc odometry / góc thật"| E["Sửa L"]
+    E --&gt; F["Đi thẳng lại&lt;br/&gt;đo lệch ngang"]
+    F --&gt;|"lệch nhiều"| G["Tách r trái, r phải"]
+    F --&gt;|"lệch ít"| H["Xong"]</code></pre>
+<h4 id="vao-va-ra_3">Vào và ra</h4>
+<p>Tìm <span class="arithmatex">\(r\)</span> và <span class="arithmatex">\(L\)</span> thật từ hai phép đo đơn giản: đi thẳng một đoạn đo bằng thước và quay tại chỗ một số vòng đếm được.</p>
+<h3 id="mo-hinh-toan-va-dan-xuat">7.4.1.2. Mô hình toán và dẫn xuất</h3>
+<p>Ký hiệu: chỉ số <em>old</em> là giá trị đang nạp trong firmware, <span class="arithmatex">\(\phi\)</span> là góc quay thật của bánh (rad), encoder đo đúng <span class="arithmatex">\(\phi\)</span>.</p>
+<p><strong>Bán kính.</strong> Đi thẳng, odometry báo <span class="arithmatex">\(d_{odom}=r_{old}\phi\)</span>, thước đo được <span class="arithmatex">\(d_{true}=r\phi\)</span>. Chia hai vế:</p>
+<div class="arithmatex">\[
+\boxed{r=r_{old}\,\frac{d_{true}}{d_{odom}}}
+\]</div>
+<p><strong>Khoảng cách bánh.</strong> Quay tại chỗ, hai bánh quay <span class="arithmatex">\(\mp\phi\)</span>. Odometry báo <span class="arithmatex">\(\theta_{odom}=\frac{2r_{fw}\phi}{L_{old}}\)</span>, góc thật là <span class="arithmatex">\(\theta_{true}=\frac{2r\phi}{L}\)</span>, với <span class="arithmatex">\(r_{fw}\)</span> là bán kính firmware dùng lúc quay:</p>
+<div class="arithmatex">\[
+\boxed{L=L_{old}\,\frac{\theta_{odom}}{\theta_{true}}\cdot\frac{r}{r_{fw}}}
+\]</div>
+<p>Nếu đã nạp <span class="arithmatex">\(r\)</span> mới <strong>trước</strong> khi quay thì <span class="arithmatex">\(r_{fw}=r\)</span> và hệ số cuối bằng 1. Đó là lý do phải hiệu chỉnh bán kính trước.</p>
+<p><strong>Hai bánh không bằng nhau.</strong> Nếu <span class="arithmatex">\(r_r\ne r_l\)</span>, robot đi cung tròn trong khi odometry báo đi thẳng. Đo điểm cuối <span class="arithmatex">\((d,y)\)</span> trong frame xuất phát. Với <span class="arithmatex">\(\ell\)</span> là chiều dài cung (m) và <span class="arithmatex">\(\epsilon\)</span> là độ lệch bán kính tương đối:</p>
+<ol>
+<li>Hướng nhìn từ đầu tới cuối là <span class="arithmatex">\(\operatorname{atan2}(y,d)\)</span>. Đó là hướng dây cung, bằng <strong>nửa</strong> góc quay (mục 7.2.2).</li>
+<li>Dây cung dài <span class="arithmatex">\(\sqrt{d^2+y^2}\)</span>. Chia cho <span class="arithmatex">\(\operatorname{sinc}\)</span> được chiều dài cung <span class="arithmatex">\(\ell\)</span>.</li>
+<li>Hai bánh cùng quay <span class="arithmatex">\(\phi\)</span> nên <span class="arithmatex">\(\Delta\theta=\frac{\phi(r_r-r_l)}L\)</span> và <span class="arithmatex">\(\ell=\frac{\phi(r_r+r_l)}2\)</span>. Chia hai vế thì <span class="arithmatex">\(\phi\)</span> biến mất và còn <span class="arithmatex">\(\epsilon\)</span>.</li>
+</ol>
+<div class="arithmatex">\[
+\begin{aligned}
+\Delta\theta&amp;=2\operatorname{atan2}(y,d),&amp;\qquad
+\ell&amp;=\frac{\sqrt{d^2+y^2}}{\operatorname{sinc}(\Delta\theta/2)}\\
+\epsilon&amp;=\frac{r_r-r_l}{r_r+r_l}=\frac{L\,\Delta\theta}{2\ell},&amp;\qquad
+\frac{r_r}{r_l}&amp;=\frac{1+\epsilon}{1-\epsilon}
+\end{aligned}
+\]</div>
+<h3 id="ma-gia">7.4.1.3. Mã giả</h3>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-7-1"><a href="#__codelineno-7-1" id="__codelineno-7-1" name="__codelineno-7-1"></a>procedure CALIBRATE:
+</span><span id="__span-7-2"><a href="#__codelineno-7-2" id="__codelineno-7-2" name="__codelineno-7-2"></a>    drive straight, stop;  r &lt;- r_old * d_true / d_odom
+</span><span id="__span-7-3"><a href="#__codelineno-7-3" id="__codelineno-7-3" name="__codelineno-7-3"></a>    flash r, restart odometry
+</span><span id="__span-7-4"><a href="#__codelineno-7-4" id="__codelineno-7-4" name="__codelineno-7-4"></a>    spin in place n full turns;  L &lt;- L_old * |yaw_odom| / (2*pi*n)
+</span><span id="__span-7-5"><a href="#__codelineno-7-5" id="__codelineno-7-5" name="__codelineno-7-5"></a>    flash L
+</span><span id="__span-7-6"><a href="#__codelineno-7-6" id="__codelineno-7-6" name="__codelineno-7-6"></a>    drive straight again;  if the sideways drift y is significant: compute r_r / r_l
+</span><span id="__span-7-7"><a href="#__codelineno-7-7" id="__codelineno-7-7" name="__codelineno-7-7"></a>    repeat each measurement in both directions and average
+</span></code></pre></div>
+<h3 id="code-chay-duoc">7.4.1.4. Code chạy được</h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/diff_drive.py</span>
+<pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">calibrate_radius</span><span class="p">(</span><span class="n">r_old</span><span class="p">,</span> <span class="n">d_odom</span><span class="p">,</span> <span class="n">d_true</span><span class="p">):</span>
+</span><span id="__span-8-2"><a href="#__codelineno-8-2" id="__codelineno-8-2" name="__codelineno-8-2"></a><span class="w">    </span><span class="sd">"""Straight run: d_odom from /odom, d_true from a tape measure [m]."""</span>
+</span><span id="__span-8-3"><a href="#__codelineno-8-3" id="__codelineno-8-3" name="__codelineno-8-3"></a>    <span class="k">return</span> <span class="n">r_old</span> <span class="o">*</span> <span class="n">d_true</span> <span class="o">/</span> <span class="n">d_odom</span>
+</span><span id="__span-8-4"><a href="#__codelineno-8-4" id="__codelineno-8-4" name="__codelineno-8-4"></a>
+</span><span id="__span-8-5"><a href="#__codelineno-8-5" id="__codelineno-8-5" name="__codelineno-8-5"></a>
+</span><span id="__span-8-6"><a href="#__codelineno-8-6" id="__codelineno-8-6" name="__codelineno-8-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">calibrate_separation</span><span class="p">(</span><span class="n">l_old</span><span class="p">,</span> <span class="n">yaw_odom</span><span class="p">,</span> <span class="n">yaw_true</span><span class="p">,</span> <span class="n">r_ratio</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-8-7"><a href="#__codelineno-8-7" id="__codelineno-8-7" name="__codelineno-8-7"></a><span class="w">    </span><span class="sd">"""Spin in place. r_ratio = r_new / r_old if the spin was recorded with the old radius."""</span>
+</span><span id="__span-8-8"><a href="#__codelineno-8-8" id="__codelineno-8-8" name="__codelineno-8-8"></a>    <span class="k">return</span> <span class="n">l_old</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">yaw_odom</span> <span class="o">/</span> <span class="n">yaw_true</span><span class="p">)</span> <span class="o">*</span> <span class="n">r_ratio</span>
+</span><span id="__span-8-9"><a href="#__codelineno-8-9" id="__codelineno-8-9" name="__codelineno-8-9"></a>
+</span><span id="__span-8-10"><a href="#__codelineno-8-10" id="__codelineno-8-10" name="__codelineno-8-10"></a>
+</span><span id="__span-8-11"><a href="#__codelineno-8-11" id="__codelineno-8-11" name="__codelineno-8-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">radius_ratio</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">y_offset</span><span class="p">,</span> <span class="n">l</span><span class="o">=</span><span class="n">L</span><span class="p">):</span>
+</span><span id="__span-8-12"><a href="#__codelineno-8-12" id="__codelineno-8-12" name="__codelineno-8-12"></a><span class="w">    </span><span class="sd">"""r_right / r_left from the sideways drift y_offset after a run that /odom calls straight."""</span>
+</span><span id="__span-8-13"><a href="#__codelineno-8-13" id="__codelineno-8-13" name="__codelineno-8-13"></a>    <span class="n">dth</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">atan2</span><span class="p">(</span><span class="n">y_offset</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>      <span class="c1"># chord angle = dth / 2</span>
+</span><span id="__span-8-14"><a href="#__codelineno-8-14" id="__codelineno-8-14" name="__codelineno-8-14"></a>    <span class="n">arc</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">y_offset</span><span class="p">)</span> <span class="o">/</span> <span class="n">sinc</span><span class="p">(</span><span class="n">dth</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-8-15"><a href="#__codelineno-8-15" id="__codelineno-8-15" name="__codelineno-8-15"></a>    <span class="n">e</span> <span class="o">=</span> <span class="n">dth</span> <span class="o">*</span> <span class="n">l</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">arc</span><span class="p">)</span>                <span class="c1"># (r_right - r_left) / (r_right + r_left)</span>
+</span><span id="__span-8-16"><a href="#__codelineno-8-16" id="__codelineno-8-16" name="__codelineno-8-16"></a>    <span class="k">return</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">e</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">e</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Bản gốc: <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/scripts/calibrate_odom.py:70-82</code>. Script này cộng dồn góc theo từng mẫu (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/scripts/calibrate_odom.py:53</code>) nên đếm được nhiều vòng. Hiệu chỉnh <span class="arithmatex">\(r_r/r_l\)</span> là <code>[Đề xuất mới - chưa có trong repo gốc]</code>: firmware chỉ có một <code>WHEEL_RADIUS_M</code> cho cả hai bánh.</p>
+<h3 id="phan-tich">7.4.1.5. Phân tích</h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span> cho phép tính, <span class="arithmatex">\(O(n)\)</span> để cộng dồn góc qua <span class="arithmatex">\(n\)</span> mẫu <code>/odom</code>.</li>
+<li><strong>Chọn phép đo</strong>: sai số tương đối của <span class="arithmatex">\(r\)</span> là <span class="arithmatex">\(\frac{\delta d}{d}\)</span>, của <span class="arithmatex">\(L\)</span> là <span class="arithmatex">\(\frac{\delta\theta}{\theta}\)</span>. Đo lệch 5 mm trên 5 m là 0.1 %; lệch 2° trên 5 vòng (1800°) cũng khoảng 0.1 %. Đi càng dài, quay càng nhiều vòng thì càng chính xác.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Quay khi firmware còn <span class="arithmatex">\(r\)</span> cũ</strong> rồi áp công thức rút gọn: <span class="arithmatex">\(L\)</span> sai đúng bằng tỉ lệ <span class="arithmatex">\(r/r_{old}\)</span>.</li>
+<li><strong>Áp dụng ngược tỉ lệ.</strong> Website tham chiếu nêu ví dụ lệnh 5 m, đi thật 4.8 m và nhân bán kính với <span class="arithmatex">\(5/4.8\)</span> (<code>_references/ros2-zero-to-robot/18-sim-to-real.html</code>, mục 21.5). Theo dẫn xuất trên, hệ số đúng là <span class="arithmatex">\(4.8/5=0.96\)</span>. Dùng hệ số ngược làm odometry từ dài hơn thực tế 4.2 % thành 8.5 %.</li>
+<li><strong>Đặt lệch hướng ban đầu</strong>: lệch 1° cho độ lệch ngang 52 mm sau 3 m, dễ nhầm với <span class="arithmatex">\(r_r\ne r_l\)</span>. Phân biệt bằng cách đo <span class="arithmatex">\(y\)</span> ở hai quãng đường: do đặt lệch thì <span class="arithmatex">\(y\propto d\)</span>, do khác bán kính thì <span class="arithmatex">\(y\propto d^2\)</span>.</li>
+<li><strong>Trượt khi quay tại chỗ</strong> bị tính lẫn vào <span class="arithmatex">\(L\)</span>, nên <span class="arithmatex">\(L\)</span> thu được là giá trị hiệu dụng cho đúng loại sàn đã đo.</li>
+<li>Quên sửa URDF: <span class="arithmatex">\(r\)</span>, <span class="arithmatex">\(L\)</span> còn nằm ở <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_description/urdf/amr_3wd.urdf.xacro:4,5</code>.</li>
+</ul>
+</li>
+</ul>
+<p>Muốn tách sai số do <span class="arithmatex">\(L\)</span> và do hai bánh khác bán kính một cách chặt chẽ hơn, dùng UMBmark (Borenstein và Feng): chạy hình vuông theo cả hai chiều rồi so các cụm điểm cuối.</p>
+<h3 id="vi-du-tinh-so">7.4.1.6. Ví dụ tính số</h3>
+<p>Số đo giả định, tham số cũ <span class="arithmatex">\(r=0.055\)</span> m, <span class="arithmatex">\(L=0.223\)</span> m.</p>
+<ol>
+<li>
+<p>Đi thẳng: odometry báo 2.00 m, thước đo 1.94 m.</p>
+<div class="arithmatex">\[r=0.055\cdot\frac{1.94}{2.00}=0.05335\ \text{m}\]</div>
+</li>
+<li>
+<p>Quay thật 5 vòng, odometry báo 5.2 vòng:</p>
+<table>
+<thead>
+<tr>
+<th>Lúc quay, firmware dùng</th>
+<th><span class="arithmatex">\(L\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(r\)</span> mới, 0.05335 m</td>
+<td><span class="arithmatex">\(0.223\cdot\frac{5.2}{5}=0.23192\)</span> m</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(r\)</span> cũ, 0.055 m</td>
+<td><span class="arithmatex">\(0.223\cdot\frac{5.2}{5}\cdot0.97=0.22496\)</span> m</td>
+</tr>
+</tbody>
+</table>
+</li>
+<li>
+<p>Chạy lại, sau 3 m robot lệch trái 0.10 m trong khi odometry báo thẳng. Ví dụ này dùng <span class="arithmatex">\(L=0.223\)</span> m:</p>
+<ul>
+<li><span class="arithmatex">\(\Delta\theta=2\operatorname{atan2}(0.10,\ 3)=0.06664\)</span> rad (3.8°), <span class="arithmatex">\(\ell=3.0022\)</span> m.</li>
+<li><span class="arithmatex">\(\epsilon=\frac{0.223\cdot0.06664}{2\cdot3.0022}=0.002475\)</span>.</li>
+<li><span class="arithmatex">\(\frac{r_r}{r_l}=\frac{1.002475}{0.997525}=1.00496\)</span>: bánh phải lớn hơn khoảng 0.5 %.</li>
+</ul>
+</li>
+</ol>
+<p>Vì sao 0.5 % đáng quan tâm: với chênh lệch 1 %, sau 5 m robot đã quay 12.8° và lệch ngang 0.558 m.</p>
+<h3 id="bay-hay-gap">7.4.1.7. Bẫy hay gặp</h3>
+<ul>
+<li><strong>Đo hai mốc khác nhau trên xe.</strong> Lúc đầu đo từ mũi xe, lúc cuối đo từ đuôi xe. Dán một chấm trên sàn xe, ngay giữa trục bánh, và luôn đo từ chấm đó.</li>
+<li><strong>Quên đặt lại <code>/odom</code></strong> trước khi chạy: con số đọc được gồm cả quãng đường cũ. Lấy hiệu cuối trừ đầu.</li>
+<li><strong>Đo khi xe trống, chạy khi chở hàng.</strong> Lốp lún thêm nên <span class="arithmatex">\(r\)</span> nhỏ đi. Đo với tải thường dùng.</li>
+<li><strong>Tăng tốc gắt</strong> làm bánh trượt lúc xuất phát. Đi chậm, tăng tốc từ từ.</li>
+<li><strong>Chỉ đo một lần.</strong> Một lần đo không cho biết phép đo dao động bao nhiêu. Đo ít nhất 5 lần, lấy trung bình, ghi cả độ tản.</li>
+</ul>
+<h3 id="tu-kiem-tra">7.4.1.8. Tự kiểm tra</h3>
+<details>
+<summary>1. Odometry báo 3.00 m, thước dây đo 3.06 m. r mới là bao nhiêu? Bánh thật to hơn hay nhỏ hơn số đang nạp?</summary>
+<p><span class="arithmatex">\(r=0.055\cdot\frac{3.06}{3.00}=0.0561\)</span> m. Bánh thật to hơn: mỗi vòng nó lăn xa hơn firmware nghĩ. Mẹo để không nhân ngược: <strong>thật chia báo</strong>.</p>
+</details>
+<details>
+<summary>2. r đã đúng. Xe xoay thật 10 vòng, odometry báo 9.8 vòng. L mới là bao nhiêu?</summary>
+<p><span class="arithmatex">\(L=0.223\cdot\frac{9.8}{10}=0.2185\)</span> m. Ở đây tỉ số là <strong>báo chia thật</strong>, ngược với bán kính, vì <span class="arithmatex">\(L\)</span> nằm ở mẫu số của <span class="arithmatex">\(\Delta\theta\)</span>.</p>
+</details>
+<details>
+<summary>3. Sau 1.5 m xe lệch ngang 2.5 cm, sau 3 m lệch 10 cm. Do đặt lệch lúc đầu hay do hai bánh khác bán kính?</summary>
+<p>Quãng đường gấp đôi, lệch gấp 4, tức <span class="arithmatex">\(y\propto d^2\)</span>: hai bánh khác bán kính. Đặt lệch hướng thì lệch chỉ gấp đôi. Cả hai số đo cùng cho <span class="arithmatex">\(\epsilon\approx0.0025\)</span>.</p>
+</details>
+<details>
+<summary>4. Vì sao phải nạp r mới trước khi quay để đo L?</summary>
+<p>Lúc xoay, odometry tính góc bằng <span class="arithmatex">\(\frac{2r_{fw}\phi}{L}\)</span>, có cả <span class="arithmatex">\(r\)</span> lẫn <span class="arithmatex">\(L\)</span>. Nếu <span class="arithmatex">\(r_{fw}\)</span> còn sai thì phần sai đó bị đổ hết vào <span class="arithmatex">\(L\)</span>. Trong ví dụ 1.5.6, quay với <span class="arithmatex">\(r\)</span> cũ mà vẫn dùng công thức rút gọn thì ra 0.2319 m thay vì 0.2250 m.</p>
+</details>
+<h2 id="tong-ket-doi-chieu-voi-repo-a">7.4.2. Tổng kết đối chiếu với repo A</h2>
+<table>
+<thead>
+<tr>
+<th>Chủ đề</th>
+<th>Hiện trạng</th>
+<th>Đề xuất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tích phân pose</td>
+<td>Cung tròn, đúng; có nhánh midpoint cho góc rất nhỏ</td>
+<td>Giữ nguyên</td>
+</tr>
+<tr>
+<td>Chiều quay bánh</td>
+<td>Suy từ lệnh (encoder một kênh)</td>
+<td>Bật chế độ hai kênh A/B đã có trong firmware: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:273-281</code>. Cần dây kênh B hoạt động</td>
+</tr>
+<tr>
+<td>Giới hạn tốc độ</td>
+<td>Cùng tỉ lệ cho hai bánh, nhưng <span class="arithmatex">\(v,\omega\)</span> bị kẹp riêng trước đó</td>
+<td>Co <span class="arithmatex">\(v,\omega\)</span> theo cùng một hệ số <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td>Covariance</td>
+<td>Hằng số</td>
+<td>Lan truyền <span class="arithmatex">\(P\)</span>, đo <span class="arithmatex">\(k\)</span> trên robot <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td>Bán kính bánh</td>
+<td>Một giá trị chung</td>
+<td>Tách <span class="arithmatex">\(r_l\)</span>, <span class="arithmatex">\(r_r\)</span> nếu đo thấy lệch <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+</tbody>
+</table>
+

@@ -1,0 +1,358 @@
+<h1>1.2. File, quyền, symlink, tìm kiếm</h1>
+<h2 id="tai-sao-can">1.2.1. Tại sao cần</h2>
+<p><code>Permission denied: '/dev/ttyUSB0'</code> là lỗi đầu tiên của gần như mọi người làm robot. Cách "sửa" phổ biến là <code>sudo</code> hoặc <code>chmod 777</code>, và nó tạo ra lỗi khó hơn: file trong workspace thuộc về <code>root</code>, lần build sau không ghi được.</p>
+<h2 id="hinh-dung">1.2.2. Hình dung</h2>
+<p>Mỗi file mang một <strong>ổ khóa ba tầng</strong>: chủ, nhóm, người khác. Kernel hỏi theo thứ tự và <strong>dừng ở tầng đầu tiên khớp</strong>.</p>
+<pre class="mermaid"><code>flowchart LR
+    P["Tiến trình&lt;br/&gt;uid, các nhóm"] --&gt; Q1{"Là chủ?"}
+    Q1 --&gt;|"có"| U["Xét bộ rwx&lt;br/&gt;của chủ"]
+    Q1 --&gt;|"không"| Q2{"Thuộc nhóm?"}
+    Q2 --&gt;|"có"| G["Xét bộ rwx&lt;br/&gt;của nhóm"]
+    Q2 --&gt;|"không"| O["Xét bộ rwx&lt;br/&gt;của người khác"]</code></pre>
+<p><code>/dev/ttyUSB0</code> có chủ <code>root</code>, nhóm <code>dialout</code>. Cách đúng là <strong>vào nhóm</strong>, không phải phá khóa.</p>
+<h2 id="giai-phau">1.2.3. Giải phẫu</h2>
+<p><strong>Đọc một dòng <code>ls -l</code>:</strong></p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-15-1"><a href="#__codelineno-15-1" id="__codelineno-15-1" name="__codelineno-15-1"></a>-rwxrw-r-- 1 robot robot 14 Dec 24 13:26 go.sh
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Phần</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-</code></td>
+<td>Loại: <code>-</code> file, <code>d</code> thư mục, <code>l</code> symlink, <code>c</code> thiết bị ký tự (như <code>ttyUSB0</code>)</td>
+</tr>
+<tr>
+<td><code>rwx</code></td>
+<td>Chủ: đọc, ghi, chạy</td>
+</tr>
+<tr>
+<td><code>rw-</code></td>
+<td>Nhóm: đọc, ghi</td>
+</tr>
+<tr>
+<td><code>r--</code></td>
+<td>Người khác: chỉ đọc</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>Số tên (hard link) đang trỏ tới nội dung này</td>
+</tr>
+<tr>
+<td><code>robot robot</code></td>
+<td>Chủ, nhóm</td>
+</tr>
+<tr>
+<td><code>14</code></td>
+<td>Số byte</td>
+</tr>
+</tbody>
+</table>
+<p>Với <strong>thư mục</strong>, ba chữ này nghĩa khác: <code>r</code> liệt kê được tên, <code>w</code> thêm và xóa file bên trong, <code>x</code> đi vào được. Thư mục mất <code>x</code> thì <code>cd</code> báo <code>Permission denied</code> dù <code>r</code> vẫn còn.</p>
+<p><strong>Quyền dạng số.</strong> Mỗi bộ là một số bát phân <span class="arithmatex">\(m\)</span>:</p>
+<div class="arithmatex">\[
+m=4\,r+2\,w+1\,x,\qquad r,w,x\in\{0,1\}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(r,w,x\)</span>: có quyền đó thì bằng 1, không thì bằng 0. Không có đơn vị.</li>
+<li>Ba bộ viết liền nhau: <code>rwxrw-r--</code> là <span class="arithmatex">\(4+2+1=7\)</span>, <span class="arithmatex">\(4+2=6\)</span>, <span class="arithmatex">\(4\)</span>, tức <code>764</code>.</li>
+</ul>
+<p><strong>Quyền của file mới</strong> do <code>umask</code> quyết định. File thường bắt đầu từ <code>666</code>, thư mục từ <code>777</code>, rồi <strong>tắt</strong> các bit có trong <code>umask</code>:</p>
+<div class="arithmatex">\[
+m_{new}=m_{base}\;\&amp;\;\lnot\,m_{umask}
+\]</div>
+<p>Ở đây <span class="arithmatex">\(\&amp;\)</span> và <span class="arithmatex">\(\lnot\)</span> là phép AND, NOT trên từng bit. Với <code>umask</code> bằng <code>0002</code>: file mới có quyền <code>664</code>, đúng như <code>-rw-rw-r--</code> ở output phía dưới.</p>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Giải thích từng phần</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>chmod u+x go.sh</code></td>
+<td><code>u</code> chủ (<code>g</code> nhóm, <code>o</code> khác, <code>a</code> tất cả), <code>+</code> thêm (<code>-</code> bớt, <code>=</code> đặt đúng), <code>x</code> chạy</td>
+</tr>
+<tr>
+<td><code>chmod 640 go.sh</code></td>
+<td>Đặt thẳng bằng số: chủ <code>rw-</code>, nhóm <code>r--</code>, khác <code>---</code></td>
+</tr>
+<tr>
+<td><code>chmod -R u+rwX maps/</code></td>
+<td><code>-R</code> cả cây; <code>X</code> hoa: chỉ thêm quyền chạy cho <strong>thư mục</strong></td>
+</tr>
+<tr>
+<td><code>sudo chown robot:robot f</code></td>
+<td>Đổi chủ và nhóm, dạng <code>chủ:nhóm</code></td>
+</tr>
+<tr>
+<td><code>sudo chown -R robot: build/</code></td>
+<td><code>robot:</code> không ghi nhóm: lấy nhóm chính của <code>robot</code></td>
+</tr>
+<tr>
+<td><code>id</code>, <code>groups</code></td>
+<td>Nhóm của <strong>phiên đang chạy</strong></td>
+</tr>
+<tr>
+<td><code>id -nG robot</code></td>
+<td>Nhóm trong <strong>cấu hình</strong> (<code>-n</code> in tên, <code>-G</code> mọi nhóm)</td>
+</tr>
+<tr>
+<td><code>sudo usermod -aG dialout $USER</code></td>
+<td><code>-G</code> danh sách nhóm phụ, <code>-a</code> <strong>thêm vào</strong>. Thiếu <code>-a</code> là bị đuổi khỏi mọi nhóm khác, kể cả <code>sudo</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>File và thư mục:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Việc và cờ hay dùng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mkdir -p a/b/c</code></td>
+<td>Tạo cả chuỗi, có sẵn thì không báo lỗi</td>
+</tr>
+<tr>
+<td><code>cp -r src dst</code></td>
+<td><code>-r</code> cả thư mục; <code>-i</code> hỏi trước khi đè; <code>-a</code> giữ quyền, ngày, symlink</td>
+</tr>
+<tr>
+<td><code>mv a b</code></td>
+<td>Đổi tên hoặc chuyển chỗ; <code>-n</code> không đè file có sẵn</td>
+</tr>
+<tr>
+<td><code>rm f</code>, <code>rm -r d</code></td>
+<td>Xóa hẳn, <strong>không có thùng rác</strong>; <code>-i</code> hỏi từng file</td>
+</tr>
+<tr>
+<td><code>cat</code>, <code>less</code>, <code>head -n 20</code>, <code>tail -n 20</code></td>
+<td>In hết, xem từng trang (<code>q</code> thoát, <code>/</code> tìm), đầu, cuối</td>
+</tr>
+<tr>
+<td><code>tail -f log</code></td>
+<td>Bám theo file đang được ghi</td>
+</tr>
+<tr>
+<td><code>du -sh d</code></td>
+<td>Tổng dung lượng (<code>-s</code> một dòng, <code>-h</code> dễ đọc)</td>
+</tr>
+<tr>
+<td><code>df -hT</code></td>
+<td>Chỗ trống từng ổ, <code>-T</code> kèm loại hệ thống file</td>
+</tr>
+<tr>
+<td><code>ln -s đích tên</code></td>
+<td>Tạo symlink: <strong>đích trước, tên mới sau</strong></td>
+</tr>
+<tr>
+<td><code>readlink -f tên</code></td>
+<td>Đi theo mọi symlink, in đường dẫn thật</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Symlink</strong> là một mẩu giấy ghi đường dẫn. <strong>Hard link</strong> là tên thứ hai của cùng nội dung. Thử thật:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-16-1"><a href="#__codelineno-16-1" id="__codelineno-16-1" name="__codelineno-16-1"></a><span class="nb">echo</span><span class="w"> </span>v1<span class="w"> </span>&gt;<span class="w"> </span>a.txt<span class="p">;</span><span class="w"> </span>ln<span class="w"> </span>-s<span class="w"> </span>a.txt<span class="w"> </span>sym<span class="p">;</span><span class="w"> </span>ln<span class="w"> </span>a.txt<span class="w"> </span>hard<span class="p">;</span><span class="w"> </span>ls<span class="w"> </span>-li
+</span><span id="__span-16-2"><a href="#__codelineno-16-2" id="__codelineno-16-2" name="__codelineno-16-2"></a>rm<span class="w"> </span>a.txt<span class="p">;</span><span class="w"> </span>cat<span class="w"> </span>sym<span class="p">;</span><span class="w"> </span>cat<span class="w"> </span>hard
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-17-1"><a href="#__codelineno-17-1" id="__codelineno-17-1" name="__codelineno-17-1"></a>2361235 -rw-rw-r-- 2 robot robot    3 Dec 24 13:26 a.txt
+</span><span id="__span-17-2"><a href="#__codelineno-17-2" id="__codelineno-17-2" name="__codelineno-17-2"></a>2361235 -rw-rw-r-- 2 robot robot    3 Dec 24 13:26 hard
+</span><span id="__span-17-3"><a href="#__codelineno-17-3" id="__codelineno-17-3" name="__codelineno-17-3"></a>2361236 lrwxrwxrwx 1 robot robot    5 Dec 24 13:26 sym -&gt; a.txt
+</span><span id="__span-17-4"><a href="#__codelineno-17-4" id="__codelineno-17-4" name="__codelineno-17-4"></a>cat: sym: No such file or directory
+</span><span id="__span-17-5"><a href="#__codelineno-17-5" id="__codelineno-17-5" name="__codelineno-17-5"></a>v1
+</span></code></pre></div>
+<p><code>a.txt</code> và <code>hard</code> có cùng inode <code>2361235</code>, số tên là 2. Xóa <code>a.txt</code> thì nội dung còn, vì còn một tên. <code>sym</code> thì gãy.</p>
+<p>Bạn gặp symlink ở <code>colcon build --symlink-install</code>, <code>/dev/serial/by-id/</code> và tên cố định do <a href="../../bai/usb-serial/"><code>udev</code></a> tạo.</p>
+<p><strong>Tìm kiếm.</strong> <code>find</code> tìm theo <strong>tên và thuộc tính</strong>, <code>grep</code> và <code>rg</code> tìm trong <strong>nội dung</strong>.</p>
+<table>
+<thead>
+<tr>
+<th><code>find</code></th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>find ros2_ws/src</code></td>
+<td>Bắt đầu từ thư bài này</td>
+</tr>
+<tr>
+<td><code>-name '*.launch.py'</code></td>
+<td>Theo tên. <strong>Phải có nháy</strong>, nếu không shell tự mở rộng dấu sao</td>
+</tr>
+<tr>
+<td><code>-type f</code>, <code>d</code>, <code>l</code></td>
+<td>File, thư mục, symlink</td>
+</tr>
+<tr>
+<td><code>-size +5k</code>, <code>-mmin -5</code></td>
+<td>Lớn hơn 5 kB, sửa trong 5 phút qua</td>
+</tr>
+<tr>
+<td><code>-exec ls -lh {} +</code></td>
+<td>Chạy lệnh trên kết quả; <code>{}</code> là chỗ điền tên, <code>+</code> gom một lần</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>grep</code> / <code>rg</code></th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>grep -rn 'chuỗi' thư_mục</code></td>
+<td><code>-r</code> cả cây, <code>-n</code> kèm số dòng</td>
+</tr>
+<tr>
+<td><code>-i</code>, <code>-w</code>, <code>-l</code>, <code>-c</code></td>
+<td>Không phân biệt hoa thường, cả từ, chỉ in tên file, đếm dòng</td>
+</tr>
+<tr>
+<td><code>-A2</code>, <code>-B2</code>, <code>-C2</code></td>
+<td>Thêm 2 dòng sau, trước, cả hai phía</td>
+</tr>
+<tr>
+<td><code>-E 'a|b'</code></td>
+<td>Regex mở rộng: a hoặc b</td>
+</tr>
+<tr>
+<td><code>--include='*.yaml'</code></td>
+<td>Chỉ xét loại file này</td>
+</tr>
+<tr>
+<td><code>rg -n 'chuỗi' -t py</code></td>
+<td><code>ripgrep</code>: mặc định đệ quy, bỏ qua file trong <code>.gitignore</code> và file ẩn, <code>-t</code> theo ngôn ngữ</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ống và chuyển hướng:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Viết</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a | b</code></td>
+<td>Output của <code>a</code> thành input của <code>b</code></td>
+</tr>
+<tr>
+<td><code>&gt; f</code>, <code>&gt;&gt; f</code></td>
+<td>Ghi đè, ghi nối</td>
+</tr>
+<tr>
+<td><code>2&gt; f</code>, <code>&amp;&gt; f</code></td>
+<td>Chỉ luồng lỗi, cả hai luồng</td>
+</tr>
+<tr>
+<td><code>a &amp;&amp; b</code>, <code>a || b</code></td>
+<td>Chạy <code>b</code> khi <code>a</code> thành công, khi <code>a</code> thất bại</td>
+</tr>
+<tr>
+<td><code>$?</code></td>
+<td>Mã thoát của lệnh vừa xong: 0 là thành công</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-tung-buoc">1.2.4. Ví dụ từng bước</h2>
+<p><strong>Quyền chạy:</strong></p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-18-1"><a href="#__codelineno-18-1" id="__codelineno-18-1" name="__codelineno-18-1"></a>$ ls -l go.sh
+</span><span id="__span-18-2"><a href="#__codelineno-18-2" id="__codelineno-18-2" name="__codelineno-18-2"></a>-rw-rw-r-- 1 robot robot 14 Dec 24 13:26 go.sh
+</span><span id="__span-18-3"><a href="#__codelineno-18-3" id="__codelineno-18-3" name="__codelineno-18-3"></a>$ ./go.sh
+</span><span id="__span-18-4"><a href="#__codelineno-18-4" id="__codelineno-18-4" name="__codelineno-18-4"></a>bash: ./go.sh: Permission denied
+</span><span id="__span-18-5"><a href="#__codelineno-18-5" id="__codelineno-18-5" name="__codelineno-18-5"></a>$ chmod u+x go.sh &amp;&amp; ls -l go.sh &amp;&amp; ./go.sh
+</span><span id="__span-18-6"><a href="#__codelineno-18-6" id="__codelineno-18-6" name="__codelineno-18-6"></a>-rwxrw-r-- 1 robot robot 14 Dec 24 13:26 go.sh
+</span><span id="__span-18-7"><a href="#__codelineno-18-7" id="__codelineno-18-7" name="__codelineno-18-7"></a>xin chao
+</span></code></pre></div>
+<p>Kiểm lại số: <span class="arithmatex">\(m=4+2+1=7\)</span> cho chủ, <span class="arithmatex">\(4+2=6\)</span> cho nhóm, <span class="arithmatex">\(4\)</span> cho người khác. <code>stat -c '%A %a %U:%G' go.sh</code> in <code>-rwxrw-r-- 764 robot:robot</code>.</p>
+<p><strong>Bẫy <code>sudo</code> với <code>&gt;</code>:</strong></p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-19-1"><a href="#__codelineno-19-1" id="__codelineno-19-1" name="__codelineno-19-1"></a>$ sudo echo hi &gt; root.txt
+</span><span id="__span-19-2"><a href="#__codelineno-19-2" id="__codelineno-19-2" name="__codelineno-19-2"></a>bash: root.txt: Permission denied
+</span><span id="__span-19-3"><a href="#__codelineno-19-3" id="__codelineno-19-3" name="__codelineno-19-3"></a>$ echo hi | sudo tee root.txt
+</span><span id="__span-19-4"><a href="#__codelineno-19-4" id="__codelineno-19-4" name="__codelineno-19-4"></a>hi
+</span></code></pre></div>
+<p>Dấu <code>&gt;</code> do <strong>shell của bạn</strong> mở file, trước khi <code>sudo</code> chạy. <code>sudo</code> chỉ nâng quyền cho <code>echo</code>. Dùng <code>sudo tee</code> để phần mở file cũng có quyền.</p>
+<p><strong>Quyền cổng serial</strong>, thử trên một file thiết bị có cùng chủ và nhóm với cổng thật:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-20-1"><a href="#__codelineno-20-1" id="__codelineno-20-1" name="__codelineno-20-1"></a>$ ls -l /dev/ttyUSB9
+</span><span id="__span-20-2"><a href="#__codelineno-20-2" id="__codelineno-20-2" name="__codelineno-20-2"></a>crw-rw---- 1 root dialout 188, 9 Dec 24 13:26 /dev/ttyUSB9
+</span><span id="__span-20-3"><a href="#__codelineno-20-3" id="__codelineno-20-3" name="__codelineno-20-3"></a>$ python3 -c "open('/dev/ttyUSB9')"
+</span><span id="__span-20-4"><a href="#__codelineno-20-4" id="__codelineno-20-4" name="__codelineno-20-4"></a>PermissionError: [Errno 13] Permission denied: '/dev/ttyUSB9'
+</span><span id="__span-20-5"><a href="#__codelineno-20-5" id="__codelineno-20-5" name="__codelineno-20-5"></a>$ sudo usermod -aG dialout robot
+</span><span id="__span-20-6"><a href="#__codelineno-20-6" id="__codelineno-20-6" name="__codelineno-20-6"></a>$ id -nG           # phiên đang mở
+</span><span id="__span-20-7"><a href="#__codelineno-20-7" id="__codelineno-20-7" name="__codelineno-20-7"></a>robot
+</span><span id="__span-20-8"><a href="#__codelineno-20-8" id="__codelineno-20-8" name="__codelineno-20-8"></a>$ id -nG robot     # cấu hình mới
+</span><span id="__span-20-9"><a href="#__codelineno-20-9" id="__codelineno-20-9" name="__codelineno-20-9"></a>robot dialout
+</span></code></pre></div>
+<p>Hai lệnh <code>id</code> khác nhau: phiên đang mở giữ danh sách nhóm cũ. Phải <strong>đăng xuất rồi đăng nhập lại</strong>. Cả hai repo phần cứng đều có bước này: <code>_references/esp32-4wd-amr-ros2-humble/README.md:287</code> và <code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:47</code>.</p>
+<p><strong>Tìm trong repo thật:</strong></p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-21-1"><a href="#__codelineno-21-1" id="__codelineno-21-1" name="__codelineno-21-1"></a>rg<span class="w"> </span>-n<span class="w"> </span><span class="s1">'create_publisher|create_subscription'</span><span class="w"> </span>ros2_ws/src<span class="w"> </span>-t<span class="w"> </span>py
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-22-1"><a href="#__codelineno-22-1" id="__codelineno-22-1" name="__codelineno-22-1"></a>ros2_ws/src/amr_lidar_bridge/amr_lidar_bridge/bridge_node.py:96:        self.publisher = self.create_publisher(LaserScan, 'scan', qos)
+</span><span id="__span-22-2"><a href="#__codelineno-22-2" id="__codelineno-22-2" name="__codelineno-22-2"></a>ros2_ws/src/amr_bringup/scripts/auto_explore.py:190:            self.create_subscription(OccupancyGrid, 'map', self.on_map, qos)
+</span><span id="__span-22-3"><a href="#__codelineno-22-3" id="__codelineno-22-3" name="__codelineno-22-3"></a>ros2_ws/src/amr_bringup/scripts/calibrate_odom.py:179:    node.create_subscription(Odometry, 'odom', on_odom, 10)
+</span><span id="__span-22-4"><a href="#__codelineno-22-4" id="__codelineno-22-4" name="__codelineno-22-4"></a>...
+</span></code></pre></div>
+<p>Một lệnh cho biết ngay node nào đọc, node nào ghi topic nào.</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-23-1"><a href="#__codelineno-23-1" id="__codelineno-23-1" name="__codelineno-23-1"></a>grep<span class="w"> </span>-rn<span class="w"> </span><span class="s1">'ROS_DOMAIN_ID'</span><span class="w"> </span>firmware_esp32/include<span class="w"> </span>firmware_esp32/src
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-24-1"><a href="#__codelineno-24-1" id="__codelineno-24-1" name="__codelineno-24-1"></a>firmware_esp32/include/robot_config.h:43:#define ROS_DOMAIN_ID           14
+</span><span id="__span-24-2"><a href="#__codelineno-24-2" id="__codelineno-24-2" name="__codelineno-24-2"></a>firmware_esp32/src/microros_task.cpp:167:  ignoreResult(rcl_init_options_set_domain_id(&amp;init_options, ROS_DOMAIN_ID));
+</span></code></pre></div>
+<p>Dòng này quan trọng: bảng xử lý sự cố ghi domain "mặc định 0" (<code>_references/esp32-4wd-amr-ros2-humble/README.md:602</code>), code là <strong>14</strong> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:43</code>). Tin code.</p>
+<h2 id="loi-va-bay-hay-gap">1.2.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong><code>sudo colcon build</code></strong>: <code>build/</code>, <code>install/</code>, <code>log/</code> thuộc <code>root</code>. Lần sau build thường báo <code>Permission denied</code>. Sửa: <code>sudo chown -R $USER: build install log</code>.</li>
+<li><strong><code>chmod 777 /dev/ttyUSB0</code></strong>: mất hiệu lực ngay khi rút cắm lại, vì <code>/dev</code> do kernel và <code>udev</code> tạo mới.</li>
+<li><strong><code>rm -r $DIR/</code></strong> khi <code>DIR</code> rỗng trở thành <code>rm -r /</code>. Trong script dùng <code>"${DIR:?}"</code>: biến rỗng thì dừng.</li>
+<li><strong>Tên có dấu cách</strong>: luôn để trong nháy, <code>"$file"</code>.</li>
+<li><strong><code>rg</code> không thấy file bạn chắc chắn có</strong>: nó bỏ qua file trong <code>.gitignore</code>. Thêm <code>--no-ignore</code>. Ở chính repo sách này, <code>_references/</code> bị bỏ qua vì lý do đó.</li>
+<li><strong>Đầy đĩa vì log</strong>: <code>~/.ros/log</code> và bag không tự xóa. <code>du -h --max-depth=1 ~ | sort -h</code> cho thấy ai chiếm.</li>
+</ul>
+<h2 id="tu-kiem-tra">1.2.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Tính số của <code>rwxr-x---</code>. File tạo mới với <code>umask 0027</code> có quyền gì?</summary>
+<p><code>rwxr-x---</code> là 7, 5, 0: <code>750</code>.</p>
+<p><code>666</code> tắt các bit của <code>027</code>: chủ <span class="arithmatex">\(6\)</span>, nhóm <span class="arithmatex">\(6\,\&amp;\,\lnot2=4\)</span>, khác <span class="arithmatex">\(6\,\&amp;\,\lnot7=0\)</span>. Kết quả <code>640</code>, tức <code>rw-r-----</code>.</p>
+</details>
+<details>
+<summary>2. Chủ file có quyền <code>---</code>, nhóm có <code>rw-</code>. Chủ file cũng ở trong nhóm đó. Chủ đọc được không?</summary>
+<p>Không. Kernel dừng ở tầng đầu tiên khớp, là tầng chủ. Tuy vậy chủ có thể tự <code>chmod</code> lại.</p>
+</details>
+<details>
+<summary>3. Thực hành: liệt kê 5 file lớn nhất trong <code>ros2_ws/src</code>.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-25-1"><a href="#__codelineno-25-1" id="__codelineno-25-1" name="__codelineno-25-1"></a>find<span class="w"> </span>ros2_ws/src<span class="w"> </span>-type<span class="w"> </span>f<span class="w"> </span>-printf<span class="w"> </span><span class="s1">'%s %p\n'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>sort<span class="w"> </span>-rn<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-n<span class="w"> </span><span class="m">5</span>
+</span></code></pre></div>
+<p><code>%s</code> số byte, <code>%p</code> đường dẫn, <code>sort -rn</code> xếp số giảm dần. Ở repo A, đứng đầu là các file <code>.stl</code> trong <code>amr_description/meshes</code>.</p>
+</details>
+<details>
+<summary>4. Thực hành: tìm mọi file YAML của repo A có <code>inflation_radius</code>, kèm 2 dòng phía sau.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-26-1"><a href="#__codelineno-26-1" id="__codelineno-26-1" name="__codelineno-26-1"></a>grep<span class="w"> </span>-rn<span class="w"> </span>-A2<span class="w"> </span>--include<span class="o">=</span><span class="s1">'*.yaml'</span><span class="w"> </span><span class="s1">'inflation_radius'</span><span class="w"> </span>ros2_ws/src
+</span></code></pre></div>
+<p>Có hai chỗ, cùng giá trị 0.13 m: <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:199</code> và dòng 236.</p>
+</details><hr/>
+

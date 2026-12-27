@@ -1,0 +1,457 @@
+<h1>24.8. Chuyển URDF, Xacro sang MJCF; ba robot của sách</h1>
+<h2 id="urdf">24.8.1. Quy trình chuyển đổi URDF/Xacro sang MJCF</h2>
+<h3 id="bai-toan">24.8.1.1. Bài toán</h3>
+<p><strong>Vào</strong>: file xacro đang dùng cho RViz và <code>ros2_control</code>. <strong>Ra</strong>: file MJCF có cùng động học, cùng tên khớp và frame, quán tính hợp lý, có actuator và cảm biến. <strong>Yêu cầu</strong>: tự động chạy lại được khi URDF đổi, và có phép kiểm tra chứng minh không mất gì.</p>
+<p><strong>Tại sao cần quy trình</strong>: <code>MjModel.from_xml_path("robot.urdf")</code> <strong>chạy được ngay</strong>, và đó là cái bẫy. Với cánh tay repo C, kết quả có 0 actuator, mất <code>base_link</code>, <code>tool0</code> và cả ba frame cảm biến, khối lượng còn 0.340 trong 0.640 kg. Với xe repo A còn tệ hơn: toàn bộ thân xe bị nhập vào thế giới, còn lại hai bánh xe 52 g quay lơ lửng, <code>nq = 2</code>.</p>
+<h3 id="hinh-dung">24.8.1.2. Hình dung</h3>
+<pre class="mermaid"><code>flowchart TB
+    X["robot.urdf.xacro"] --&gt;|"xacro"| U["URDF phẳng"]
+    U --&gt; A{"audit quán tính"}
+    A --&gt;|"hỏng"| R["sửa trong xacro&lt;br/&gt;hoặc repair_inertia"]
+    R --&gt; U
+    A --&gt;|"đạt"| T["thêm thẻ mujoco/compiler&lt;br/&gt;fusestatic, discardvisual,&lt;br/&gt;meshdir, strippath"]
+    T --&gt; S["MjSpec"]
+    S --&gt; E["freejoint, frame thành site,&lt;br/&gt;armature, actuator, sensor"]
+    E --&gt; M["mjModel + robot.xml"]
+    M --&gt; K{"FK khớp URDF?&lt;br/&gt;đủ frame? đủ kg?"}
+    K --&gt;|"không"| T
+    K --&gt;|"có"| O["dùng"]</code></pre>
+<h3 id="mo-hinh-toan-quan-tinh-nao-la-hop-le">24.8.1.3. Mô hình toán: quán tính nào là hợp lệ</h3>
+<p>Gọi <span class="arithmatex">\(A\le B\le C\)</span> là ba mô-men quán tính chính (trị riêng của <span class="arithmatex">\(\mathbf I\)</span>).</p>
+<p><strong>Mệnh đề.</strong> Mọi vật thật có <span class="arithmatex">\(A&gt;0\)</span> (trừ thanh lý tưởng) và <span class="arithmatex">\(A+B\ge C\)</span>.</p>
+<p><em>Chứng minh.</em> Trong frame chính, <span class="arithmatex">\(A=\int(y^2+z^2)\,dm\)</span>, <span class="arithmatex">\(B=\int(x^2+z^2)\,dm\)</span>, <span class="arithmatex">\(C=\int(x^2+y^2)\,dm\)</span>. Vậy</p>
+<div class="arithmatex">\[
+A+B-C=2\int z^2\,dm\ \ge\ 0
+\]</div>
+<p>Hai hoán vị kia tương tự. Dấu bằng chỉ khi mọi chất điểm nằm trong mặt phẳng <span class="arithmatex">\(z=0\)</span>, tức tấm phẳng. ∎</p>
+<p>Ba tầng "suy biến", từ dễ thấy đến khó thấy:</p>
+<ol>
+<li><strong>Không xác định dương</strong> (<span class="arithmatex">\(A\le0\)</span>): trình biên dịch từ chối.</li>
+<li><strong>Phạm bất đẳng thức tam giác</strong>: trình biên dịch báo <code>inertia must satisfy A + B &gt;= C</code>. Đặt <code>balanceinertia="true"</code> thì nó im lặng thay cả ba số bằng trung bình cộng, <code>boundinertia</code> nâng mọi số lên một sàn. Cả hai đều là băng dán, không phải thuốc.</li>
+<li><strong>Hợp lệ nhưng vô lý</strong>: qua mọi bộ kiểm tra. Đây là trường hợp của repo C, mọi khâu đều ghi <span class="arithmatex">\(10^{-4}\)</span> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:78</code>).</li>
+</ol>
+<p>Để bắt tầng 3, đổi quán tính thành <strong>khối hộp tương đương</strong>. Hộp đặc cạnh <span class="arithmatex">\(s_x,s_y,s_z\)</span> có <span class="arithmatex">\(A=\frac m{12}(s_y^2+s_z^2)\)</span>, hai số kia tương tự. Cộng hai phương trình rồi trừ phương trình còn lại:</p>
+<div class="arithmatex">\[
+s_x=\sqrt{\frac{6(B+C-A)}m},\qquad s_y=\sqrt{\frac{6(A+C-B)}m},\qquad s_z=\sqrt{\frac{6(A+B-C)}m}
+\]</div>
+<p>Hộp to hơn hẳn khâu thật thì con số bịa. Viewer vẽ được hộp này (<em>Inertia</em>).</p>
+<p><strong>Quán tính sai thì sao?</strong> Hộp số giấu nó rất kỹ: mô-men trọng lực chỉ phụ thuộc khối lượng và trọng tâm, còn quán tính lộ ra khi chuyển động nhanh hoặc khi khâu nhẹ va chạm. Số điều kiện của <span class="arithmatex">\(\mathbf M\)</span> cho biết bộ giải phải vật lộn thế nào, và <code>armature</code> là thứ cứu nó.</p>
+<h3 id="ma-gia">24.8.1.4. Mã giả</h3>
+<div class="arithmatex">\[
+\begin{array}{l}
+\textbf{Input: } \text{URDF } U,\ \text{joint table } P,\ \text{flag } \textit{free}\\
+\textbf{for each } \text{link with mass: check } A&gt;0,\ A+B\ge C,\ 0.2&lt;C/C_{\text{shape}}&lt;5\\
+U'\leftarrow U+\texttt{&lt;mujoco&gt;&lt;compiler fusestatic="false" .../&gt;&lt;/mujoco&gt;}\\
+S\leftarrow\texttt{MjSpec}(U')\\
+\textbf{if } \textit{free}:\ \text{add freejoint to the root body}\\
+\textbf{for each } \text{body without joint, geom, mass, children (leaves first)}:\ \text{replace by a site on its parent}\\
+\textbf{for each } (j,p)\in P:\ \text{set armature, damping, frictionloss; add actuator with force limit}\\
+M\leftarrow\texttt{compile}(S)\\
+\textbf{assert } \text{every link name exists in } M\ \text{and}\ \max_{\mathbf q}\lVert FK_U(\mathbf q)-FK_M(\mathbf q)\rVert&lt;10^{-9}
+\end{array}
+\]</div>
+<h3 id="code-chay-duoc">24.8.1.5. Code chạy được</h3>
+<p>Kiểm tra quán tính:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_urdf2mjcf.py</span>
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">shape_inertia</span><span class="p">(</span><span class="n">geometry</span><span class="p">,</span> <span class="n">m</span><span class="p">):</span>
+</span><span id="__span-9-2"><a href="#__codelineno-9-2" id="__codelineno-9-2" name="__codelineno-9-2"></a><span class="w">    </span><span class="sd">"""Principal inertia (kg.m^2) of a solid box, cylinder (axis z) or sphere of mass m."""</span>
+</span><span id="__span-9-3"><a href="#__codelineno-9-3" id="__codelineno-9-3" name="__codelineno-9-3"></a>    <span class="n">g</span> <span class="o">=</span> <span class="n">geometry</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-9-4"><a href="#__codelineno-9-4" id="__codelineno-9-4" name="__codelineno-9-4"></a>    <span class="k">if</span> <span class="n">g</span><span class="o">.</span><span class="n">tag</span> <span class="o">==</span> <span class="s2">"box"</span><span class="p">:</span>
+</span><span id="__span-9-5"><a href="#__codelineno-9-5" id="__codelineno-9-5" name="__codelineno-9-5"></a>        <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="nb">map</span><span class="p">(</span><span class="nb">float</span><span class="p">,</span> <span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"size"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+</span><span id="__span-9-6"><a href="#__codelineno-9-6" id="__codelineno-9-6" name="__codelineno-9-6"></a>        <span class="k">return</span> <span class="n">m</span> <span class="o">/</span> <span class="mi">12</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">y</span> <span class="o">*</span> <span class="n">y</span> <span class="o">+</span> <span class="n">z</span> <span class="o">*</span> <span class="n">z</span><span class="p">,</span> <span class="n">x</span> <span class="o">*</span> <span class="n">x</span> <span class="o">+</span> <span class="n">z</span> <span class="o">*</span> <span class="n">z</span><span class="p">,</span> <span class="n">x</span> <span class="o">*</span> <span class="n">x</span> <span class="o">+</span> <span class="n">y</span> <span class="o">*</span> <span class="n">y</span><span class="p">])</span>
+</span><span id="__span-9-7"><a href="#__codelineno-9-7" id="__codelineno-9-7" name="__codelineno-9-7"></a>    <span class="n">r</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"radius"</span><span class="p">))</span>
+</span><span id="__span-9-8"><a href="#__codelineno-9-8" id="__codelineno-9-8" name="__codelineno-9-8"></a>    <span class="k">if</span> <span class="n">g</span><span class="o">.</span><span class="n">tag</span> <span class="o">==</span> <span class="s2">"sphere"</span><span class="p">:</span>
+</span><span id="__span-9-9"><a href="#__codelineno-9-9" id="__codelineno-9-9" name="__codelineno-9-9"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mf">0.4</span> <span class="o">*</span> <span class="n">m</span> <span class="o">*</span> <span class="n">r</span> <span class="o">*</span> <span class="n">r</span><span class="p">)</span>
+</span><span id="__span-9-10"><a href="#__codelineno-9-10" id="__codelineno-9-10" name="__codelineno-9-10"></a>    <span class="n">h</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">g</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"length"</span><span class="p">))</span>
+</span><span id="__span-9-11"><a href="#__codelineno-9-11" id="__codelineno-9-11" name="__codelineno-9-11"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">m</span> <span class="o">*</span> <span class="p">(</span><span class="mi">3</span> <span class="o">*</span> <span class="n">r</span> <span class="o">*</span> <span class="n">r</span> <span class="o">+</span> <span class="n">h</span> <span class="o">*</span> <span class="n">h</span><span class="p">)</span> <span class="o">/</span> <span class="mi">12</span><span class="p">]</span> <span class="o">*</span> <span class="mi">2</span> <span class="o">+</span> <span class="p">[</span><span class="n">m</span> <span class="o">*</span> <span class="n">r</span> <span class="o">*</span> <span class="n">r</span> <span class="o">/</span> <span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-9-12"><a href="#__codelineno-9-12" id="__codelineno-9-12" name="__codelineno-9-12"></a>
+</span><span id="__span-9-13"><a href="#__codelineno-9-13" id="__codelineno-9-13" name="__codelineno-9-13"></a>
+</span><span id="__span-9-14"><a href="#__codelineno-9-14" id="__codelineno-9-14" name="__codelineno-9-14"></a><span class="k">def</span><span class="w"> </span><span class="nf">inertia_box</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">principal</span><span class="p">):</span>
+</span><span id="__span-9-15"><a href="#__codelineno-9-15" id="__codelineno-9-15" name="__codelineno-9-15"></a><span class="w">    </span><span class="sd">"""Sides (m) of the uniform box that has this mass and these principal inertias."""</span>
+</span><span id="__span-9-16"><a href="#__codelineno-9-16" id="__codelineno-9-16" name="__codelineno-9-16"></a>    <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">principal</span>
+</span><span id="__span-9-17"><a href="#__codelineno-9-17" id="__codelineno-9-17" name="__codelineno-9-17"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="mi">6</span> <span class="o">/</span> <span class="n">m</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">b</span> <span class="o">+</span> <span class="n">c</span> <span class="o">-</span> <span class="n">a</span><span class="p">,</span> <span class="n">a</span> <span class="o">+</span> <span class="n">c</span> <span class="o">-</span> <span class="n">b</span><span class="p">,</span> <span class="n">a</span> <span class="o">+</span> <span class="n">b</span> <span class="o">-</span> <span class="n">c</span><span class="p">]),</span> <span class="mi">0</span><span class="p">))</span>
+</span><span id="__span-9-18"><a href="#__codelineno-9-18" id="__codelineno-9-18" name="__codelineno-9-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">audit</span><span class="p">(</span><span class="n">urdf</span><span class="p">):</span>
+</span><span id="__span-9-19"><a href="#__codelineno-9-19" id="__codelineno-9-19" name="__codelineno-9-19"></a><span class="w">    </span><span class="sd">"""Yield (link, mass, problem) for every link whose inertial block will hurt."""</span>
+</span><span id="__span-9-20"><a href="#__codelineno-9-20" id="__codelineno-9-20" name="__codelineno-9-20"></a>    <span class="n">root</span> <span class="o">=</span> <span class="n">ET</span><span class="o">.</span><span class="n">fromstring</span><span class="p">(</span><span class="n">urdf</span><span class="p">)</span>
+</span><span id="__span-9-21"><a href="#__codelineno-9-21" id="__codelineno-9-21" name="__codelineno-9-21"></a>    <span class="n">child_of</span> <span class="o">=</span> <span class="p">{</span><span class="n">j</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"child"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"link"</span><span class="p">):</span> <span class="n">j</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="s2">"joint"</span><span class="p">)}</span>
+</span><span id="__span-9-22"><a href="#__codelineno-9-22" id="__codelineno-9-22" name="__codelineno-9-22"></a>    <span class="k">for</span> <span class="n">link</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="s2">"link"</span><span class="p">):</span>
+</span><span id="__span-9-23"><a href="#__codelineno-9-23" id="__codelineno-9-23" name="__codelineno-9-23"></a>        <span class="n">name</span><span class="p">,</span> <span class="n">joint</span> <span class="o">=</span> <span class="n">link</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">),</span> <span class="n">child_of</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">link</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">))</span>
+</span><span id="__span-9-24"><a href="#__codelineno-9-24" id="__codelineno-9-24" name="__codelineno-9-24"></a>        <span class="n">moving</span> <span class="o">=</span> <span class="n">joint</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">joint</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"fixed"</span>
+</span><span id="__span-9-25"><a href="#__codelineno-9-25" id="__codelineno-9-25" name="__codelineno-9-25"></a>        <span class="n">block</span> <span class="o">=</span> <span class="n">link</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"inertial"</span><span class="p">)</span>
+</span><span id="__span-9-26"><a href="#__codelineno-9-26" id="__codelineno-9-26" name="__codelineno-9-26"></a>        <span class="n">m</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">block</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"mass"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value"</span><span class="p">))</span> <span class="k">if</span> <span class="n">block</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mf">0.0</span>
+</span><span id="__span-9-27"><a href="#__codelineno-9-27" id="__codelineno-9-27" name="__codelineno-9-27"></a>        <span class="k">if</span> <span class="n">m</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-9-28"><a href="#__codelineno-9-28" id="__codelineno-9-28" name="__codelineno-9-28"></a>            <span class="k">if</span> <span class="n">moving</span><span class="p">:</span>
+</span><span id="__span-9-29"><a href="#__codelineno-9-29" id="__codelineno-9-29" name="__codelineno-9-29"></a>                <span class="k">yield</span> <span class="n">name</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="s2">"moving link without mass"</span>
+</span><span id="__span-9-30"><a href="#__codelineno-9-30" id="__codelineno-9-30" name="__codelineno-9-30"></a>            <span class="k">continue</span>
+</span><span id="__span-9-31"><a href="#__codelineno-9-31" id="__codelineno-9-31" name="__codelineno-9-31"></a>        <span class="n">i</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">block</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"inertia"</span><span class="p">)</span><span class="o">.</span><span class="n">attrib</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+</span><span id="__span-9-32"><a href="#__codelineno-9-32" id="__codelineno-9-32" name="__codelineno-9-32"></a>        <span class="n">full</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">i</span><span class="p">[</span><span class="s2">"ixx"</span><span class="p">],</span> <span class="n">i</span><span class="p">[</span><span class="s2">"ixy"</span><span class="p">],</span> <span class="n">i</span><span class="p">[</span><span class="s2">"ixz"</span><span class="p">]],</span> <span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="s2">"ixy"</span><span class="p">],</span> <span class="n">i</span><span class="p">[</span><span class="s2">"iyy"</span><span class="p">],</span> <span class="n">i</span><span class="p">[</span><span class="s2">"iyz"</span><span class="p">]],</span>
+</span><span id="__span-9-33"><a href="#__codelineno-9-33" id="__codelineno-9-33" name="__codelineno-9-33"></a>                         <span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="s2">"ixz"</span><span class="p">],</span> <span class="n">i</span><span class="p">[</span><span class="s2">"iyz"</span><span class="p">],</span> <span class="n">i</span><span class="p">[</span><span class="s2">"izz"</span><span class="p">]]])</span>
+</span><span id="__span-9-34"><a href="#__codelineno-9-34" id="__codelineno-9-34" name="__codelineno-9-34"></a>        <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigvalsh</span><span class="p">(</span><span class="n">full</span><span class="p">)</span>                      <span class="c1"># ascending</span>
+</span><span id="__span-9-35"><a href="#__codelineno-9-35" id="__codelineno-9-35" name="__codelineno-9-35"></a>        <span class="k">if</span> <span class="n">p</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-9-36"><a href="#__codelineno-9-36" id="__codelineno-9-36" name="__codelineno-9-36"></a>            <span class="k">yield</span> <span class="n">name</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="s2">"inertia is not positive definite"</span>
+</span><span id="__span-9-37"><a href="#__codelineno-9-37" id="__codelineno-9-37" name="__codelineno-9-37"></a>        <span class="k">elif</span> <span class="n">p</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">p</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">p</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="mf">1e-9</span><span class="p">):</span>
+</span><span id="__span-9-38"><a href="#__codelineno-9-38" id="__codelineno-9-38" name="__codelineno-9-38"></a>            <span class="k">yield</span> <span class="n">name</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="s2">"breaks the triangle inequality"</span>
+</span><span id="__span-9-39"><a href="#__codelineno-9-39" id="__codelineno-9-39" name="__codelineno-9-39"></a>        <span class="n">solid</span> <span class="o">=</span> <span class="n">link</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"collision/geometry"</span><span class="p">)</span>
+</span><span id="__span-9-40"><a href="#__codelineno-9-40" id="__codelineno-9-40" name="__codelineno-9-40"></a>        <span class="k">if</span> <span class="n">solid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">solid</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tag</span> <span class="o">!=</span> <span class="s2">"mesh"</span> <span class="ow">and</span> <span class="n">p</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-9-41"><a href="#__codelineno-9-41" id="__codelineno-9-41" name="__codelineno-9-41"></a>            <span class="n">ratio</span> <span class="o">=</span> <span class="n">p</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">shape_inertia</span><span class="p">(</span><span class="n">solid</span><span class="p">,</span> <span class="n">m</span><span class="p">))</span>
+</span><span id="__span-9-42"><a href="#__codelineno-9-42" id="__codelineno-9-42" name="__codelineno-9-42"></a>            <span class="k">if</span> <span class="ow">not</span> <span class="mf">0.2</span> <span class="o">&lt;</span> <span class="n">ratio</span> <span class="o">&lt;</span> <span class="mi">5</span><span class="p">:</span>
+</span><span id="__span-9-43"><a href="#__codelineno-9-43" id="__codelineno-9-43" name="__codelineno-9-43"></a>                <span class="k">yield</span> <span class="n">name</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">ratio</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> x the inertia of its own shape"</span>
+</span></code></pre></div>
+<p>Thẻ mở rộng <code>&lt;mujoco&gt;</code>, chèn lúc chạy nên xacro gốc không phải sửa:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_urdf2mjcf.py</span>
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">tag_urdf</span><span class="p">(</span><span class="n">urdf</span><span class="p">,</span> <span class="o">**</span><span class="n">compiler</span><span class="p">):</span>
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a><span class="w">    </span><span class="sd">"""Insert the &lt;mujoco&gt;&lt;compiler .../&gt;&lt;/mujoco&gt; extension as the first child of &lt;robot&gt;."""</span>
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a>    <span class="n">root</span> <span class="o">=</span> <span class="n">ET</span><span class="o">.</span><span class="n">fromstring</span><span class="p">(</span><span class="n">urdf</span><span class="p">)</span>
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a>    <span class="n">old</span> <span class="o">=</span> <span class="n">root</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"mujoco"</span><span class="p">)</span>
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a>    <span class="k">if</span> <span class="n">old</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a>        <span class="n">root</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">old</span><span class="p">)</span>
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a>    <span class="n">options</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"fusestatic"</span><span class="p">:</span> <span class="s2">"false"</span><span class="p">,</span>       <span class="c1"># keep tool0, camera_link, ... long enough to read them</span>
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a>               <span class="s2">"discardvisual"</span><span class="p">:</span> <span class="s2">"false"</span><span class="p">,</span>    <span class="c1"># keep &lt;visual&gt; as geoms of group 1</span>
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a>               <span class="s2">"balanceinertia"</span><span class="p">:</span> <span class="s2">"false"</span><span class="p">,</span>   <span class="c1"># let a broken inertia stop the compiler</span>
+</span><span id="__span-10-10"><a href="#__codelineno-10-10" id="__codelineno-10-10" name="__codelineno-10-10"></a>               <span class="o">**</span><span class="n">compiler</span><span class="p">}</span>
+</span><span id="__span-10-11"><a href="#__codelineno-10-11" id="__codelineno-10-11" name="__codelineno-10-11"></a>    <span class="n">ext</span> <span class="o">=</span> <span class="n">ET</span><span class="o">.</span><span class="n">Element</span><span class="p">(</span><span class="s2">"mujoco"</span><span class="p">)</span>
+</span><span id="__span-10-12"><a href="#__codelineno-10-12" id="__codelineno-10-12" name="__codelineno-10-12"></a>    <span class="n">ET</span><span class="o">.</span><span class="n">SubElement</span><span class="p">(</span><span class="n">ext</span><span class="p">,</span> <span class="s2">"compiler"</span><span class="p">,</span> <span class="n">options</span><span class="p">)</span>
+</span><span id="__span-10-13"><a href="#__codelineno-10-13" id="__codelineno-10-13" name="__codelineno-10-13"></a>    <span class="n">root</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">ext</span><span class="p">)</span>
+</span><span id="__span-10-14"><a href="#__codelineno-10-14" id="__codelineno-10-14" name="__codelineno-10-14"></a>    <span class="k">return</span> <span class="n">ET</span><span class="o">.</span><span class="n">tostring</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"unicode"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Chuyển đổi và bổ sung những gì URDF không nói được:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_urdf2mjcf.py</span>
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">repair_inertia</span><span class="p">(</span><span class="n">urdf</span><span class="p">,</span> <span class="n">links</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a><span class="w">    </span><span class="sd">"""Replace the inertia tensor of the audited links by that of their collision shape."""</span>
+</span><span id="__span-11-3"><a href="#__codelineno-11-3" id="__codelineno-11-3" name="__codelineno-11-3"></a>    <span class="n">root</span> <span class="o">=</span> <span class="n">ET</span><span class="o">.</span><span class="n">fromstring</span><span class="p">(</span><span class="n">urdf</span><span class="p">)</span>
+</span><span id="__span-11-4"><a href="#__codelineno-11-4" id="__codelineno-11-4" name="__codelineno-11-4"></a>    <span class="n">bad</span> <span class="o">=</span> <span class="p">{</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">audit</span><span class="p">(</span><span class="n">urdf</span><span class="p">)</span> <span class="k">if</span> <span class="n">m</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">}</span> <span class="k">if</span> <span class="n">links</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">set</span><span class="p">(</span><span class="n">links</span><span class="p">)</span>
+</span><span id="__span-11-5"><a href="#__codelineno-11-5" id="__codelineno-11-5" name="__codelineno-11-5"></a>    <span class="k">for</span> <span class="n">link</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="s2">"link"</span><span class="p">):</span>
+</span><span id="__span-11-6"><a href="#__codelineno-11-6" id="__codelineno-11-6" name="__codelineno-11-6"></a>        <span class="n">solid</span> <span class="o">=</span> <span class="n">link</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"collision/geometry"</span><span class="p">)</span>
+</span><span id="__span-11-7"><a href="#__codelineno-11-7" id="__codelineno-11-7" name="__codelineno-11-7"></a>        <span class="k">if</span> <span class="n">link</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">in</span> <span class="n">bad</span> <span class="ow">and</span> <span class="n">solid</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-11-8"><a href="#__codelineno-11-8" id="__codelineno-11-8" name="__codelineno-11-8"></a>            <span class="n">block</span> <span class="o">=</span> <span class="n">link</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"inertial"</span><span class="p">)</span>
+</span><span id="__span-11-9"><a href="#__codelineno-11-9" id="__codelineno-11-9" name="__codelineno-11-9"></a>            <span class="n">p</span> <span class="o">=</span> <span class="n">shape_inertia</span><span class="p">(</span><span class="n">solid</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">block</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"mass"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"value"</span><span class="p">)))</span>
+</span><span id="__span-11-10"><a href="#__codelineno-11-10" id="__codelineno-11-10" name="__codelineno-11-10"></a>            <span class="k">for</span> <span class="n">old</span> <span class="ow">in</span> <span class="n">block</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="s2">"origin"</span><span class="p">):</span>
+</span><span id="__span-11-11"><a href="#__codelineno-11-11" id="__codelineno-11-11" name="__codelineno-11-11"></a>                <span class="n">block</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">old</span><span class="p">)</span>
+</span><span id="__span-11-12"><a href="#__codelineno-11-12" id="__codelineno-11-12" name="__codelineno-11-12"></a>            <span class="n">block</span><span class="o">.</span><span class="n">insert</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">link</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"collision/origin"</span><span class="p">))</span>         <span class="c1"># same frame as the shape</span>
+</span><span id="__span-11-13"><a href="#__codelineno-11-13" id="__codelineno-11-13" name="__codelineno-11-13"></a>            <span class="n">block</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"inertia"</span><span class="p">)</span><span class="o">.</span><span class="n">attrib</span><span class="o">.</span><span class="n">update</span><span class="p">(</span>
+</span><span id="__span-11-14"><a href="#__codelineno-11-14" id="__codelineno-11-14" name="__codelineno-11-14"></a>                <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="s2">"0"</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"ixy"</span><span class="p">,</span> <span class="s2">"ixz"</span><span class="p">,</span> <span class="s2">"iyz"</span><span class="p">)}</span> <span class="o">|</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="nb">repr</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">v</span><span class="p">))</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">((</span><span class="s2">"ixx"</span><span class="p">,</span> <span class="s2">"iyy"</span><span class="p">,</span> <span class="s2">"izz"</span><span class="p">),</span> <span class="n">p</span><span class="p">)})</span>
+</span><span id="__span-11-15"><a href="#__codelineno-11-15" id="__codelineno-11-15" name="__codelineno-11-15"></a>    <span class="k">return</span> <span class="n">ET</span><span class="o">.</span><span class="n">tostring</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"unicode"</span><span class="p">)</span>
+</span><span id="__span-11-16"><a href="#__codelineno-11-16" id="__codelineno-11-16" name="__codelineno-11-16"></a>
+</span><span id="__span-11-17"><a href="#__codelineno-11-17" id="__codelineno-11-17" name="__codelineno-11-17"></a>
+</span><span id="__span-11-18"><a href="#__codelineno-11-18" id="__codelineno-11-18" name="__codelineno-11-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">convert</span><span class="p">(</span><span class="n">urdf</span><span class="p">,</span> <span class="n">free</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">joints</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">exclude</span><span class="o">=</span><span class="p">(),</span> <span class="o">**</span><span class="n">compiler</span><span class="p">):</span>
+</span><span id="__span-11-19"><a href="#__codelineno-11-19" id="__codelineno-11-19" name="__codelineno-11-19"></a><span class="w">    </span><span class="sd">"""URDF text -&gt; MjSpec. joints: {name: dict(armature, damping, frictionloss, kp, kv, vel)}."""</span>
+</span><span id="__span-11-20"><a href="#__codelineno-11-20" id="__codelineno-11-20" name="__codelineno-11-20"></a>    <span class="n">spec</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjSpec</span><span class="o">.</span><span class="n">from_string</span><span class="p">(</span><span class="n">tag_urdf</span><span class="p">(</span><span class="n">urdf</span><span class="p">,</span> <span class="o">**</span><span class="n">compiler</span><span class="p">))</span>
+</span><span id="__span-11-21"><a href="#__codelineno-11-21" id="__codelineno-11-21" name="__codelineno-11-21"></a>    <span class="n">root</span> <span class="o">=</span> <span class="n">spec</span><span class="o">.</span><span class="n">worldbody</span><span class="o">.</span><span class="n">first_body</span><span class="p">()</span>
+</span><span id="__span-11-22"><a href="#__codelineno-11-22" id="__codelineno-11-22" name="__codelineno-11-22"></a>    <span class="k">if</span> <span class="n">free</span><span class="p">:</span>
+</span><span id="__span-11-23"><a href="#__codelineno-11-23" id="__codelineno-11-23" name="__codelineno-11-23"></a>        <span class="n">root</span><span class="o">.</span><span class="n">add_freejoint</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"root"</span><span class="p">)</span>
+</span><span id="__span-11-24"><a href="#__codelineno-11-24" id="__codelineno-11-24" name="__codelineno-11-24"></a>    <span class="c1"># 1. a massless link that only marks a frame becomes a site of its parent, with its own sites</span>
+</span><span id="__span-11-25"><a href="#__codelineno-11-25" id="__codelineno-11-25" name="__codelineno-11-25"></a>    <span class="k">for</span> <span class="n">body</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">spec</span><span class="o">.</span><span class="n">bodies</span><span class="p">[</span><span class="mi">1</span><span class="p">:]):</span>
+</span><span id="__span-11-26"><a href="#__codelineno-11-26" id="__codelineno-11-26" name="__codelineno-11-26"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="n">body</span><span class="o">.</span><span class="n">joints</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">body</span><span class="o">.</span><span class="n">geoms</span> <span class="ow">and</span> <span class="n">body</span><span class="o">.</span><span class="n">mass</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">body</span><span class="o">.</span><span class="n">first_body</span><span class="p">()</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-11-27"><a href="#__codelineno-11-27" id="__codelineno-11-27" name="__codelineno-11-27"></a>            <span class="n">r</span><span class="p">,</span> <span class="n">up</span> <span class="o">=</span> <span class="n">quat_matrix</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">quat</span><span class="p">),</span> <span class="n">body</span><span class="o">.</span><span class="n">parent</span>
+</span><span id="__span-11-28"><a href="#__codelineno-11-28" id="__codelineno-11-28" name="__codelineno-11-28"></a>            <span class="n">sites</span> <span class="o">=</span> <span class="p">[(</span><span class="n">body</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">pos</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">body</span><span class="o">.</span><span class="n">quat</span><span class="o">.</span><span class="n">copy</span><span class="p">())]</span>
+</span><span id="__span-11-29"><a href="#__codelineno-11-29" id="__codelineno-11-29" name="__codelineno-11-29"></a>            <span class="n">sites</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">s</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">body</span><span class="o">.</span><span class="n">pos</span> <span class="o">+</span> <span class="n">r</span> <span class="o">@</span> <span class="n">s</span><span class="o">.</span><span class="n">pos</span><span class="p">,</span> <span class="n">quat_product</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">quat</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">quat</span><span class="p">))</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">body</span><span class="o">.</span><span class="n">sites</span><span class="p">]</span>
+</span><span id="__span-11-30"><a href="#__codelineno-11-30" id="__codelineno-11-30" name="__codelineno-11-30"></a>            <span class="n">spec</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="n">body</span><span class="p">)</span>
+</span><span id="__span-11-31"><a href="#__codelineno-11-31" id="__codelineno-11-31" name="__codelineno-11-31"></a>            <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">pos</span><span class="p">,</span> <span class="n">quat</span> <span class="ow">in</span> <span class="n">sites</span><span class="p">:</span>
+</span><span id="__span-11-32"><a href="#__codelineno-11-32" id="__codelineno-11-32" name="__codelineno-11-32"></a>                <span class="n">up</span><span class="o">.</span><span class="n">add_site</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">pos</span><span class="o">=</span><span class="n">pos</span><span class="p">,</span> <span class="n">quat</span><span class="o">=</span><span class="n">quat</span><span class="p">)</span>
+</span><span id="__span-11-33"><a href="#__codelineno-11-33" id="__codelineno-11-33" name="__codelineno-11-33"></a>    <span class="c1"># 2. what URDF has no words for</span>
+</span><span id="__span-11-34"><a href="#__codelineno-11-34" id="__codelineno-11-34" name="__codelineno-11-34"></a>    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="n">joints</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+</span><span id="__span-11-35"><a href="#__codelineno-11-35" id="__codelineno-11-35" name="__codelineno-11-35"></a>        <span class="n">j</span> <span class="o">=</span> <span class="n">spec</span><span class="o">.</span><span class="n">joint</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+</span><span id="__span-11-36"><a href="#__codelineno-11-36" id="__codelineno-11-36" name="__codelineno-11-36"></a>        <span class="n">j</span><span class="o">.</span><span class="n">armature</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"armature"</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+</span><span id="__span-11-37"><a href="#__codelineno-11-37" id="__codelineno-11-37" name="__codelineno-11-37"></a>        <span class="n">j</span><span class="o">.</span><span class="n">frictionloss</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"frictionloss"</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+</span><span id="__span-11-38"><a href="#__codelineno-11-38" id="__codelineno-11-38" name="__codelineno-11-38"></a>        <span class="n">j</span><span class="o">.</span><span class="n">damping</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"damping"</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-11-39"><a href="#__codelineno-11-39" id="__codelineno-11-39" name="__codelineno-11-39"></a>        <span class="k">if</span> <span class="s2">"kp"</span> <span class="ow">in</span> <span class="n">p</span> <span class="ow">or</span> <span class="s2">"vel"</span> <span class="ow">in</span> <span class="n">p</span><span class="p">:</span>
+</span><span id="__span-11-40"><a href="#__codelineno-11-40" id="__codelineno-11-40" name="__codelineno-11-40"></a>            <span class="n">a</span> <span class="o">=</span> <span class="n">spec</span><span class="o">.</span><span class="n">add_actuator</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">target</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">trntype</span><span class="o">=</span><span class="n">mujoco</span><span class="o">.</span><span class="n">mjtTrn</span><span class="o">.</span><span class="n">mjTRN_JOINT</span><span class="p">)</span>
+</span><span id="__span-11-41"><a href="#__codelineno-11-41" id="__codelineno-11-41" name="__codelineno-11-41"></a>            <span class="k">if</span> <span class="s2">"kp"</span> <span class="ow">in</span> <span class="n">p</span><span class="p">:</span>
+</span><span id="__span-11-42"><a href="#__codelineno-11-42" id="__codelineno-11-42" name="__codelineno-11-42"></a>                <span class="n">a</span><span class="o">.</span><span class="n">set_to_position</span><span class="p">(</span><span class="n">kp</span><span class="o">=</span><span class="n">p</span><span class="p">[</span><span class="s2">"kp"</span><span class="p">],</span> <span class="n">kv</span><span class="o">=</span><span class="n">p</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kv"</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span>
+</span><span id="__span-11-43"><a href="#__codelineno-11-43" id="__codelineno-11-43" name="__codelineno-11-43"></a>                <span class="n">a</span><span class="o">.</span><span class="n">ctrlrange</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">range</span>
+</span><span id="__span-11-44"><a href="#__codelineno-11-44" id="__codelineno-11-44" name="__codelineno-11-44"></a>            <span class="k">else</span><span class="p">:</span>
+</span><span id="__span-11-45"><a href="#__codelineno-11-45" id="__codelineno-11-45" name="__codelineno-11-45"></a>                <span class="n">a</span><span class="o">.</span><span class="n">set_to_velocity</span><span class="p">(</span><span class="n">kv</span><span class="o">=</span><span class="n">p</span><span class="p">[</span><span class="s2">"vel"</span><span class="p">])</span>
+</span><span id="__span-11-46"><a href="#__codelineno-11-46" id="__codelineno-11-46" name="__codelineno-11-46"></a>                <span class="n">a</span><span class="o">.</span><span class="n">ctrlrange</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="n">p</span><span class="p">[</span><span class="s2">"wmax"</span><span class="p">],</span> <span class="n">p</span><span class="p">[</span><span class="s2">"wmax"</span><span class="p">]]</span>
+</span><span id="__span-11-47"><a href="#__codelineno-11-47" id="__codelineno-11-47" name="__codelineno-11-47"></a>            <span class="k">if</span> <span class="s2">"force"</span> <span class="ow">in</span> <span class="n">p</span><span class="p">:</span>
+</span><span id="__span-11-48"><a href="#__codelineno-11-48" id="__codelineno-11-48" name="__codelineno-11-48"></a>                <span class="n">a</span><span class="o">.</span><span class="n">forcerange</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="n">p</span><span class="p">[</span><span class="s2">"force"</span><span class="p">],</span> <span class="n">p</span><span class="p">[</span><span class="s2">"force"</span><span class="p">]]</span>
+</span><span id="__span-11-49"><a href="#__codelineno-11-49" id="__codelineno-11-49" name="__codelineno-11-49"></a>    <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">exclude</span><span class="p">:</span>
+</span><span id="__span-11-50"><a href="#__codelineno-11-50" id="__codelineno-11-50" name="__codelineno-11-50"></a>        <span class="n">spec</span><span class="o">.</span><span class="n">add_exclude</span><span class="p">(</span><span class="n">bodyname1</span><span class="o">=</span><span class="n">a</span><span class="p">,</span> <span class="n">bodyname2</span><span class="o">=</span><span class="n">b</span><span class="p">)</span>
+</span><span id="__span-11-51"><a href="#__codelineno-11-51" id="__codelineno-11-51" name="__codelineno-11-51"></a>    <span class="k">return</span> <span class="n">spec</span>
+</span></code></pre></div>
+<p>Kiểm tra bằng một phép động học thuận viết <strong>độc lập</strong> với MuJoCo:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_urdf2mjcf.py</span>
+<pre><span></span><code><span id="__span-12-1"><a href="#__codelineno-12-1" id="__codelineno-12-1" name="__codelineno-12-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">urdf_fk</span><span class="p">(</span><span class="n">urdf</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+</span><span id="__span-12-2"><a href="#__codelineno-12-2" id="__codelineno-12-2" name="__codelineno-12-2"></a><span class="w">    </span><span class="sd">"""Pose of every link by walking the URDF tree with plain matrices; q: {joint: rad}."""</span>
+</span><span id="__span-12-3"><a href="#__codelineno-12-3" id="__codelineno-12-3" name="__codelineno-12-3"></a>    <span class="n">root</span> <span class="o">=</span> <span class="n">ET</span><span class="o">.</span><span class="n">fromstring</span><span class="p">(</span><span class="n">urdf</span><span class="p">)</span>
+</span><span id="__span-12-4"><a href="#__codelineno-12-4" id="__codelineno-12-4" name="__codelineno-12-4"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">origin</span><span class="p">(</span><span class="n">e</span><span class="p">):</span>
+</span><span id="__span-12-5"><a href="#__codelineno-12-5" id="__codelineno-12-5" name="__codelineno-12-5"></a>        <span class="n">o</span> <span class="o">=</span> <span class="n">e</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"origin"</span><span class="p">)</span>
+</span><span id="__span-12-6"><a href="#__codelineno-12-6" id="__codelineno-12-6" name="__codelineno-12-6"></a>        <span class="n">xyz</span><span class="p">,</span> <span class="n">rpy</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">((</span><span class="n">o</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">if</span> <span class="n">o</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">o</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"0 0 0"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(),</span> <span class="nb">float</span><span class="p">)</span>
+</span><span id="__span-12-7"><a href="#__codelineno-12-7" id="__codelineno-12-7" name="__codelineno-12-7"></a>                    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"xyz"</span><span class="p">,</span> <span class="s2">"rpy"</span><span class="p">)]</span>
+</span><span id="__span-12-8"><a href="#__codelineno-12-8" id="__codelineno-12-8" name="__codelineno-12-8"></a>        <span class="n">r</span> <span class="o">=</span> <span class="n">exp_so3</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">rpy</span><span class="p">[</span><span class="mi">2</span><span class="p">]])</span> <span class="o">@</span> <span class="n">exp_so3</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="n">rpy</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="mi">0</span><span class="p">])</span> <span class="o">@</span> <span class="n">exp_so3</span><span class="p">([</span><span class="n">rpy</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
+</span><span id="__span-12-9"><a href="#__codelineno-12-9" id="__codelineno-12-9" name="__codelineno-12-9"></a>        <span class="k">return</span> <span class="n">make_t</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">xyz</span><span class="p">)</span>
+</span><span id="__span-12-10"><a href="#__codelineno-12-10" id="__codelineno-12-10" name="__codelineno-12-10"></a>    <span class="n">joints</span> <span class="o">=</span> <span class="n">root</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="s2">"joint"</span><span class="p">)</span>
+</span><span id="__span-12-11"><a href="#__codelineno-12-11" id="__codelineno-12-11" name="__codelineno-12-11"></a>    <span class="n">children</span> <span class="o">=</span> <span class="p">{</span><span class="n">j</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"child"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"link"</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">joints</span><span class="p">}</span>
+</span><span id="__span-12-12"><a href="#__codelineno-12-12" id="__codelineno-12-12" name="__codelineno-12-12"></a>    <span class="n">poses</span> <span class="o">=</span> <span class="p">{</span><span class="n">l</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">):</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">root</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="s2">"link"</span><span class="p">)</span> <span class="k">if</span> <span class="n">l</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">children</span><span class="p">}</span>
+</span><span id="__span-12-13"><a href="#__codelineno-12-13" id="__codelineno-12-13" name="__codelineno-12-13"></a>    <span class="k">while</span> <span class="nb">len</span><span class="p">(</span><span class="n">poses</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="nb">len</span><span class="p">(</span><span class="n">joints</span><span class="p">):</span>
+</span><span id="__span-12-14"><a href="#__codelineno-12-14" id="__codelineno-12-14" name="__codelineno-12-14"></a>        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">joints</span><span class="p">:</span>
+</span><span id="__span-12-15"><a href="#__codelineno-12-15" id="__codelineno-12-15" name="__codelineno-12-15"></a>            <span class="n">parent</span><span class="p">,</span> <span class="n">child</span> <span class="o">=</span> <span class="n">j</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"parent"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"link"</span><span class="p">),</span> <span class="n">j</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"child"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"link"</span><span class="p">)</span>
+</span><span id="__span-12-16"><a href="#__codelineno-12-16" id="__codelineno-12-16" name="__codelineno-12-16"></a>            <span class="k">if</span> <span class="n">parent</span> <span class="ow">in</span> <span class="n">poses</span> <span class="ow">and</span> <span class="n">child</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">poses</span><span class="p">:</span>
+</span><span id="__span-12-17"><a href="#__codelineno-12-17" id="__codelineno-12-17" name="__codelineno-12-17"></a>                <span class="n">t</span> <span class="o">=</span> <span class="n">poses</span><span class="p">[</span><span class="n">parent</span><span class="p">]</span> <span class="o">@</span> <span class="n">origin</span><span class="p">(</span><span class="n">j</span><span class="p">)</span>
+</span><span id="__span-12-18"><a href="#__codelineno-12-18" id="__codelineno-12-18" name="__codelineno-12-18"></a>                <span class="k">if</span> <span class="n">j</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"type"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"fixed"</span><span class="p">:</span>
+</span><span id="__span-12-19"><a href="#__codelineno-12-19" id="__codelineno-12-19" name="__codelineno-12-19"></a>                    <span class="n">axis</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">j</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"axis"</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"xyz"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(),</span> <span class="nb">float</span><span class="p">)</span>
+</span><span id="__span-12-20"><a href="#__codelineno-12-20" id="__codelineno-12-20" name="__codelineno-12-20"></a>                    <span class="n">t</span> <span class="o">=</span> <span class="n">t</span> <span class="o">@</span> <span class="n">make_t</span><span class="p">(</span><span class="n">exp_so3</span><span class="p">(</span><span class="n">axis</span> <span class="o">*</span> <span class="n">q</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">j</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">),</span> <span class="mf">0.0</span><span class="p">)),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+</span><span id="__span-12-21"><a href="#__codelineno-12-21" id="__codelineno-12-21" name="__codelineno-12-21"></a>                <span class="n">poses</span><span class="p">[</span><span class="n">child</span><span class="p">]</span> <span class="o">=</span> <span class="n">t</span>
+</span><span id="__span-12-22"><a href="#__codelineno-12-22" id="__codelineno-12-22" name="__codelineno-12-22"></a>    <span class="k">return</span> <span class="n">poses</span>
+</span><span id="__span-12-23"><a href="#__codelineno-12-23" id="__codelineno-12-23" name="__codelineno-12-23"></a>
+</span><span id="__span-12-24"><a href="#__codelineno-12-24" id="__codelineno-12-24" name="__codelineno-12-24"></a>
+</span><span id="__span-12-25"><a href="#__codelineno-12-25" id="__codelineno-12-25" name="__codelineno-12-25"></a><span class="k">def</span><span class="w"> </span><span class="nf">lost_links</span><span class="p">(</span><span class="n">urdf</span><span class="p">,</span> <span class="n">model</span><span class="p">):</span>
+</span><span id="__span-12-26"><a href="#__codelineno-12-26" id="__codelineno-12-26" name="__codelineno-12-26"></a><span class="w">    </span><span class="sd">"""Links of the URDF that are neither a body nor a site of the model."""</span>
+</span><span id="__span-12-27"><a href="#__codelineno-12-27" id="__codelineno-12-27" name="__codelineno-12-27"></a>    <span class="n">names</span> <span class="o">=</span> <span class="p">[</span><span class="n">l</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span> <span class="k">for</span> <span class="n">l</span> <span class="ow">in</span> <span class="n">ET</span><span class="o">.</span><span class="n">fromstring</span><span class="p">(</span><span class="n">urdf</span><span class="p">)</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="s2">"link"</span><span class="p">)]</span>
+</span><span id="__span-12-28"><a href="#__codelineno-12-28" id="__codelineno-12-28" name="__codelineno-12-28"></a>    <span class="k">return</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_name2id</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mjtObj</span><span class="o">.</span><span class="n">mjOBJ_BODY</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">0</span>
+</span><span id="__span-12-29"><a href="#__codelineno-12-29" id="__codelineno-12-29" name="__codelineno-12-29"></a>            <span class="ow">and</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_name2id</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mjtObj</span><span class="o">.</span><span class="n">mjOBJ_SITE</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-12-30"><a href="#__codelineno-12-30" id="__codelineno-12-30" name="__codelineno-12-30"></a>
+</span><span id="__span-12-31"><a href="#__codelineno-12-31" id="__codelineno-12-31" name="__codelineno-12-31"></a>
+</span><span id="__span-12-32"><a href="#__codelineno-12-32" id="__codelineno-12-32" name="__codelineno-12-32"></a><span class="k">def</span><span class="w"> </span><span class="nf">worst_fk_error</span><span class="p">(</span><span class="n">urdf</span><span class="p">,</span> <span class="n">model</span><span class="p">,</span> <span class="n">trials</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
+</span><span id="__span-12-33"><a href="#__codelineno-12-33" id="__codelineno-12-33" name="__codelineno-12-33"></a><span class="w">    </span><span class="sd">"""Largest position error (m) and rotation error (Frobenius) over random joint angles."""</span>
+</span><span id="__span-12-34"><a href="#__codelineno-12-34" id="__codelineno-12-34" name="__codelineno-12-34"></a>    <span class="n">rng</span><span class="p">,</span> <span class="n">data</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">random</span><span class="o">.</span><span class="n">default_rng</span><span class="p">(</span><span class="n">seed</span><span class="p">),</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjData</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+</span><span id="__span-12-35"><a href="#__codelineno-12-35" id="__codelineno-12-35" name="__codelineno-12-35"></a>    <span class="n">hinges</span> <span class="o">=</span> <span class="p">[</span><span class="n">j</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">njnt</span><span class="p">)</span> <span class="k">if</span> <span class="n">model</span><span class="o">.</span><span class="n">jnt_type</span><span class="p">[</span><span class="n">j</span><span class="p">]</span> <span class="o">==</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mjtJoint</span><span class="o">.</span><span class="n">mjJNT_HINGE</span><span class="p">]</span>
+</span><span id="__span-12-36"><a href="#__codelineno-12-36" id="__codelineno-12-36" name="__codelineno-12-36"></a>    <span class="n">dp</span> <span class="o">=</span> <span class="n">dr</span> <span class="o">=</span> <span class="mf">0.0</span>
+</span><span id="__span-12-37"><a href="#__codelineno-12-37" id="__codelineno-12-37" name="__codelineno-12-37"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">trials</span><span class="p">):</span>
+</span><span id="__span-12-38"><a href="#__codelineno-12-38" id="__codelineno-12-38" name="__codelineno-12-38"></a>        <span class="n">q</span> <span class="o">=</span> <span class="p">{</span><span class="n">model</span><span class="o">.</span><span class="n">joint</span><span class="p">(</span><span class="n">j</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="p">:</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="mf">1.5</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">hinges</span><span class="p">}</span>
+</span><span id="__span-12-39"><a href="#__codelineno-12-39" id="__codelineno-12-39" name="__codelineno-12-39"></a>        <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">hinges</span><span class="p">:</span>
+</span><span id="__span-12-40"><a href="#__codelineno-12-40" id="__codelineno-12-40" name="__codelineno-12-40"></a>            <span class="n">data</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="n">model</span><span class="o">.</span><span class="n">jnt_qposadr</span><span class="p">[</span><span class="n">j</span><span class="p">]]</span> <span class="o">=</span> <span class="n">q</span><span class="p">[</span><span class="n">model</span><span class="o">.</span><span class="n">joint</span><span class="p">(</span><span class="n">j</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="p">]</span>
+</span><span id="__span-12-41"><a href="#__codelineno-12-41" id="__codelineno-12-41" name="__codelineno-12-41"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_kinematics</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="p">)</span>
+</span><span id="__span-12-42"><a href="#__codelineno-12-42" id="__codelineno-12-42" name="__codelineno-12-42"></a>        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">urdf_fk</span><span class="p">(</span><span class="n">urdf</span><span class="p">,</span> <span class="n">q</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+</span><span id="__span-12-43"><a href="#__codelineno-12-43" id="__codelineno-12-43" name="__codelineno-12-43"></a>            <span class="k">for</span> <span class="n">kind</span><span class="p">,</span> <span class="n">pos</span><span class="p">,</span> <span class="n">mat</span> <span class="ow">in</span> <span class="p">((</span><span class="n">mujoco</span><span class="o">.</span><span class="n">mjtObj</span><span class="o">.</span><span class="n">mjOBJ_BODY</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">xpos</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">xmat</span><span class="p">),</span>
+</span><span id="__span-12-44"><a href="#__codelineno-12-44" id="__codelineno-12-44" name="__codelineno-12-44"></a>                                   <span class="p">(</span><span class="n">mujoco</span><span class="o">.</span><span class="n">mjtObj</span><span class="o">.</span><span class="n">mjOBJ_SITE</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">site_xpos</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">site_xmat</span><span class="p">)):</span>
+</span><span id="__span-12-45"><a href="#__codelineno-12-45" id="__codelineno-12-45" name="__codelineno-12-45"></a>                <span class="n">k</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_name2id</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+</span><span id="__span-12-46"><a href="#__codelineno-12-46" id="__codelineno-12-46" name="__codelineno-12-46"></a>                <span class="k">if</span> <span class="n">k</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">or</span> <span class="p">(</span><span class="n">k</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mjtObj</span><span class="o">.</span><span class="n">mjOBJ_SITE</span><span class="p">):</span>
+</span><span id="__span-12-47"><a href="#__codelineno-12-47" id="__codelineno-12-47" name="__codelineno-12-47"></a>                    <span class="n">dp</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">dp</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">pos</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">-</span> <span class="n">t</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
+</span><span id="__span-12-48"><a href="#__codelineno-12-48" id="__codelineno-12-48" name="__codelineno-12-48"></a>                    <span class="n">dr</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">dr</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">mat</span><span class="p">[</span><span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span> <span class="o">-</span> <span class="n">t</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]))</span>
+</span><span id="__span-12-49"><a href="#__codelineno-12-49" id="__codelineno-12-49" name="__codelineno-12-49"></a>    <span class="k">return</span> <span class="n">dp</span><span class="p">,</span> <span class="n">dr</span>
+</span></code></pre></div>
+<p>Dùng cho robot của bạn:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-13-1"><a href="#__codelineno-13-1" id="__codelineno-13-1" name="__codelineno-13-1"></a>xacro<span class="w"> </span>robot.urdf.xacro<span class="w"> </span>&gt;<span class="w"> </span>robot.urdf
+</span></code></pre></div>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-14-1"><a href="#__codelineno-14-1" id="__codelineno-14-1" name="__codelineno-14-1"></a>python3<span class="w"> </span>docs/scripts/mujoco_urdf2mjcf.py<span class="w"> </span>--urdf<span class="w"> </span>robot.urdf<span class="w"> </span>--free<span class="w"> </span>--meshdir<span class="w"> </span>path/to/meshes<span class="w"> </span>--out<span class="w"> </span>robot.xml
+</span></code></pre></div>
+<p><strong>Viết thẻ mở rộng ngay trong xacro</strong> (cách thứ hai, khi muốn một nguồn duy nhất). RViz, <code>robot_state_publisher</code> và <code>check_urdf</code> bỏ qua thẻ lạ này:</p>
+<div class="language-xml highlight">
+<pre><span></span><code><span id="__span-15-1"><a href="#__codelineno-15-1" id="__codelineno-15-1" name="__codelineno-15-1"></a><span class="nt">&lt;robot</span><span class="w"> </span><span class="na">name=</span><span class="s">"amr"</span><span class="w"> </span><span class="na">xmlns:xacro=</span><span class="s">"http://www.ros.org/wiki/xacro"</span><span class="nt">&gt;</span>
+</span><span id="__span-15-2"><a href="#__codelineno-15-2" id="__codelineno-15-2" name="__codelineno-15-2"></a><span class="w">  </span><span class="nt">&lt;mujoco&gt;</span>
+</span><span id="__span-15-3"><a href="#__codelineno-15-3" id="__codelineno-15-3" name="__codelineno-15-3"></a><span class="w">    </span><span class="nt">&lt;compiler</span><span class="w"> </span><span class="na">meshdir=</span><span class="s">"../meshes"</span><span class="w"> </span><span class="na">strippath=</span><span class="s">"true"</span><span class="w"> </span><span class="na">fusestatic=</span><span class="s">"false"</span><span class="w"> </span><span class="na">discardvisual=</span><span class="s">"false"</span><span class="nt">/&gt;</span>
+</span><span id="__span-15-4"><a href="#__codelineno-15-4" id="__codelineno-15-4" name="__codelineno-15-4"></a><span class="w">    </span><span class="nt">&lt;option</span><span class="w"> </span><span class="na">integrator=</span><span class="s">"implicitfast"</span><span class="w"> </span><span class="na">cone=</span><span class="s">"elliptic"</span><span class="w"> </span><span class="na">impratio=</span><span class="s">"10"</span><span class="nt">/&gt;</span>
+</span><span id="__span-15-5"><a href="#__codelineno-15-5" id="__codelineno-15-5" name="__codelineno-15-5"></a><span class="w">  </span><span class="nt">&lt;/mujoco&gt;</span>
+</span><span id="__span-15-6"><a href="#__codelineno-15-6" id="__codelineno-15-6" name="__codelineno-15-6"></a><span class="w">  </span>...
+</span></code></pre></div>
+<p>Chỉ ba thẻ con được nhận: <code>compiler</code>, <code>option</code>, <code>size</code>. Actuator, sensor, equality phải thêm sau khi nạp.</p>
+<h3 id="phan-tich">24.8.1.6. Phân tích</h3>
+<p><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(n)\)</span> theo số link cho phép chuyển, mỗi phép kiểm FK <span class="arithmatex">\(O(n)\)</span>. Cả quy trình dưới 1 giây, nên chạy trong CI mỗi khi URDF đổi.</p>
+<p><strong>Bảng dịch URDF sang MJCF:</strong></p>
+<table>
+<thead>
+<tr>
+<th>URDF</th>
+<th>MJCF</th>
+<th>Lưu ý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;collision&gt;</code></td>
+<td>geom, group 0</td>
+<td>giữ khối đơn giản</td>
+</tr>
+<tr>
+<td><code>&lt;visual&gt;</code></td>
+<td>geom, group 1, không va chạm</td>
+<td>chỉ có khi <code>discardvisual="false"</code></td>
+</tr>
+<tr>
+<td><code>&lt;inertial&gt;&lt;origin rpy&gt;</code></td>
+<td><code>inertial quat</code> + <code>diaginertia</code></td>
+<td>MuJoCo tự chéo hóa</td>
+</tr>
+<tr>
+<td><code>&lt;dynamics damping&gt;</code></td>
+<td><code>joint damping</code></td>
+<td>cùng đơn vị</td>
+</tr>
+<tr>
+<td><code>&lt;dynamics friction&gt;</code></td>
+<td><code>joint frictionloss</code></td>
+<td>cùng đơn vị</td>
+</tr>
+<tr>
+<td>không có</td>
+<td><code>joint armature</code></td>
+<td>phải tự thêm</td>
+</tr>
+<tr>
+<td><code>&lt;limit effort&gt;</code></td>
+<td><code>joint actuatorfrcrange</code></td>
+<td>không sinh ra actuator</td>
+</tr>
+<tr>
+<td><code>&lt;limit velocity&gt;</code></td>
+<td>không có tương đương</td>
+<td>mất, phải giới hạn ở lớp điều khiển</td>
+</tr>
+<tr>
+<td><code>&lt;joint type="continuous"&gt;</code></td>
+<td>hinge không <code>range</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>package://pkg/meshes/a.stl</code></td>
+<td><code>meshdir</code> + <code>strippath="true"</code></td>
+<td>xem dưới</td>
+</tr>
+<tr>
+<td><code>ros2_control</code>, <code>gazebo</code>, <code>transmission</code></td>
+<td>bỏ qua</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hành vi của đường dẫn mesh</strong>, thử trên URDF thật của repo A với <code>use_meshes:=true</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Thẻ <code>&lt;compiler&gt;</code></th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>discardvisual="false"</code></td>
+<td>lỗi: không mở được <code>package:/amr_description/meshes/…</code></td>
+</tr>
+<tr>
+<td>thêm <code>meshdir="…/meshes"</code></td>
+<td>vẫn lỗi như trên</td>
+</tr>
+<tr>
+<td>thêm cả <code>strippath="true"</code></td>
+<td>được, 3 mesh</td>
+</tr>
+<tr>
+<td>gõ nhầm <code>meshdr="…"</code></td>
+<td>lỗi "không mở được <code>wheel.stl</code>", <strong>không</strong> báo thuộc tính lạ</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng cuối là đặc sản của URDF: MJCF được kiểm tra theo schema, còn thẻ <code>&lt;mujoco&gt;</code> trong URDF thì không.</p>
+<p><strong>Điều kiện thất bại</strong>: khớp <code>planar</code> và <code>floating</code> của URDF, mesh DAE (phải đổi sang OBJ trước), <code>mimic</code> nhiều tầng, xacro cần <code>$(find …)</code> khi chưa source workspace.</p>
+<p><strong>Công cụ có sẵn</strong>: <code>mujoco_ros2_control</code> kèm <code>robot_description_to_mjcf.sh</code>, làm cả việc đổi DAE sang OBJ và chạy CoACD cho mesh va chạm. Nên dùng nó khi robot có nhiều mesh. Script trong sách nhỏ hơn để bạn thấy từng bước, và có phần kiểm tra mà công cụ kia không có trong tài liệu.</p>
+<h3 id="vi-du-so">24.8.1.7. Ví dụ số</h3>
+<p><strong>a) Kiểm tra <code>link3</code> của repo C</strong> (<span class="arithmatex">\(m=0.0334\)</span> kg, trụ <span class="arithmatex">\(r=0.02\)</span>, <span class="arithmatex">\(h=0.04\)</span> m, quán tính ghi <span class="arithmatex">\(10^{-4}\)</span>):</p>
+<ol>
+<li>Quán tính của trụ: <span class="arithmatex">\(\frac{0.0334(3\cdot0.02^2+0.04^2)}{12}=\frac{0.0334\cdot0.0028}{12}=7.79\cdot10^{-6}\)</span> kg·m².</li>
+<li>Tỉ số: <span class="arithmatex">\(10^{-4}/7.79\cdot10^{-6}=12.8\)</span> lần.</li>
+<li>Khối hộp tương đương: <span class="arithmatex">\(s=\sqrt{6\cdot10^{-4}/0.0334}=0.134\)</span> m. Khâu thật dài 4 cm.</li>
+</ol>
+<p>Kiểm tra cả cánh tay ra 3 khâu: <code>link3</code> 12.8 lần, <code>link5</code> 9.5 lần, <code>base_link</code> 0.2 lần (vô hại, vì nó đứng yên). URDF của repo A <strong>không có lỗi nào</strong>, vì tác giả viết macro tính quán tính theo hình (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_description/urdf/amr_3wd.urdf.xacro:68-99</code>). Đó là cách nên theo.</p>
+<p><strong>b) Tác dụng của <code>armature</code></strong> lên ma trận khối lượng ở tư thế thẳng đứng:</p>
+<table>
+<thead>
+<tr>
+<th>Quán tính</th>
+<th><code>armature</code></th>
+<th><span class="arithmatex">\(M_{44}\)</span> (kg·m²)</th>
+<th><span class="arithmatex">\(M_{55}\)</span> (kg·m²)</th>
+<th><span class="arithmatex">\(\operatorname{cond}(\mathbf M)\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>như URDF</td>
+<td>0</td>
+<td><span class="arithmatex">\(2.15\cdot10^{-4}\)</span></td>
+<td><span class="arithmatex">\(1.63\cdot10^{-4}\)</span></td>
+<td>1103</td>
+</tr>
+<tr>
+<td>như URDF</td>
+<td>có</td>
+<td><span class="arithmatex">\(5.14\cdot10^{-4}\)</span></td>
+<td><span class="arithmatex">\(4.63\cdot10^{-4}\)</span></td>
+<td>42</td>
+</tr>
+<tr>
+<td>đã sửa</td>
+<td>0</td>
+<td><span class="arithmatex">\(1.21\cdot10^{-4}\)</span></td>
+<td><span class="arithmatex">\(7.39\cdot10^{-5}\)</span></td>
+<td>1069</td>
+</tr>
+<tr>
+<td>đã sửa</td>
+<td>có</td>
+<td><span class="arithmatex">\(4.21\cdot10^{-4}\)</span></td>
+<td><span class="arithmatex">\(3.74\cdot10^{-4}\)</span></td>
+<td>41</td>
+</tr>
+</tbody>
+</table>
+<p>Sửa quán tính đổi <span class="arithmatex">\(M_{55}\)</span> hơn 2 lần khi chưa có <code>armature</code>, và chỉ còn 24 % khi có. Hai kết luận: thêm <code>armature</code> quan trọng hơn sửa quán tính của khâu nhẹ, và số điều kiện giảm 26 lần là quà tặng kèm.</p>
+<p><strong>c) Kiểm tra đầu ra</strong>, 100 bộ góc ngẫu nhiên: sai số vị trí lớn nhất <span class="arithmatex">\(2.2\cdot10^{-16}\)</span> m, sai số hướng <span class="arithmatex">\(1.7\cdot10^{-15}\)</span>, không mất frame nào. Khối lượng xe repo A: 1.234 kg trước và sau.</p>
+<p>Phép kiểm "đủ frame" không thừa: bản nháp đầu của script này đổi <code>camera_optical_frame</code> thành site của <code>camera_link</code>, rồi xóa <code>camera_link</code> kéo theo luôn site đó. FK vẫn báo đúng, vì nó chỉ so những frame còn lại.</p>
+<h3 id="bay-hay-gap">24.8.1.8. Bẫy hay gặp</h3>
+<ul>
+<li><strong><code>inertiafromgeom="true"</code> khi còn geom hiển thị</strong>: geom hiển thị cũng được tính khối lượng. Kèm <code>inertiagrouprange="0 0"</code> để chỉ dùng geom va chạm.</li>
+<li><strong><code>balanceinertia="true"</code> chép từ ví dụ trên mạng</strong>: nó biến lỗi rõ ràng thành số sai im lặng. Chỉ bật khi đã biết khâu nào hỏng.</li>
+<li><strong><code>fusestatic="true"</code> với robot di động</strong>: cả thân xe nhập vào world khi chưa kịp thêm freejoint. Thêm freejoint <strong>trước</strong>, hoặc tắt <code>fusestatic</code>.</li>
+<li><strong>Tên khớp bị đổi khi sửa tay MJCF</strong>: <code>ros2_control</code> khớp theo tên. Giữ MJCF là file sinh ra, đừng sửa tay.</li>
+<li><strong>Trục <code>z</code> của bánh xe</strong>: <code>cylinder</code> của URDF và MJCF đều dọc theo <span class="arithmatex">\(z\)</span>, bánh xe cần xoay 90° quanh <span class="arithmatex">\(x\)</span>. Phép xoay nằm trong <code>&lt;collision&gt;&lt;origin rpy&gt;</code>, đừng bỏ khi chép.</li>
+</ul>
+<h3 id="tu-kiem-tra">24.8.1.9. Tự kiểm tra</h3>
+<details>
+<summary>Một link có <code>mass=0.5</code> và quán tính chính <span class="arithmatex">\((1, 1, 3)\cdot10^{-3}\)</span>. Trình biên dịch nói gì, và <code>balanceinertia</code> cho ra gì?</summary>
+<p><span class="arithmatex">\(1+1&lt;3\)</span> nên bị từ chối. Với <code>balanceinertia="true"</code>, cả ba thành <span class="arithmatex">\(\frac{1+1+3}3\cdot10^{-3}=1.67\cdot10^{-3}\)</span>. Vật thật có <span class="arithmatex">\(C=3\cdot10^{-3}\)</span> thì <span class="arithmatex">\(A\)</span> và <span class="arithmatex">\(B\)</span> phải cộng lại ít nhất bằng 3, nên nhiều khả năng số sai là <span class="arithmatex">\(A\)</span>, <span class="arithmatex">\(B\)</span> chứ không phải <span class="arithmatex">\(C\)</span>: phép lấy trung bình không khôi phục được gì.</p>
+</details>
+<details>
+<summary>Vì sao phép kiểm FK dùng code tự viết thay vì so với <code>mj_kinematics</code> của bản nạp thẳng?</summary>
+<p>Bản nạp thẳng dùng cùng bộ đọc URDF, nên cùng sai nếu bộ đọc hiểu nhầm RPY hay đường trục. Phép kiểm chỉ có giá trị khi hai bên độc lập.</p>
+</details>
+<details>
+<summary>Repo A đặt <code>damping="0.01"</code> và <code>friction="0.0"</code> cho bánh. Mang sang MuJoCo có đủ chưa?</summary>
+<p>Chưa. Thiếu <code>armature</code> của motor giảm tốc (thường lớn hơn quán tính bánh 50 g), thiếu ma sát khô của hộp số, và thiếu actuator. Con số 0.01 cũng chưa có nguồn đo. Cách đo ở <a href="../../bai/do-khop-banh/">bài 27.2</a>.</p>
+</details>
+<h2 id="robots">24.8.2. Ba robot trong <code>_references/</code>: xuất phát từ đâu</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Repo A, xe vi sai ESP32</th>
+<th>Repo B, AGV phân loại</th>
+<th>Repo C, tay 5 khớp ESP32</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Có sẵn</td>
+<td>xacro, 3 STL</td>
+<td><strong>MJCF</strong> sinh từ <code>config/robot.yaml</code></td>
+<td>xacro, không mesh</td>
+</tr>
+<tr>
+<td>Việc phải làm</td>
+<td>freejoint, <code>strippath</code>, actuator bánh, <code>armature</code></td>
+<td>chỉnh <code>solref</code> của <code>connect</code>, <code>integrator</code></td>
+<td>sửa quán tính, <code>armature</code>, actuator, tay kẹp thứ hai</td>
+</tr>
+<tr>
+<td>Lệnh chuyển</td>
+<td><code>--free --meshdir …/meshes</code></td>
+<td>không cần</td>
+<td>mặc định</td>
+</tr>
+<tr>
+<td>Loại actuator</td>
+<td><code>velocity</code> hoặc <code>dcmotor</code></td>
+<td><code>velocity</code>, <code>cylinder</code> (có sẵn)</td>
+<td><code>position</code> + <code>forcerange</code></td>
+</tr>
+<tr>
+<td>Chỗ dễ sai nhất</td>
+<td>tên repo ghi 4WD nhưng URDF là 2 bánh chủ động và một bi đỡ</td>
+<td>chốt khay hở 11.7 mm khi đẩy hết áp</td>
+<td>quán tính <span class="arithmatex">\(10^{-4}\)</span> dùng chung cho mọi khâu</td>
+</tr>
+</tbody>
+</table>
+<p>Bi đỡ của repo A là hình cầu bán kính 16 mm hàn vào thân. Trong MuJoCo nó cần <code>condim="1" priority="1"</code> như repo B làm (<code>_references/sorting-robot-sim/models/robot/robot.xml:20-21</code>), nếu không nó kéo lê trên sàn như một cục phanh.</p>
+

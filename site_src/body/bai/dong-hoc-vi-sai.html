@@ -1,0 +1,363 @@
+<h1>7.1. Động học vi sai và giới hạn tốc độ bánh</h1>
+<h2 id="ky-hieu-frame-va-tham-so">7.1.1. Ký hiệu, frame và tham số</h2>
+<p>Robot có hai bánh chủ động đồng trục và các bánh phụ tự do. Hệ tọa độ thuận tay phải, <span class="arithmatex">\(x\)</span> hướng về trước, <span class="arithmatex">\(y\)</span> sang trái, <span class="arithmatex">\(z\)</span> lên trên (REP 103); góc dương là ngược chiều kim đồng hồ.</p>
+<details class="note">
+<summary>Ôn nhanh: radian, sin và cos, đạo hàm, tích phân</summary>
+<ul>
+<li><strong>Radian</strong> đo góc bằng độ dài cung chia bán kính. Bánh bán kính <span class="arithmatex">\(r\)</span> quay góc <span class="arithmatex">\(\phi\)</span> (rad) thì lăn được <span class="arithmatex">\(r\phi\)</span> mét. Vì vậy <span class="arithmatex">\(v=r\omega\)</span> chỉ đúng khi <span class="arithmatex">\(\omega\)</span> tính bằng rad/s. <span class="arithmatex">\(\pi\)</span> rad <span class="arithmatex">\(=180°\)</span>, 1 rad <span class="arithmatex">\(\approx57.3°\)</span>.</li>
+<li><strong>sin và cos</strong> tách một bước đi thành hai phần. Đi 1 m theo hướng 30° là đi <span class="arithmatex">\(\cos30°=0.866\)</span> m theo <span class="arithmatex">\(x\)</span> và <span class="arithmatex">\(\sin30°=0.5\)</span> m theo <span class="arithmatex">\(y\)</span>.</li>
+<li><strong>Đạo hàm</strong> <span class="arithmatex">\(\dot x\)</span> là tốc độ thay đổi của <span class="arithmatex">\(x\)</span> theo thời gian. <span class="arithmatex">\(x\)</span> tính bằng m thì <span class="arithmatex">\(\dot x\)</span> tính bằng m/s.</li>
+<li><strong>Tích phân</strong> đi chiều ngược lại: biết tốc độ, cộng dồn rất nhiều mẩu nhỏ để ra quãng đường. Odometry chính là phép cộng dồn này.</li>
+</ul>
+</details>
+<table>
+<thead>
+<tr>
+<th>Ký hiệu</th>
+<th>Ý nghĩa</th>
+<th>Đơn vị</th>
+<th>Frame</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\{O\}\)</span></td>
+<td>Frame <code>odom</code>: cố định với mặt sàn, gốc tại chỗ robot khởi động</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\{B\}\)</span></td>
+<td>Frame <code>base_footprint</code>: gốc tại trung điểm trục bánh</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(x, y, \theta\)</span></td>
+<td>Pose của <span class="arithmatex">\(\{B\}\)</span>, <span class="arithmatex">\(\theta\in(-\pi,\pi]\)</span></td>
+<td>m, m, rad</td>
+<td><span class="arithmatex">\(\{O\}\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(v, \omega\)</span></td>
+<td>Vận tốc tiến và vận tốc góc của thân</td>
+<td>m/s, rad/s</td>
+<td><span class="arithmatex">\(\{B\}\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\omega_l, \omega_r\)</span></td>
+<td>Tốc độ góc bánh trái, phải (dương khi robot tiến)</td>
+<td>rad/s</td>
+<td>trục bánh</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(r\)</span></td>
+<td>Bán kính bánh</td>
+<td>m</td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(L\)</span></td>
+<td>Khoảng cách hai điểm tiếp xúc bánh trái và phải</td>
+<td>m</td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(N\)</span></td>
+<td>Số tick encoder mỗi vòng bánh</td>
+<td>tick/vòng</td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\Delta s_l, \Delta s_r\)</span></td>
+<td>Quãng đường mỗi bánh trong một chu kỳ</td>
+<td>m</td>
+<td>dọc <span class="arithmatex">\(x_B\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\Delta s, \Delta\theta\)</span></td>
+<td>Quãng đường và góc quay của thân trong một chu kỳ</td>
+<td>m, rad</td>
+<td><span class="arithmatex">\(\{B\}\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\kappa=\omega/v\)</span></td>
+<td>Độ cong quỹ đạo</td>
+<td>1/m</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Tham số thật của hai robot di động:</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Repo A</th>
+<th>Repo B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(r\)</span></td>
+<td>0.055 m, <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:3</code></td>
+<td>0.085 m, <code>_references/sorting-robot-sim/config/robot.yaml:15</code></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(L\)</span></td>
+<td>0.223 m, <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:4</code></td>
+<td>0.511 m, <code>_references/sorting-robot-sim/config/robot.yaml:19</code></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(N\)</span></td>
+<td>800, <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:7</code></td>
+<td>Không dùng encoder: đọc pose thật từ MuJoCo, <code>_references/sorting-robot-sim/controller/agv.py:49-52</code></td>
+</tr>
+</tbody>
+</table>
+<p>Luồng dữ liệu trong repo A:</p>
+<pre class="mermaid"><code>flowchart LR
+    CMD["/cmd_vel&lt;br/&gt;(v, ω)"] --&gt; KIN["Kẹp v, ω&lt;br/&gt;Động học nghịch&lt;br/&gt;Giới hạn bánh"]
+    KIN --&gt; PID["PID&lt;br/&gt;từng bánh&lt;br/&gt;50 Hz"]
+    PID --&gt; M["Động cơ"]
+    M --&gt; ENC["Encoder"]
+    ENC --&gt;|"tốc độ bánh"| PID
+    ENC --&gt; OD["Odometry2D&lt;br/&gt;::update"]
+    OD --&gt; PUB["/odom, TF&lt;br/&gt;30 Hz"]</code></pre>
+<h2 id="dong-hoc-vi-sai-va-gioi-han-toc-do-banh">7.1.2. Động học vi sai và giới hạn tốc độ bánh</h2>
+<h3 id="bai-toan">7.1.2.1. Bài toán</h3>
+<h4 id="tai-sao-can">Tại sao cần</h4>
+<p>Nav2, tay cầm hay bàn phím chỉ nói ở mức <strong>thân xe</strong>: "tiến 0.2 m/s, vừa đi vừa xoay 0.5 rad/s". Động cơ chỉ hiểu ở mức <strong>bánh xe</strong>: "quay 2.6 rad/s". Không có phép đổi giữa hai mức thì không ra được lệnh cho động cơ.</p>
+<p>Chiều ngược lại cũng cần: encoder đo hai bánh, còn người dùng muốn biết <strong>thân xe</strong> đang chạy nhanh bao nhiêu.</p>
+<h4 id="hinh-dung">Hình dung</h4>
+<p>Hai người khiêng một cây đòn đi vòng cua. Người phía ngoài phải đi nhanh hơn vì cung của họ dài hơn. Hai bánh xe cũng vậy, và cây đòn chính là trục bánh dài <span class="arithmatex">\(L\)</span>.</p>
+<ul>
+<li>Phần <span class="arithmatex">\(v\)</span> chia đều: hai bánh nhanh như nhau.</li>
+<li>Phần <span class="arithmatex">\(\omega\)</span> chia ngược dấu: một bánh thêm bao nhiêu, bánh kia bớt bấy nhiêu.</li>
+</ul>
+<pre class="mermaid"><code>flowchart LR
+    V["v: tiến"] --&gt;|"+v"| LW["Bánh trái&lt;br/&gt;v − ωL/2"]
+    V --&gt;|"+v"| RW["Bánh phải&lt;br/&gt;v + ωL/2"]
+    W["ω: xoay trái"] --&gt;|"− ωL/2"| LW
+    W --&gt;|"+ ωL/2"| RW
+    LW --&gt;|"chia r"| L2["ω_l (rad/s)"]
+    RW --&gt;|"chia r"| R2["ω_r (rad/s)"]</code></pre>
+<p>Bốn kiểu chạy của repo A, tính bằng đúng sơ đồ trên:</p>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th><span class="arithmatex">\(v\)</span> (m/s)</th>
+<th><span class="arithmatex">\(\omega\)</span> (rad/s)</th>
+<th><span class="arithmatex">\(\omega_l\)</span> (rad/s)</th>
+<th><span class="arithmatex">\(\omega_r\)</span> (rad/s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đi thẳng</td>
+<td>0.2</td>
+<td>0</td>
+<td>3.636</td>
+<td>3.636</td>
+</tr>
+<tr>
+<td>Xoay tại chỗ sang trái</td>
+<td>0</td>
+<td>1</td>
+<td>−2.027</td>
+<td>2.027</td>
+</tr>
+<tr>
+<td>Rẽ trái</td>
+<td>0.2</td>
+<td>0.5</td>
+<td>2.623</td>
+<td>4.650</td>
+</tr>
+<tr>
+<td>Bánh trái đứng yên</td>
+<td>0.2</td>
+<td>1.794</td>
+<td>0</td>
+<td>7.273</td>
+</tr>
+</tbody>
+</table>
+<h4 id="vao-va-ra">Vào và ra</h4>
+<ul>
+<li><strong>Vào</strong>: <span class="arithmatex">\((v,\omega)\)</span> mong muốn trong <span class="arithmatex">\(\{B\}\)</span> và giới hạn <span class="arithmatex">\(\omega_{max}\)</span> của mỗi bánh.</li>
+<li><strong>Ra</strong>: <span class="arithmatex">\((\omega_l,\omega_r)\)</span> sao cho <span class="arithmatex">\(|\omega_l|,|\omega_r|\le\omega_{max}\)</span> và robot vẫn đi đúng cung tròn được yêu cầu.</li>
+</ul>
+<h3 id="mo-hinh-toan-va-dan-xuat">7.1.2.2. Mô hình toán và dẫn xuất</h3>
+<p>Giả thiết: thân cứng, bánh <strong>lăn không trượt</strong> và không trượt ngang.</p>
+<p><strong>Bước 1. Vị trí hai bánh.</strong> Điểm tiếp xúc bánh trái và phải nằm tại <span class="arithmatex">\(\mathbf p_l=(0,\,L/2)\)</span> và <span class="arithmatex">\(\mathbf p_r=(0,\,-L/2)\)</span> trong <span class="arithmatex">\(\{B\}\)</span>. Dấu của <span class="arithmatex">\(p_y\)</span> là chỗ duy nhất phân biệt trái với phải.</p>
+<p><strong>Bước 2. Vận tốc của một điểm gắn với thân.</strong> Mọi điểm đều có vận tốc tiến <span class="arithmatex">\((v,0)\)</span> của thân. Khi thân xoay <span class="arithmatex">\(\omega\)</span>, điểm <span class="arithmatex">\(\mathbf p=(p_x,p_y)\)</span> chạy thêm theo hướng vuông góc với cánh tay đòn <span class="arithmatex">\(\mathbf p\)</span>, nhanh <span class="arithmatex">\(\omega|\mathbf p|\)</span>. Xoay <span class="arithmatex">\(\mathbf p\)</span> đi 90° ngược chiều kim đồng hồ được <span class="arithmatex">\((-p_y,\,p_x)\)</span>, nên phần thêm là <span class="arithmatex">\(\omega(-p_y,\,p_x)\)</span>. Cộng hai phần:</p>
+<div class="arithmatex">\[
+\mathbf v_p=\begin{bmatrix}v-\omega p_y\\ \omega p_x\end{bmatrix}
+\]</div>
+<p><strong>Bước 3. Thay vị trí bánh vào.</strong> Với <span class="arithmatex">\(p_x=0\)</span>, thành phần ngang bằng 0. Thành phần tiến là <span class="arithmatex">\(v_l=v-\omega L/2\)</span> và <span class="arithmatex">\(v_r=v+\omega L/2\)</span>. Kiểm tra bằng trực giác: rẽ trái là <span class="arithmatex">\(\omega&gt;0\)</span>, bánh trái nằm phía trong nên phải chậm hơn. Đúng dấu.</p>
+<p><strong>Bước 4. Đổi mét mỗi giây sang vòng quay.</strong> Lăn không trượt cho <span class="arithmatex">\(v_l=r\omega_l\)</span>, <span class="arithmatex">\(v_r=r\omega_r\)</span>. Chia hai vế cho <span class="arithmatex">\(r\)</span> được <strong>động học nghịch</strong> (từ thân xuống bánh):</p>
+<div class="arithmatex">\[
+\begin{bmatrix}\omega_l\\ \omega_r\end{bmatrix}
+=\frac1r\begin{bmatrix}1&amp;-L/2\\ 1&amp;L/2\end{bmatrix}
+\begin{bmatrix}v\\ \omega\end{bmatrix}
+\]</div>
+<p><strong>Bước 5. Đi ngược lại.</strong> Cộng <span class="arithmatex">\(r\omega_l=v-\omega L/2\)</span> với <span class="arithmatex">\(r\omega_r=v+\omega L/2\)</span> thì <span class="arithmatex">\(\omega\)</span> triệt tiêu, còn <span class="arithmatex">\(r(\omega_l+\omega_r)=2v\)</span>. Trừ hai phương trình thì <span class="arithmatex">\(v\)</span> triệt tiêu, còn <span class="arithmatex">\(r(\omega_r-\omega_l)=\omega L\)</span>. Đó là <strong>động học thuận</strong>: <span class="arithmatex">\(v\)</span> là <strong>trung bình</strong>, <span class="arithmatex">\(\omega\)</span> là <strong>hiệu</strong> của hai bánh. Cách này luôn làm được vì ma trận trên có định thức <span class="arithmatex">\(L/r^2\ne0\)</span> (đã gồm hệ số <span class="arithmatex">\(1/r\)</span>):</p>
+<div class="arithmatex">\[
+v=\frac r2(\omega_r+\omega_l),\qquad \omega=\frac rL(\omega_r-\omega_l)
+\]</div>
+<p><strong>Mệnh đề (giữ độ cong).</strong> Nhân cả hai tốc độ bánh với cùng <span class="arithmatex">\(\lambda&gt;0\)</span> thì <span class="arithmatex">\(\kappa\)</span> không đổi.</p>
+<p><em>Chứng minh.</em> Động học thuận tuyến tính và thuần nhất, nên <span class="arithmatex">\((\lambda\omega_l,\lambda\omega_r)\mapsto(\lambda v,\lambda\omega)\)</span> và <span class="arithmatex">\(\frac{\lambda\omega}{\lambda v}=\kappa\)</span>. <span class="arithmatex">\(\blacksquare\)</span></p>
+<p><span class="arithmatex">\(\kappa=\omega/v\)</span> là độ cong, nghịch đảo của bán kính cua <span class="arithmatex">\(R=v/\omega\)</span>. Giữ <span class="arithmatex">\(\kappa\)</span> nghĩa là giữ nguyên vòng cua trên mặt sàn, chỉ đi chậm lại.</p>
+<p>Hệ số lớn nhất thỏa giới hạn là</p>
+<div class="arithmatex">\[
+\lambda=\min\!\left(1,\ \frac{\omega_{max}}{\max(|\omega_l|,|\omega_r|)}\right)
+\]</div>
+<p>Robot đi chậm hơn nhưng vẫn trên cung tròn cũ. Nếu cắt riêng từng bánh, <span class="arithmatex">\(\kappa\)</span> thay đổi và robot rời khỏi đường đã lập.</p>
+<h3 id="ma-gia">7.1.2.3. Mã giả</h3>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>function WHEEL_COMMAND(v, w):
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>    wl &lt;- (v - w*L/2) / r
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    wr &lt;- (v + w*L/2) / r
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>    peak &lt;- max(|wl|, |wr|)
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>    if peak &gt; w_max:
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>        wl &lt;- wl * w_max / peak
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>        wr &lt;- wr * w_max / peak
+</span><span id="__span-1-8"><a href="#__codelineno-1-8" id="__codelineno-1-8" name="__codelineno-1-8"></a>    return wl, wr
+</span></code></pre></div>
+<h3 id="code-chay-duoc">7.1.2.4. Code chạy được</h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/diff_drive.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">inverse</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">r</span><span class="o">=</span><span class="n">R</span><span class="p">,</span> <span class="n">l</span><span class="o">=</span><span class="n">L</span><span class="p">):</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""Body twist (v [m/s], w [rad/s]) -&gt; wheel speeds (left, right) [rad/s]."""</span>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">v</span> <span class="o">-</span> <span class="n">w</span> <span class="o">*</span> <span class="n">l</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">r</span><span class="p">,</span> <span class="p">(</span><span class="n">v</span> <span class="o">+</span> <span class="n">w</span> <span class="o">*</span> <span class="n">l</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">r</span>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="n">wl</span><span class="p">,</span> <span class="n">wr</span><span class="p">,</span> <span class="n">r</span><span class="o">=</span><span class="n">R</span><span class="p">,</span> <span class="n">l</span><span class="o">=</span><span class="n">L</span><span class="p">):</span>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a><span class="w">    </span><span class="sd">"""Wheel speeds (left, right) [rad/s] -&gt; body twist (v, w)."""</span>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a>    <span class="k">return</span> <span class="n">r</span> <span class="o">*</span> <span class="p">(</span><span class="n">wr</span> <span class="o">+</span> <span class="n">wl</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">r</span> <span class="o">*</span> <span class="p">(</span><span class="n">wr</span> <span class="o">-</span> <span class="n">wl</span><span class="p">)</span> <span class="o">/</span> <span class="n">l</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">limit_wheels</span><span class="p">(</span><span class="n">wl</span><span class="p">,</span> <span class="n">wr</span><span class="p">,</span> <span class="n">w_max</span><span class="p">):</span>
+</span><span id="__span-2-12"><a href="#__codelineno-2-12" id="__codelineno-2-12" name="__codelineno-2-12"></a><span class="w">    </span><span class="sd">"""Scale both wheels by one factor so that max(|wl|, |wr|) &lt;= w_max."""</span>
+</span><span id="__span-2-13"><a href="#__codelineno-2-13" id="__codelineno-2-13" name="__codelineno-2-13"></a>    <span class="n">peak</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">wl</span><span class="p">),</span> <span class="nb">abs</span><span class="p">(</span><span class="n">wr</span><span class="p">))</span>
+</span><span id="__span-2-14"><a href="#__codelineno-2-14" id="__codelineno-2-14" name="__codelineno-2-14"></a>    <span class="n">s</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">w_max</span> <span class="o">/</span> <span class="n">peak</span><span class="p">)</span> <span class="k">if</span> <span class="n">peak</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="mf">1.0</span>
+</span><span id="__span-2-15"><a href="#__codelineno-2-15" id="__codelineno-2-15" name="__codelineno-2-15"></a>    <span class="k">return</span> <span class="n">s</span> <span class="o">*</span> <span class="n">wl</span><span class="p">,</span> <span class="n">s</span> <span class="o">*</span> <span class="n">wr</span>
+</span></code></pre></div>
+<p>Bản gốc C++: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_diff_drive.cpp:7-33</code>. Repo B dùng cùng công thức nhưng không giới hạn tốc độ bánh ở bước này: <code>_references/sorting-robot-sim/controller/agv.py:86-88</code>.</p>
+<h3 id="phan-tich">7.1.2.5. Phân tích</h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span> thời gian và bộ nhớ.</li>
+<li><strong>Tham số</strong>: <span class="arithmatex">\(\omega_{max}\)</span> phải thấp hơn tốc độ bánh đạt được khi <strong>có tải và pin yếu</strong>, nếu không PID bão hòa và bánh chậm hơn lệnh. Repo A đặt 15 rad/s (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:22</code>).</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Bộ giới hạn không bao giờ chạy với cấu hình hiện tại của repo A.</strong> Lệnh lớn nhất <span class="arithmatex">\((0.40,\ 3.0)\)</span> chỉ cần <span class="arithmatex">\(\omega_r=13.355&lt;15\)</span> rad/s.</li>
+<li><strong>Kẹp <span class="arithmatex">\(v\)</span> và <span class="arithmatex">\(\omega\)</span> độc lập</strong> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:157,158</code>) xảy ra trước đó và làm đổi độ cong: lệnh <span class="arithmatex">\((0.6,\ 1.5)\)</span> thành <span class="arithmatex">\((0.4,\ 1.5)\)</span>, <span class="arithmatex">\(\kappa\)</span> từ 2.50 lên 3.75 1/m. Cách sửa: nhân cả <span class="arithmatex">\(v\)</span> và <span class="arithmatex">\(\omega\)</span> với <span class="arithmatex">\(\min(1,\ 0.40/|v|,\ 3.0/|\omega|)\)</span>, tức cùng một hệ số cho hai giới hạn thân, <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</li>
+<li><strong>Vùng chết</strong>: tốc độ đặt dưới 0.1 rad/s bị đưa về 0 (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:160,161</code>). Khi <span class="arithmatex">\(v\approx\omega L/2\)</span>, bánh phía trong đứng yên và độ cong thực lệch nhẹ so với lệnh.</li>
+<li><strong>Trượt bánh</strong> phá vỡ giả thiết lăn không trượt; công thức không tự phát hiện được.</li>
+</ul>
+</li>
+</ul>
+<h3 id="vi-du-tinh-so">7.1.2.6. Ví dụ tính số</h3>
+<p>Repo A, lệnh <span class="arithmatex">\(v=0.2\)</span> m/s, <span class="arithmatex">\(\omega=0.5\)</span> rad/s:</p>
+<div class="arithmatex">\[
+\begin{aligned}
+\omega_l&amp;=\frac{0.2-0.5\cdot0.1115}{0.055}=2.6227\ \text{rad/s}\\
+\omega_r&amp;=\frac{0.2+0.5\cdot0.1115}{0.055}=4.6500\ \text{rad/s}
+\end{aligned}
+\]</div>
+<p>Kiểm tra ngược: <span class="arithmatex">\(v=\frac{0.055}{2}(4.6500+2.6227)=0.2\)</span> m/s, <span class="arithmatex">\(\omega=\frac{0.055}{0.223}(4.6500-2.6227)=0.5\)</span> rad/s.</p>
+<p>Kiểm tra bằng hình học: bán kính cua <span class="arithmatex">\(R=\frac{0.2}{0.5}=0.4\)</span> m. Bánh trái chạy vòng tròn bán kính <span class="arithmatex">\(0.4-0.1115=0.2885\)</span> m, nên nhanh <span class="arithmatex">\(0.2885\cdot0.5=0.14425\)</span> m/s, tức <span class="arithmatex">\(\frac{0.14425}{0.055}=2.6227\)</span> rad/s. Trùng với kết quả trên.</p>
+<p>Giả sử bánh chỉ đạt 10 rad/s, lệnh <span class="arithmatex">\((0.4,\ 3.0)\)</span> cần <span class="arithmatex">\((1.191,\ 13.355)\)</span> rad/s:</p>
+<table>
+<thead>
+<tr>
+<th>Cách xử lý</th>
+<th><span class="arithmatex">\(\omega_l\)</span></th>
+<th><span class="arithmatex">\(\omega_r\)</span></th>
+<th><span class="arithmatex">\(v\)</span> (m/s)</th>
+<th><span class="arithmatex">\(\omega\)</span> (rad/s)</th>
+<th><span class="arithmatex">\(\kappa\)</span> (1/m)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lệnh gốc</td>
+<td>1.191</td>
+<td>13.355</td>
+<td>0.4000</td>
+<td>3.0000</td>
+<td>7.500</td>
+</tr>
+<tr>
+<td>Cùng tỉ lệ, <span class="arithmatex">\(\lambda=0.7488\)</span></td>
+<td>0.892</td>
+<td>10.000</td>
+<td>0.2995</td>
+<td>2.2464</td>
+<td><strong>7.500</strong></td>
+</tr>
+<tr>
+<td>Cắt riêng bánh phải</td>
+<td>1.191</td>
+<td>10.000</td>
+<td>0.3078</td>
+<td>2.1726</td>
+<td>7.060</td>
+</tr>
+</tbody>
+</table>
+<h3 id="bay-hay-gap">7.1.2.7. Bẫy hay gặp</h3>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lệnh đi thẳng mà xe xoay tại chỗ</td>
+<td>Hai động cơ lắp đối xứng gương, cùng một chiều điện thì một bánh quay lùi</td>
+<td>Cờ đảo chiều từng bánh. Repo A: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:9,10</code></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\omega&gt;0\)</span> mà xe xoay sang phải</td>
+<td>Đổi chỗ dây hai bánh, hoặc sai dấu <span class="arithmatex">\(\pm\omega L/2\)</span></td>
+<td>Gửi <span class="arithmatex">\((0,\ 1)\)</span>: bánh <strong>phải</strong> phải quay tới</td>
+</tr>
+<tr>
+<td>Xoay nhanh gấp đôi hoặc bằng nửa lệnh</td>
+<td>Nhầm <span class="arithmatex">\(L\)</span> với <span class="arithmatex">\(L/2\)</span>, hoặc nhầm <span class="arithmatex">\(r\)</span> với đường kính</td>
+<td>Kê bánh, gửi <span class="arithmatex">\(v=0.2\)</span> m/s: mỗi bánh phải quay 34.7 vòng/phút</td>
+</tr>
+<tr>
+<td>Tốc độ sai khoảng 57 lần</td>
+<td>Đưa độ vào chỗ của radian</td>
+<td><span class="arithmatex">\(\omega\)</span> trong <code>/cmd_vel</code> luôn là rad/s</td>
+</tr>
+<tr>
+<td>Xoay luôn thiếu một ít, đi thẳng thì đúng</td>
+<td><span class="arithmatex">\(L\)</span> đo theo mép ngoài bánh, hoặc bánh trượt ngang khi xoay</td>
+<td><span class="arithmatex">\(L\)</span> là khoảng cách hai <strong>điểm tiếp xúc</strong>; đo lại theo <a href="../../bai/hieu-chinh-banh/#calibration">mục 7.4.1</a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="tu-kiem-tra">7.1.2.8. Tự kiểm tra</h3>
+<details>
+<summary>1. Encoder báo bánh trái 3 rad/s, bánh phải 5 rad/s. Xe đang làm gì?</summary>
+<p><span class="arithmatex">\(v=\frac{0.055}{2}(5+3)=0.22\)</span> m/s, <span class="arithmatex">\(\omega=\frac{0.055}{0.223}(5-3)=0.493\)</span> rad/s. Xe tiến và rẽ trái, bán kính cua <span class="arithmatex">\(R=\frac{0.22}{0.493}=0.446\)</span> m.</p>
+</details>
+<details>
+<summary>2. Muốn xe xoay quanh đúng bánh trái (bánh trái đứng yên) khi v = 0.2 m/s thì ω bằng bao nhiêu?</summary>
+<p>Cần <span class="arithmatex">\(v-\omega\frac L2=0\)</span>, nên <span class="arithmatex">\(\omega=\frac{2v}{L}=\frac{0.4}{0.223}=1.794\)</span> rad/s. Bánh phải khi đó chạy <span class="arithmatex">\(\frac{2v}{r}=7.27\)</span> rad/s, gấp đôi lúc đi thẳng.</p>
+</details>
+<details>
+<summary>3. Lệnh (0.4 m/s, −3.0 rad/s), bánh chỉ đạt 10 rad/s. Hai bánh nhận tốc độ nào?</summary>
+<p>Dấu âm là rẽ phải, nên bánh trái nhanh hơn: <span class="arithmatex">\((13.355,\ 1.191)\)</span> rad/s. Nhân cả hai với <span class="arithmatex">\(\frac{10}{13.355}=0.7488\)</span> được <span class="arithmatex">\((10.000,\ 0.892)\)</span>. Đây là ảnh gương của bảng ở mục 7.1.2.6.</p>
+</details>
+<details>
+<summary>4. Chạy lùi mà ω vẫn dương, ví dụ (−0.2, 0.5). Bánh nào quay nhanh hơn?</summary>
+<p><span class="arithmatex">\(\omega_l=\frac{-0.2-0.05575}{0.055}=-4.65\)</span>, <span class="arithmatex">\(\omega_r=\frac{-0.2+0.05575}{0.055}=-2.62\)</span> rad/s. Bánh trái quay lùi nhanh hơn. Mũi xe vẫn xoay ngược chiều kim đồng hồ, đúng nghĩa của <span class="arithmatex">\(\omega&gt;0\)</span>: dấu của <span class="arithmatex">\(\omega\)</span> nói về <strong>hướng mũi xe</strong>, không nói về bên mà xe đi tới.</p>
+</details>
+

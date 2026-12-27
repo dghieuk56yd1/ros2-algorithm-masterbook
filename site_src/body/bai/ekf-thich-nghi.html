@@ -1,0 +1,257 @@
+<h1>32.3. EKF thích nghi theo trượt</h1>
+<p><strong>Mốc</strong>: vượt khóa học. <code>robot_localization</code> hợp nhất được encoder và IMU nhưng dùng <span class="arithmatex">\(R\)</span> cố định và không có mức trượt.</p>
+<p><strong>Tại sao cần.</strong> Mô hình ICR chỉ mô tả trượt <strong>bình thường</strong>. Vướng gờ thảm, bánh trái lên vệt nước thì encoder vẫn đếm đều đặn những mét không có thật.</p>
+<p><strong>Hình dung.</strong> IMU là người kể chuyện nhanh nhưng hay trôi. Encoder là nhân chứng chính xác nhưng đôi khi nói dối. Bộ lọc nghe IMU để <strong>dự đoán</strong>, rồi hỏi: lời khai của encoder có nằm trong khoảng tin được không?</p>
+<pre class="mermaid"><code>flowchart TB
+    IMU["gyro + gia tốc kế, 50 Hz"] --&gt; P["dự đoán&lt;br/&gt;hướng, vận tốc, vị trí"]
+    P --&gt; N["innovation của u trái, u phải"]
+    ENC["encoder"] --&gt; N
+    N --&gt; G{"NIS dưới 13.8?"}
+    G --&gt;|"không"| D["bỏ mẫu, P tự lớn dần"]
+    G --&gt;|"có"| L["mức trượt = trung bình trượt của NIS/2"]
+    L --&gt; R["R nhân với (mức/2)² nếu mức trên 2"]
+    R --&gt; C["hiệu chỉnh"]
+    LID["LiDAR odometry, 10 Hz&lt;br/&gt;(tùy chọn)"] --&gt; C
+    C --&gt; P</code></pre>
+<h2 id="giai-phau">32.3.1. Giải phẫu</h2>
+<p><strong>Trạng thái</strong> <span class="arithmatex">\(\mathbf x=[x,\ y,\ \theta,\ v,\ b_g,\ s,\ b_a]\)</span>: pose trong <code>odom</code> (m, m, rad), tốc độ tiến (m/s), bias gyro (rad/s), sai số tương đối của <span class="arithmatex">\(y_l-y_r\)</span>, bias gia tốc kế (m/s², gồm cả độ nghiêng cố định).</p>
+<p><strong>Dự đoán bằng IMU.</strong> <span class="arithmatex">\(\omega=\omega_g-b_g\)</span>, <span class="arithmatex">\(v_y=-x_{\text{ICR}}\omega\)</span>, và</p>
+<div class="arithmatex">\[
+\dot\theta=\omega,\qquad
+\dot v=a_x-b_a+\omega v_y,\qquad
+\dot{\mathbf p}=R(\theta)\,[v,\ v_y]^\top
+\]</div>
+<p>Khác với EKF ở <a href="../../bai/ekf/">bài 13.4</a>, nơi gyro là <strong>phép đo</strong> của trạng thái <span class="arithmatex">\(\omega\)</span>. Đưa gyro vào dự đoán bỏ được trễ một chu kỳ ở <span class="arithmatex">\(\theta\)</span>, và gia tốc kế cho bộ lọc một ý kiến về <span class="arithmatex">\(v\)</span> <strong>độc lập với bánh xe</strong>. Không có nó thì trượt thẳng (hai bên trượt như nhau) là vô hình.</p>
+<p><strong>Phép đo.</strong> <span class="arithmatex">\(\mathbf z=(u_l,u_r)\)</span> với</p>
+<div class="arithmatex">\[
+h(\mathbf x)=v-(1+s)\,\omega\begin{bmatrix}y_l\\y_r\end{bmatrix},\qquad
+\frac{\partial h}{\partial v}=\begin{bmatrix}1\\1\end{bmatrix},\quad
+\frac{\partial h}{\partial b_g}=(1+s)\begin{bmatrix}y_l\\y_r\end{bmatrix},\quad
+\frac{\partial h}{\partial s}=-\omega\begin{bmatrix}y_l\\y_r\end{bmatrix}
+\]</div>
+<p><strong>Chọn <span class="arithmatex">\(R\)</span>: từ vật lý, ba phần cộng lại.</strong></p>
+<div class="arithmatex">\[
+R=\underbrace{\operatorname{diag}\Bigl(\tfrac{k|u_i|\Delta t+q^2/6}{\Delta t^2}\Bigr)}_{(1)}
++\underbrace{(\varepsilon_vv)^2\,\mathbf 1\mathbf 1^\top}_{(2)}
++\underbrace{(\varepsilon_\omega\omega)^2\,\mathbf y\mathbf y^\top}_{(3)}
+\]</div>
+<p>(1) nhiễu lăn và lượng tử xung, (2) sai bán kính, (3) ICR không thật sự là hằng số.</p>
+<p><span class="arithmatex">\(q=0.43\)</span> mm là một xung, <span class="arithmatex">\(k=10^{-5}\)</span> m, <span class="arithmatex">\(\varepsilon_v=0.01\)</span>, <span class="arithmatex">\(\varepsilon_\omega=0.10\)</span>, <span class="arithmatex">\(\mathbf y=(y_l,y_r)\)</span>. Số hạng cuối quan trọng nhất: bỏ nó thì bộ lọc tin rằng <span class="arithmatex">\(\chi\)</span> chính xác tuyệt đối, và đổ sai số của <span class="arithmatex">\(\chi\)</span> lên bias gyro.</p>
+<p><strong>Chọn <span class="arithmatex">\(Q\)</span>: bằng dữ liệu.</strong> Nhiễu gyro và gia tốc kế lấy từ đo đứng yên. Số khó đoán là <span class="arithmatex">\(q_v\)</span> (m/s/√s), nhiễu của vận tốc. Chọn giá trị làm dữ liệu <strong>có khả năng xảy ra nhất</strong>:</p>
+<div class="arithmatex">\[
+-2\ln\mathcal L(q_v)=\sum_k\Bigl(\boldsymbol\nu_k^\top S_k^{-1}\boldsymbol\nu_k+\ln\det2\pi S_k\Bigr)
+\]</div>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(q_v\)</span></th>
+<th>0.01</th>
+<th>0.02</th>
+<th><strong>0.04</strong></th>
+<th>0.08</th>
+<th>0.16</th>
+<th>0.80</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NIS trung bình</td>
+<td>1.84</td>
+<td>1.33</td>
+<td>0.97</td>
+<td>0.68</td>
+<td>0.43</td>
+<td>0.24</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(-2\ln\mathcal L\)</span> mỗi mẫu</td>
+<td>−10.76</td>
+<td>−11.13</td>
+<td><strong>−11.20</strong></td>
+<td>−10.93</td>
+<td>−10.28</td>
+<td>−7.52</td>
+</tr>
+</tbody>
+</table>
+<p>Nhìn NIS thì <span class="arithmatex">\(q_v=0.01\)</span> (NIS gần 2 nhất) có vẻ tốt hơn. Likelihood thì phạt cả hai phía: NIS nhỏ vì <span class="arithmatex">\(R\)</span> đang khai <strong>an toàn</strong> ở phần <span class="arithmatex">\(\varepsilon_\omega\)</span>, không phải vì <span class="arithmatex">\(q_v\)</span> lớn. Đặt <span class="arithmatex">\(q_v=0.80\)</span> thì <span class="arithmatex">\(P\)</span> nở quá nhanh, bộ lọc coi mọi cú trượt là gia tốc thật.</p>
+<p><strong>Mức trượt.</strong> Cổng 13.8 chỉ bắt cú trượt lớn. Để bắt trượt nhỏ kéo dài, lấy trung bình trượt <span class="arithmatex">\(\lambda\leftarrow\lambda+0.2\,(\text{NIS}/2-\lambda)\)</span>. Bộ lọc khỏe cho <span class="arithmatex">\(\lambda\approx1\)</span>. Khi <span class="arithmatex">\(\lambda&gt;2\)</span>, nhân <span class="arithmatex">\(R\)</span> với <span class="arithmatex">\((\lambda/2)^2\)</span>.</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-5-1"><a href="#__codelineno-5-1" id="__codelineno-5-1" name="__codelineno-5-1"></a>mỗi 20 ms:
+</span><span id="__span-5-2"><a href="#__codelineno-5-2" id="__codelineno-5-2" name="__codelineno-5-2"></a>    dự đoán bằng gyro, gia tốc kế
+</span><span id="__span-5-3"><a href="#__codelineno-5-3" id="__codelineno-5-3" name="__codelineno-5-3"></a>    nu = u_encoder - h(x);  S = H P H^T + R;  NIS = nu^T S^-1 nu
+</span><span id="__span-5-4"><a href="#__codelineno-5-4" id="__codelineno-5-4" name="__codelineno-5-4"></a>    mức += 0.2 (min(NIS, 100)/2 - mức)
+</span><span id="__span-5-5"><a href="#__codelineno-5-5" id="__codelineno-5-5" name="__codelineno-5-5"></a>    nếu NIS &gt; 13.8: bỏ mẫu
+</span><span id="__span-5-6"><a href="#__codelineno-5-6" id="__codelineno-5-6" name="__codelineno-5-6"></a>    ngược lại: hiệu chỉnh với R * max(1, mức/2)^2
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/amr_upgrades_lab.py</span>
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">SkidEkf</span><span class="p">:</span>
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a><span class="w">    </span><span class="sd">"""State [x, y, theta, v, b_g, s, b_a]: pose in odom, forward speed, gyro bias, relative error of (y_l - y_r),</span>
+</span><span id="__span-6-3"><a href="#__codelineno-6-3" id="__codelineno-6-3" name="__codelineno-6-3"></a><span class="sd">    accelerometer bias (it also absorbs a constant tilt).</span>
+</span><span id="__span-6-4"><a href="#__codelineno-6-4" id="__codelineno-6-4" name="__codelineno-6-4"></a>
+</span><span id="__span-6-5"><a href="#__codelineno-6-5" id="__codelineno-6-5" name="__codelineno-6-5"></a><span class="sd">    The IMU drives the prediction, so heading has no lag and slip shows up as a jump of the innovation.</span>
+</span><span id="__span-6-6"><a href="#__codelineno-6-6" id="__codelineno-6-6" name="__codelineno-6-6"></a><span class="sd">    mode: "plain" uses every encoder sample, "gate" drops outliers, "soft" inflates R but never drops,</span>
+</span><span id="__span-6-7"><a href="#__codelineno-6-7" id="__codelineno-6-7" name="__codelineno-6-7"></a><span class="sd">    "adapt" drops outliers and keeps R inflated while the slip level (running mean of NIS / 2) stays high.</span>
+</span><span id="__span-6-8"><a href="#__codelineno-6-8" id="__codelineno-6-8" name="__codelineno-6-8"></a><span class="sd">    """</span>
+</span><span id="__span-6-9"><a href="#__codelineno-6-9" id="__codelineno-6-9" name="__codelineno-6-9"></a>
+</span><span id="__span-6-10"><a href="#__codelineno-6-10" id="__codelineno-6-10" name="__codelineno-6-10"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">icr</span><span class="p">,</span> <span class="n">mode</span><span class="o">=</span><span class="s2">"adapt"</span><span class="p">,</span> <span class="n">bias</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">q_v</span><span class="o">=</span><span class="mf">0.04</span><span class="p">,</span> <span class="n">q_th</span><span class="o">=</span><span class="mf">0.003</span><span class="p">,</span> <span class="n">sigma_b</span><span class="o">=</span><span class="mf">3e-4</span><span class="p">,</span> <span class="n">sigma_s</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">sigma_a</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span>
+</span><span id="__span-6-11"><a href="#__codelineno-6-11" id="__codelineno-6-11" name="__codelineno-6-11"></a>                 <span class="n">memory</span><span class="o">=</span><span class="mf">0.2</span><span class="p">):</span>
+</span><span id="__span-6-12"><a href="#__codelineno-6-12" id="__codelineno-6-12" name="__codelineno-6-12"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">icr</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">mode</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">memory</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">level</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">icr</span><span class="p">),</span> <span class="n">mode</span><span class="p">,</span> <span class="n">memory</span><span class="p">,</span> <span class="mf">0.0</span>
+</span><span id="__span-6-13"><a href="#__codelineno-6-13" id="__codelineno-6-13" name="__codelineno-6-13"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">bias</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>
+</span><span id="__span-6-14"><a href="#__codelineno-6-14" id="__codelineno-6-14" name="__codelineno-6-14"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">sigma_b</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">sigma_s</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">sigma_a</span> <span class="o">**</span> <span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-6-15"><a href="#__codelineno-6-15" id="__codelineno-6-15" name="__codelineno-6-15"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">q_v</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">q_th</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">q_v</span><span class="p">,</span> <span class="n">q_th</span><span class="p">,</span> <span class="mf">0.0</span>
+</span><span id="__span-6-16"><a href="#__codelineno-6-16" id="__codelineno-6-16" name="__codelineno-6-16"></a>
+</span><span id="__span-6-17"><a href="#__codelineno-6-17" id="__codelineno-6-17" name="__codelineno-6-17"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">predict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">wz</span><span class="p">,</span> <span class="n">ax</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-6-18"><a href="#__codelineno-6-18" id="__codelineno-6-18" name="__codelineno-6-18"></a><span class="w">        </span><span class="sd">"""wz, ax: mean gyro rate (rad/s) and forward specific force (m/s^2) over the last dt."""</span>
+</span><span id="__span-6-19"><a href="#__codelineno-6-19" id="__codelineno-6-19" name="__codelineno-6-19"></a>        <span class="n">w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">wz</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span>
+</span><span id="__span-6-20"><a href="#__codelineno-6-20" id="__codelineno-6-20" name="__codelineno-6-20"></a>        <span class="n">lat</span> <span class="o">=</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">icr</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>                                               <span class="c1"># v_y = -x_ICR omega</span>
+</span><span id="__span-6-21"><a href="#__codelineno-6-21" id="__codelineno-6-21" name="__codelineno-6-21"></a>        <span class="n">th</span><span class="p">,</span> <span class="n">v</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="n">w</span> <span class="o">*</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">+</span> <span class="p">(</span><span class="n">ax</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span> <span class="o">+</span> <span class="n">w</span> <span class="o">*</span> <span class="n">w</span> <span class="o">*</span> <span class="n">lat</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-6-22"><a href="#__codelineno-6-22" id="__codelineno-6-22" name="__codelineno-6-22"></a>        <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">th</span><span class="p">),</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">th</span><span class="p">)</span>
+</span><span id="__span-6-23"><a href="#__codelineno-6-23" id="__codelineno-6-23" name="__codelineno-6-23"></a>        <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span> <span class="o">=</span> <span class="n">dt</span> <span class="o">*</span> <span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">v</span> <span class="o">-</span> <span class="n">s</span> <span class="o">*</span> <span class="n">lat</span> <span class="o">*</span> <span class="n">w</span><span class="p">),</span> <span class="n">dt</span> <span class="o">*</span> <span class="p">(</span><span class="n">s</span> <span class="o">*</span> <span class="n">v</span> <span class="o">+</span> <span class="n">c</span> <span class="o">*</span> <span class="n">lat</span> <span class="o">*</span> <span class="n">w</span><span class="p">)</span>
+</span><span id="__span-6-24"><a href="#__codelineno-6-24" id="__codelineno-6-24" name="__codelineno-6-24"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[:</span><span class="mi">4</span><span class="p">]</span> <span class="o">+=</span> <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span><span class="p">,</span> <span class="n">w</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="p">(</span><span class="n">ax</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">6</span><span class="p">]</span> <span class="o">+</span> <span class="n">w</span> <span class="o">*</span> <span class="n">w</span> <span class="o">*</span> <span class="n">lat</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt</span>
+</span><span id="__span-6-25"><a href="#__codelineno-6-25" id="__codelineno-6-25" name="__codelineno-6-25"></a>        <span class="n">F</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">7</span><span class="p">)</span>
+</span><span id="__span-6-26"><a href="#__codelineno-6-26" id="__codelineno-6-26" name="__codelineno-6-26"></a>        <span class="n">F</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span><span class="mi">5</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">dy</span><span class="p">,</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">c</span><span class="p">,</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">s</span> <span class="o">*</span> <span class="n">lat</span>                            <span class="c1"># d omega / d b_g = -1</span>
+</span><span id="__span-6-27"><a href="#__codelineno-6-27" id="__codelineno-6-27" name="__codelineno-6-27"></a>        <span class="n">F</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span><span class="mi">5</span><span class="p">]</span> <span class="o">=</span> <span class="n">dx</span><span class="p">,</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">s</span><span class="p">,</span> <span class="o">-</span><span class="n">dt</span> <span class="o">*</span> <span class="n">c</span> <span class="o">*</span> <span class="n">lat</span>
+</span><span id="__span-6-28"><a href="#__codelineno-6-28" id="__codelineno-6-28" name="__codelineno-6-28"></a>        <span class="n">F</span><span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">]</span> <span class="o">=</span> <span class="n">F</span><span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">6</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">dt</span>
+</span><span id="__span-6-29"><a href="#__codelineno-6-29" id="__codelineno-6-29" name="__codelineno-6-29"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">=</span> <span class="n">F</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">@</span> <span class="n">F</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">q_th</span> <span class="o">*</span> <span class="n">dt</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">q_v</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="mf">1e-8</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">1e-4</span> <span class="o">*</span> <span class="n">dt</span><span class="p">])</span>
+</span><span id="__span-6-30"><a href="#__codelineno-6-30" id="__codelineno-6-30" name="__codelineno-6-30"></a>
+</span><span id="__span-6-31"><a href="#__codelineno-6-31" id="__codelineno-6-31" name="__codelineno-6-31"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_correct</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">Rn</span><span class="p">,</span> <span class="n">use</span><span class="p">):</span>
+</span><span id="__span-6-32"><a href="#__codelineno-6-32" id="__codelineno-6-32" name="__codelineno-6-32"></a><span class="w">        </span><span class="sd">"""use(NIS) -&gt; factor on Rn, or None to skip the measurement."""</span>
+</span><span id="__span-6-33"><a href="#__codelineno-6-33" id="__codelineno-6-33" name="__codelineno-6-33"></a>        <span class="n">nu</span><span class="p">,</span> <span class="n">HPH</span> <span class="o">=</span> <span class="n">z</span> <span class="o">-</span> <span class="n">h</span><span class="p">,</span> <span class="n">H</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">@</span> <span class="n">H</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-6-34"><a href="#__codelineno-6-34" id="__codelineno-6-34" name="__codelineno-6-34"></a>        <span class="n">nis</span> <span class="o">=</span> <span class="n">nu</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">HPH</span> <span class="o">+</span> <span class="n">Rn</span><span class="p">,</span> <span class="n">nu</span><span class="p">)</span>
+</span><span id="__span-6-35"><a href="#__codelineno-6-35" id="__codelineno-6-35" name="__codelineno-6-35"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">log</span> <span class="o">=</span> <span class="p">(</span><span class="n">nis</span><span class="p">,</span> <span class="n">nis</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">det</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="p">(</span><span class="n">HPH</span> <span class="o">+</span> <span class="n">Rn</span><span class="p">))))</span>      <span class="c1"># NIS, -2 log likelihood</span>
+</span><span id="__span-6-36"><a href="#__codelineno-6-36" id="__codelineno-6-36" name="__codelineno-6-36"></a>        <span class="n">kappa</span> <span class="o">=</span> <span class="n">use</span><span class="p">(</span><span class="n">nis</span><span class="p">)</span>
+</span><span id="__span-6-37"><a href="#__codelineno-6-37" id="__codelineno-6-37" name="__codelineno-6-37"></a>        <span class="k">if</span> <span class="n">kappa</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-6-38"><a href="#__codelineno-6-38" id="__codelineno-6-38" name="__codelineno-6-38"></a>            <span class="k">return</span> <span class="kc">False</span>
+</span><span id="__span-6-39"><a href="#__codelineno-6-39" id="__codelineno-6-39" name="__codelineno-6-39"></a>        <span class="n">K</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">HPH</span> <span class="o">+</span> <span class="n">kappa</span> <span class="o">*</span> <span class="n">Rn</span><span class="p">,</span> <span class="n">H</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-6-40"><a href="#__codelineno-6-40" id="__codelineno-6-40" name="__codelineno-6-40"></a>        <span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">7</span><span class="p">)</span> <span class="o">-</span> <span class="n">K</span> <span class="o">@</span> <span class="n">H</span>
+</span><span id="__span-6-41"><a href="#__codelineno-6-41" id="__codelineno-6-41" name="__codelineno-6-41"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span> <span class="o">+</span> <span class="n">K</span> <span class="o">@</span> <span class="n">nu</span><span class="p">,</span> <span class="n">A</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">@</span> <span class="n">A</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">kappa</span> <span class="o">*</span> <span class="n">K</span> <span class="o">@</span> <span class="n">Rn</span> <span class="o">@</span> <span class="n">K</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-6-42"><a href="#__codelineno-6-42" id="__codelineno-6-42" name="__codelineno-6-42"></a>        <span class="k">return</span> <span class="kc">True</span>
+</span><span id="__span-6-43"><a href="#__codelineno-6-43" id="__codelineno-6-43" name="__codelineno-6-43"></a>
+</span><span id="__span-6-44"><a href="#__codelineno-6-44" id="__codelineno-6-44" name="__codelineno-6-44"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">tread</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">Rn</span><span class="p">):</span>
+</span><span id="__span-6-45"><a href="#__codelineno-6-45" id="__codelineno-6-45" name="__codelineno-6-45"></a><span class="w">        </span><span class="sd">"""u = (u_l, u_r) in m/s: h(x) = v - (1 + s) omega (y_l, y_r)."""</span>
+</span><span id="__span-6-46"><a href="#__codelineno-6-46" id="__codelineno-6-46" name="__codelineno-6-46"></a>        <span class="n">y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">icr</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span>
+</span><span id="__span-6-47"><a href="#__codelineno-6-47" id="__codelineno-6-47" name="__codelineno-6-47"></a>        <span class="n">H</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">2</span><span class="p">,</span> <span class="mi">7</span><span class="p">))</span>
+</span><span id="__span-6-48"><a href="#__codelineno-6-48" id="__codelineno-6-48" name="__codelineno-6-48"></a>        <span class="n">H</span><span class="p">[:,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">H</span><span class="p">[:,</span> <span class="mi">4</span><span class="p">],</span> <span class="n">H</span><span class="p">[:,</span> <span class="mi">5</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">5</span><span class="p">])</span> <span class="o">*</span> <span class="n">y</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">*</span> <span class="n">y</span>
+</span><span id="__span-6-49"><a href="#__codelineno-6-49" id="__codelineno-6-49" name="__codelineno-6-49"></a>
+</span><span id="__span-6-50"><a href="#__codelineno-6-50" id="__codelineno-6-50" name="__codelineno-6-50"></a>        <span class="k">def</span><span class="w"> </span><span class="nf">use</span><span class="p">(</span><span class="n">nis</span><span class="p">):</span>
+</span><span id="__span-6-51"><a href="#__codelineno-6-51" id="__codelineno-6-51" name="__codelineno-6-51"></a>            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mode</span> <span class="o">==</span> <span class="s2">"plain"</span><span class="p">:</span>
+</span><span id="__span-6-52"><a href="#__codelineno-6-52" id="__codelineno-6-52" name="__codelineno-6-52"></a>                <span class="k">return</span> <span class="mf">1.0</span>
+</span><span id="__span-6-53"><a href="#__codelineno-6-53" id="__codelineno-6-53" name="__codelineno-6-53"></a>            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mode</span> <span class="o">==</span> <span class="s2">"gate"</span><span class="p">:</span>
+</span><span id="__span-6-54"><a href="#__codelineno-6-54" id="__codelineno-6-54" name="__codelineno-6-54"></a>                <span class="k">return</span> <span class="mf">1.0</span> <span class="k">if</span> <span class="n">nis</span> <span class="o">&lt;=</span> <span class="n">CHI2</span> <span class="k">else</span> <span class="kc">None</span>
+</span><span id="__span-6-55"><a href="#__codelineno-6-55" id="__codelineno-6-55" name="__codelineno-6-55"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">level</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">memory</span> <span class="o">*</span> <span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">nis</span><span class="p">,</span> <span class="mf">100.0</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">level</span><span class="p">)</span>   <span class="c1"># slip level: near 1 when healthy</span>
+</span><span id="__span-6-56"><a href="#__codelineno-6-56" id="__codelineno-6-56" name="__codelineno-6-56"></a>            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">mode</span> <span class="o">==</span> <span class="s2">"soft"</span><span class="p">:</span>                                      <span class="c1"># never drop, only trust less</span>
+</span><span id="__span-6-57"><a href="#__codelineno-6-57" id="__codelineno-6-57" name="__codelineno-6-57"></a>                <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">nis</span> <span class="o">/</span> <span class="n">CHI2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">level</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
+</span><span id="__span-6-58"><a href="#__codelineno-6-58" id="__codelineno-6-58" name="__codelineno-6-58"></a>            <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">level</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="k">if</span> <span class="n">nis</span> <span class="o">&lt;=</span> <span class="n">CHI2</span> <span class="k">else</span> <span class="kc">None</span>
+</span><span id="__span-6-59"><a href="#__codelineno-6-59" id="__codelineno-6-59" name="__codelineno-6-59"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_correct</span><span class="p">(</span><span class="n">u</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">5</span><span class="p">])</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">*</span> <span class="n">y</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">Rn</span><span class="p">,</span> <span class="n">use</span><span class="p">)</span>
+</span><span id="__span-6-60"><a href="#__codelineno-6-60" id="__codelineno-6-60" name="__codelineno-6-60"></a>
+</span><span id="__span-6-61"><a href="#__codelineno-6-61" id="__codelineno-6-61" name="__codelineno-6-61"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">speed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">sigma</span><span class="p">):</span>
+</span><span id="__span-6-62"><a href="#__codelineno-6-62" id="__codelineno-6-62" name="__codelineno-6-62"></a><span class="w">        </span><span class="sd">"""Independent forward speed, for example LiDAR odometry over one scan interval."""</span>
+</span><span id="__span-6-63"><a href="#__codelineno-6-63" id="__codelineno-6-63" name="__codelineno-6-63"></a>        <span class="n">H</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">))</span>
+</span><span id="__span-6-64"><a href="#__codelineno-6-64" id="__codelineno-6-64" name="__codelineno-6-64"></a>        <span class="n">H</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span>
+</span><span id="__span-6-65"><a href="#__codelineno-6-65" id="__codelineno-6-65" name="__codelineno-6-65"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_correct</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">v</span><span class="p">]),</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">4</span><span class="p">],</span> <span class="n">H</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">sigma</span> <span class="o">**</span> <span class="mi">2</span><span class="p">]]),</span> <span class="k">lambda</span> <span class="n">nis</span><span class="p">:</span> <span class="mf">1.0</span><span class="p">)</span>
+</span></code></pre></div>
+<h2 id="vi-du-so-nguong-phat-hien-truot">32.3.2. Ví dụ số: ngưỡng phát hiện trượt</h2>
+<p>Xe chạy 0.3 m/s, <span class="arithmatex">\(\sigma_v=5\)</span> mm/s sau dự đoán.</p>
+<ol>
+<li><span class="arithmatex">\(R\)</span> mỗi bên: lăn <span class="arithmatex">\(10^{-5}\cdot0.006/0.02^2=1.5\cdot10^{-4}\)</span>, lượng tử <span class="arithmatex">\(0.78\cdot10^{-4}\)</span>, tổng <span class="arithmatex">\(2.28\cdot10^{-4}\)</span> (m/s)².</li>
+<li>Theo hướng <span class="arithmatex">\((1,1)/\sqrt2\)</span>: <span class="arithmatex">\(S=2.28\cdot10^{-4}+2\cdot(0.003^2+0.005^2)=2.96\cdot10^{-4}\)</span>.</li>
+<li>Hai bánh cùng nhanh hơn thân <span class="arithmatex">\(\Delta\)</span>: NIS <span class="arithmatex">\(=2\Delta^2/S\)</span>. Đạt 13.8 khi <span class="arithmatex">\(\Delta=45\)</span> mm/s, tức <strong>15 %</strong> tốc độ.</li>
+<li>Mức trượt vượt 2 khi NIS trung bình vượt 4: <span class="arithmatex">\(\Delta=24\)</span> mm/s, tức <strong>8 %</strong>.</li>
+</ol>
+<h2 id="ket-qua">32.3.3. Kết quả</h2>
+<p>60 s, 6 seed, 4 sự kiện: vướng gờ thảm 1 s, vệt nước dưới bánh trái 3 s, vướng 1 s, vướng 4 s.</p>
+<table>
+<thead>
+<tr>
+<th>Bộ ước lượng</th>
+<th>Chạy thường, ATE</th>
+<th>Có trượt, ATE</th>
+<th>RPE mỗi mét</th>
+<th>Góc cuối</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Euler, <span class="arithmatex">\(L\)</span> hình học</td>
+<td>2059 mm</td>
+<td>2155 mm</td>
+<td>540 mm</td>
+<td>145°</td>
+</tr>
+<tr>
+<td>+ RK2, gyro</td>
+<td>51</td>
+<td>209</td>
+<td>131</td>
+<td>0.7°</td>
+</tr>
+<tr>
+<td>+ ICR</td>
+<td><strong>25</strong></td>
+<td>195</td>
+<td>120</td>
+<td>0.7°</td>
+</tr>
+<tr>
+<td>EKF không cổng</td>
+<td>25</td>
+<td>242</td>
+<td>150</td>
+<td>18.7°</td>
+</tr>
+<tr>
+<td>EKF chỉ thổi phồng <span class="arithmatex">\(R\)</span>, không bỏ mẫu</td>
+<td>25</td>
+<td>154</td>
+<td>88</td>
+<td>1.3°</td>
+</tr>
+<tr>
+<td>EKF có cổng</td>
+<td>25</td>
+<td>92</td>
+<td>56</td>
+<td>1.3°</td>
+</tr>
+<tr>
+<td><strong>EKF cổng + mức trượt</strong></td>
+<td>25</td>
+<td><strong>87</strong></td>
+<td>49</td>
+<td>1.4°</td>
+</tr>
+<tr>
+<td>như trên, thêm LiDAR odometry 5 mm mỗi 0.1 s</td>
+<td>25</td>
+<td><strong>70</strong></td>
+<td>33</td>
+<td>1.4°</td>
+</tr>
+</tbody>
+</table>
+<p>Ba điều đáng nhớ:</p>
+<ul>
+<li>Khi không trượt bất thường, EKF <strong>không hơn</strong> odometry ICR. Giá trị của nó là lúc có sự cố.</li>
+<li>EKF không cổng tệ hơn không có EKF: cú trượt làm hỏng cả bias gyro, sai số ở lại mãi.</li>
+<li>Chỉ thổi phồng <span class="arithmatex">\(R\)</span> mà không bỏ mẫu thì kém cổng cứng. Mỗi mẫu sai vẫn kéo một chút, hàng trăm mẫu cộng lại.</li>
+</ul>
+<p><strong>Độ phức tạp</strong>: ma trận 7 × 7, khoảng 2500 phép nhân mỗi bước. <strong>Thất bại khi</strong> trượt thẳng kéo dài: đã đo, sau <strong>1.8 s</strong> cổng tự mở lại vì <span class="arithmatex">\(P_v\)</span> lớn dần, và bộ lọc tin rằng IMU mới là bên trôi. Hành vi này đúng về mặt thống kê. Muốn chịu được lâu hơn phải có thêm nguồn vận tốc, đó là việc của LiDAR.</p>
+<div class="admonition warning">
+<p class="admonition-title">Bẫy</p>
+<ul>
+<li><strong>Bỏ mẫu mà quên cho <span class="arithmatex">\(P\)</span> lớn lên.</strong> Bộ lọc sẽ khóa ngoài vĩnh viễn.</li>
+<li><strong>Học bias gyro khi đang trượt.</strong> Đo bias lúc đứng yên 2 s đầu, đặt <span class="arithmatex">\(\sigma_{b}\)</span> ban đầu nhỏ (<span class="arithmatex">\(3\cdot10^{-4}\)</span> rad/s).</li>
+<li><strong>IMU chưa có trong repo.</strong> Phải thêm phần cứng, chân I2C đã để dành (<a href="../../bai/repo-a-nang-cap/">bài 29.4</a>).</li>
+</ul>
+</div>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao so tốc độ bánh trước với bánh sau cùng bên <strong>không</strong> phát hiện được trượt trong hệ này?</summary>
+<p>Mỗi bánh có PID tốc độ riêng, nên bốn bánh đều giữ đúng tốc độ đặt dù thân xe đứng im. Chỉ cảm biến đo <strong>thân xe</strong> mới thấy. Với bánh Mecanum thì khác: bốn bánh có một ràng buộc thừa, xem <a href="../../bai/mecanum-hong-banh/">bài 33.3</a>.</p>
+</details>
+<details>
+<summary>Xe bị nhấc bánh lên quay tự do lúc đang đứng yên. Bộ lọc phản ứng ra sao?</summary>
+<p>Gia tốc kế báo 0, encoder nhảy lên 0.3 m/s: NIS khoảng 500, bị loại ngay. Có test cho tình huống này.</p>
+</details>
+

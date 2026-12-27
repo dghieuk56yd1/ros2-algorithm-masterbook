@@ -1,0 +1,278 @@
+<h1>10.2. Đồng bộ giờ, encoder và PWM đều nhịp</h1>
+<h2 id="tai-sao-can">10.2.1. Tại sao cần</h2>
+<p>ESP32 bật lên với đồng hồ bằng 0, máy tính ở giờ Unix. Message mang giờ sai vài chục ms là đủ để TF nội suy sai và SLAM nhòe. Ở tầng dưới, xung encoder tới bất cứ lúc nào và vòng PID phải chạy đều. Cả ba việc đều là một câu hỏi: <strong>con số này đo lúc nào, và sai bao nhiêu giây</strong>.</p>
+<h2 id="hinh-dung">10.2.2. Hình dung</h2>
+<p>Người ghi chép có đồng hồ chạy lệch. Cứ 10 s gọi điện hỏi giờ chuẩn để tính lại <strong>độ lệch</strong>, không vặn kim. Ghi việc gì thì ghi giờ lúc việc <strong>xảy ra</strong>, không phải lúc gửi thư.</p>
+<pre class="mermaid"><code>flowchart LR
+    subgraph hw["Phần cứng"]
+        direction TB
+        EN["xung encoder"] --&gt; IS["ISR hoặc PCNT&lt;br/&gt;đếm"]
+        PW["LEDC&lt;br/&gt;PWM 20 kHz"]
+    end
+    IS --&gt; CT["task 50 Hz&lt;br/&gt;đọc count + esp_timer"]
+    CT --&gt;|"duty"| PW
+    CT --&gt;|"state + stamp_us"| MR["task micro-ROS"]
+    OF["offset = giờ ROS - giờ ESP&lt;br/&gt;đo lại mỗi 10 s"] --&gt; MR
+    MR --&gt;|"header.stamp"| R["ROS 2"]</code></pre>
+<h2 id="giai-phau">10.2.3. Giải phẫu</h2>
+<p><strong>Bước 1: đo độ lệch.</strong> Kế thừa dẫn xuất ở <a href="../../bai/moc-thoi-gian/">bài 9.3 của chương LiDAR</a>: bốn mốc thời gian, sai số bằng nửa hiệu hai chiều trễ, tối đa nửa RTT. Client XRCE lưu <span class="arithmatex">\(\delta=\frac{(t_0+t_3)-(t_1+t_2)}2\)</span> (giờ client trừ giờ agent) và trả <span class="arithmatex">\(t_{ROS}=t_{ESP}-\delta\)</span>. Repo A gọi <code>rmw_uros_sync_session</code>, rồi đọc hai đồng hồ liền nhau để lưu một độ lệch duy nhất (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:221-229</code>).</p>
+<p><strong>Bước 2: trôi.</strong> Thạch anh lệch <span class="arithmatex">\(d\)</span> phần triệu thì sau <span class="arithmatex">\(T_s\)</span> giây từ lần đồng bộ cuối, giờ sai thêm <span class="arithmatex">\(d\cdot10^{-6}\,T_s\)</span>. Tổng sai số:</p>
+<div class="arithmatex">\[
+\boxed{\ \lvert\varepsilon\rvert\le\frac{\text{RTT}}2+d\cdot10^{-6}\,T_s\ }
+\]</div>
+<p>Đồng bộ dày hơn chỉ giảm số hạng sau. Khi số hạng đầu lớn hơn, đồng bộ nhiều lần rồi <strong>chọn lần có RTT nhỏ nhất</strong>. Đây cũng là cách bộ lọc đồng hồ của NTP làm. Lý do: gọi <span class="arithmatex">\(d_u,d_d\)</span> là trễ chiều lên và chiều về, không chiều nào nhanh hơn mức sàn <span class="arithmatex">\(d_{min}\)</span>. Sai số của một lần là <span class="arithmatex">\(\varepsilon=\frac{d_u-d_d}2\)</span>. Vì <span class="arithmatex">\(d_u=\text{RTT}-d_d\le\text{RTT}-d_{min}\)</span> và <span class="arithmatex">\(d_d\ge d_{min}\)</span>, cộng thêm trường hợp đổi vai hai chiều:</p>
+<div class="arithmatex">\[
+\boxed{\ \lvert\varepsilon\rvert\le\frac{\text{RTT}-2d_{min}}2\ }
+\]</div>
+<p>Sai số bị chặn bởi nửa phần <strong>thừa</strong> của RTT, không phải nửa RTT. Lần đo có RTT chạm sàn thì gần như chính xác. ∎ Trung bình thì ngược lại: nó trộn các lần tốt với những lần bị kẹt trong hàng đợi. Nếu bản thân hai mức sàn khác nhau (lên 2 ms, về 12 ms) thì còn lại sai số hệ thống <span class="arithmatex">\(\frac12(d_{min,u}-d_{min,d})\)</span> mà không cách chọn nào khử được.</p>
+<p><em>Khử luôn phần trôi.</em> Sau vài lần đồng bộ, nối các độ lệch <span class="arithmatex">\(\delta_k\)</span> tại giờ <span class="arithmatex">\(t_k\)</span> bằng một đường thẳng <span class="arithmatex">\(\delta(t)=a+b\,t\)</span>, bình phương tối thiểu với trọng số lớn cho lần có RTT sát sàn. <span class="arithmatex">\(b\)</span> chính là độ trôi của thạch anh, và giữa hai lần đồng bộ thì ngoại suy theo <span class="arithmatex">\(b\)</span> thay vì giữ nguyên <code>[Đề xuất mới - chưa có trong repo gốc]</code>. <code>rmw_uros_sync_session</code> không trả RTT, nhưng thời gian của chính lời gọi đó, đo bằng <code>esp_timer_get_time</code>, là một ước lượng dùng được.</p>
+<p><strong>Bước 3: gắn giờ ở đâu.</strong> Giờ phải lấy ngay lúc đo. Repo A ghi <code>stamp_us</code> trong task điều khiển, cùng dòng thời gian với phép đọc encoder (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:93,245</code>), rồi mới đổi sang giờ ROS lúc phát (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:232</code>). Nhờ vậy publish bị chặn 30 ms cũng không làm stamp sai. Chưa đồng bộ thì không phát gì cả (dòng 364): đúng, vì giờ 1970 còn tệ hơn không có dữ liệu.</p>
+<p><strong>Bước 4: đếm xung bằng ngắt.</strong> Mỗi cạnh gây một ngắt, ISR đọc hai chân và tra bảng 16 ô (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/encoders.cpp:18-32</code>). Các điều kiện để không mất xung:</p>
+<ul>
+<li>ISR nằm trong IRAM (<code>IRAM_ATTR</code>), đọc thanh ghi trực tiếp (dòng 11-14), không gọi hàm nằm trong flash.</li>
+<li>Phần cứng GPIO chỉ nhớ <strong>một</strong> ngắt chờ cho mỗi chân. Ngắt bị che lâu hơn <strong>một khoảng</strong> giữa hai cạnh thì bắt đầu mất xung.</li>
+<li><code>count_</code> là <code>int32_t</code> căn thẳng hàng: CPU 32 bit đọc nó trong một lệnh, không cần khóa. Số 64 bit hoặc struct thì <strong>cần</strong>.</li>
+<li>Hiệu tính bằng số học không dấu nên bộ đếm tràn vẫn đúng (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_quadrature.h:51-53</code>).</li>
+</ul>
+<p><strong>Bước 5: để phần cứng đếm.</strong> ESP32 có khối <strong>PCNT</strong>: đếm cạnh theo mức của chân kia, tức tự giải mã quadrature, có lọc xung nhiễu, không tốn CPU và không mất xung khi ngắt bị che. Bộ đếm chỉ 16 bit và về 0 khi chạm giới hạn, nên phải bật <code>accum_count</code> hoặc tự cộng dồn. <code>[Đề xuất mới - chưa có trong repo gốc]</code>: cả repo A dùng ngắt GPIO.</p>
+<p><strong>Bước 6: jitter của chu kỳ và phép chia cho <span class="arithmatex">\(T\)</span>.</strong> Tốc độ <span class="arithmatex">\(\omega=\frac{2\pi\,\Delta n}{N\,T}\)</span>. Vòng lặp thức dậy muộn <span class="arithmatex">\(\delta T\)</span> thì <span class="arithmatex">\(\Delta n\)</span> tăng theo đúng tỉ lệ. Nếu vẫn chia cho <span class="arithmatex">\(T\)</span> danh định:</p>
+<div class="arithmatex">\[
+\frac{\hat\omega-\omega}\omega=\frac{\delta T}T
+\]</div>
+<p>Chia cho thời gian <strong>đo được</strong> thì sai số này biến mất. Repo A làm đúng: <code>vTaskDelayUntil</code> giữ nhịp trung bình, <code>esp_timer_get_time</code> cho <span class="arithmatex">\(T\)</span> thật (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:91-108</code>). <code>vTaskDelay</code> thì không: nó cộng thêm thời gian tính vào mỗi chu kỳ và trôi dần. Sai số lượng tử của encoder là chuyện khác, xem <a href="../../bai/do-toc-do/">bài 8.3</a>.</p>
+<p><strong>Bước 7: PWM bằng LEDC.</strong> Bộ đếm <span class="arithmatex">\(b\)</span> bit chạy từ 0 tới <span class="arithmatex">\(2^b-1\)</span> trong mỗi chu kỳ PWM, xung nhịp nguồn 80 MHz:</p>
+<div class="arithmatex">\[
+\boxed{\ f_{pwm}\cdot2^b\le80\ \text{MHz}\ },\qquad \Delta_{duty}=2^{-b}
+\]</div>
+<p><span class="arithmatex">\(f_{pwm}\)</span> (Hz) là tần số PWM, <span class="arithmatex">\(\Delta_{duty}\)</span> là bước nhỏ nhất của duty (0 đến 1).</p>
+<p>Phần cứng tự tạo xung, nên jitter của CPU chỉ làm <strong>duty mới có hiệu lực muộn</strong>, không làm méo dạng xung. Repo A chặn cấu hình sai ngay lúc biên dịch bằng <code>static_assert</code> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/motor_driver.cpp:10-11</code>), kẹp duty, và đổi <code>NaN</code> thành 0 (dòng 48-60).</p>
+<p><strong>Bước 8: thời gian đáp ứng xấu nhất.</strong> Task điều khiển có thời gian tính <span class="arithmatex">\(C\)</span>, bị chặn tối đa <span class="arithmatex">\(B\)</span> bởi critical section dài nhất, bị ngắt <span class="arithmatex">\(j\)</span> (chu kỳ nhỏ nhất <span class="arithmatex">\(T_j\)</span>, dài <span class="arithmatex">\(C_j\)</span>) chen vào:</p>
+<div class="arithmatex">\[
+R=C+B+\sum_j\Big\lceil\frac R{T_j}\Big\rceil C_j
+\]</div>
+<p>Giải bằng lặp từ <span class="arithmatex">\(R=C\)</span>. Cần <span class="arithmatex">\(R\)</span> nhỏ hơn chu kỳ. Công thức chỉ ra hai việc nên làm: giữ critical section ngắn (<span class="arithmatex">\(B\)</span>) và ISR ngắn (<span class="arithmatex">\(C_j\)</span>).</p>
+<h2 id="ma-gia-va-code">10.2.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-26-1"><a href="#__codelineno-26-1" id="__codelineno-26-1" name="__codelineno-26-1"></a>ISR (IRAM):     đọc A, B từ thanh ghi ; count += bảng[prev, curr] ; không log, không float, không khóa
+</span><span id="__span-26-2"><a href="#__codelineno-26-2" id="__codelineno-26-2" name="__codelineno-26-2"></a>task 50 Hz:     vTaskDelayUntil ; now = esp_timer ; dt = now - prev
+</span><span id="__span-26-3"><a href="#__codelineno-26-3" id="__codelineno-26-3" name="__codelineno-26-3"></a>                delta = int32(count - prev_count) ; w = delta * 2 pi / (N dt)
+</span><span id="__span-26-4"><a href="#__codelineno-26-4" id="__codelineno-26-4" name="__codelineno-26-4"></a>                PID ; ledcWrite ; state.stamp_us = now ; critical section { shared = state }
+</span><span id="__span-26-5"><a href="#__codelineno-26-5" id="__codelineno-26-5" name="__codelineno-26-5"></a>task micro-ROS: mỗi 10 s: sync ; offset = epoch_nanos - esp_timer * 1000
+</span><span id="__span-26-6"><a href="#__codelineno-26-6" id="__codelineno-26-6" name="__codelineno-26-6"></a>                header.stamp = state.stamp_us * 1000 + offset
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="6:2"><input checked="checked" id="__tabbed_6_1" name="__tabbed_6" type="radio"/><input id="__tabbed_6_2" name="__tabbed_6" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_6_1">Lọc đồng hồ</label><label for="__tabbed_6_2">Mất xung khi ngắt bị che</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/perception_microros.py</span>
+<pre><span></span><code><span id="__span-27-1"><a href="#__codelineno-27-1" id="__codelineno-27-1" name="__codelineno-27-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">clock_offset</span><span class="p">(</span><span class="n">samples</span><span class="p">,</span> <span class="n">best</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+</span><span id="__span-27-2"><a href="#__codelineno-27-2" id="__codelineno-27-2" name="__codelineno-27-2"></a><span class="w">    </span><span class="sd">"""samples (n, 4): t0 sent, t1 received by the agent, t2 answered, t3 back. Offset = client clock - agent clock."""</span>
+</span><span id="__span-27-3"><a href="#__codelineno-27-3" id="__codelineno-27-3" name="__codelineno-27-3"></a>    <span class="n">t0</span><span class="p">,</span> <span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="n">t3</span> <span class="o">=</span> <span class="n">samples</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-27-4"><a href="#__codelineno-27-4" id="__codelineno-27-4" name="__codelineno-27-4"></a>    <span class="n">offset</span><span class="p">,</span> <span class="n">rtt</span> <span class="o">=</span> <span class="p">((</span><span class="n">t0</span> <span class="o">+</span> <span class="n">t3</span><span class="p">)</span> <span class="o">-</span> <span class="p">(</span><span class="n">t1</span> <span class="o">+</span> <span class="n">t2</span><span class="p">))</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="p">(</span><span class="n">t3</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span> <span class="o">-</span> <span class="p">(</span><span class="n">t2</span> <span class="o">-</span> <span class="n">t1</span><span class="p">)</span>
+</span><span id="__span-27-5"><a href="#__codelineno-27-5" id="__codelineno-27-5" name="__codelineno-27-5"></a>    <span class="n">k</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">argmin</span><span class="p">(</span><span class="n">rtt</span><span class="p">))</span>
+</span><span id="__span-27-6"><a href="#__codelineno-27-6" id="__codelineno-27-6" name="__codelineno-27-6"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">offset</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">rtt</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">t3</span><span class="p">[</span><span class="n">k</span><span class="p">])</span> <span class="k">if</span> <span class="n">best</span> <span class="k">else</span> <span class="p">(</span><span class="n">offset</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="n">rtt</span><span class="o">.</span><span class="n">mean</span><span class="p">(),</span> <span class="n">t3</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-27-7"><a href="#__codelineno-27-7" id="__codelineno-27-7" name="__codelineno-27-7"></a>
+</span><span id="__span-27-8"><a href="#__codelineno-27-8" id="__codelineno-27-8" name="__codelineno-27-8"></a>
+</span><span id="__span-27-9"><a href="#__codelineno-27-9" id="__codelineno-27-9" name="__codelineno-27-9"></a><span class="k">class</span><span class="w"> </span><span class="nc">ClockModel</span><span class="p">:</span>
+</span><span id="__span-27-10"><a href="#__codelineno-27-10" id="__codelineno-27-10" name="__codelineno-27-10"></a><span class="w">    </span><span class="sd">"""Offset + drift from the last syncs, weighted by how much each round trip exceeded the best one seen."""</span>
+</span><span id="__span-27-11"><a href="#__codelineno-27-11" id="__codelineno-27-11" name="__codelineno-27-11"></a>
+</span><span id="__span-27-12"><a href="#__codelineno-27-12" id="__codelineno-27-12" name="__codelineno-27-12"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">floor</span><span class="o">=</span><span class="mf">0.2e-3</span><span class="p">):</span>
+</span><span id="__span-27-13"><a href="#__codelineno-27-13" id="__codelineno-27-13" name="__codelineno-27-13"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">keep</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">floor</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">data</span> <span class="o">=</span> <span class="n">keep</span><span class="p">,</span> <span class="n">floor</span><span class="p">,</span> <span class="p">[]</span>
+</span><span id="__span-27-14"><a href="#__codelineno-27-14" id="__codelineno-27-14" name="__codelineno-27-14"></a>
+</span><span id="__span-27-15"><a href="#__codelineno-27-15" id="__codelineno-27-15" name="__codelineno-27-15"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">rtt</span><span class="p">,</span> <span class="n">t</span><span class="p">):</span>
+</span><span id="__span-27-16"><a href="#__codelineno-27-16" id="__codelineno-27-16" name="__codelineno-27-16"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">data</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">data</span> <span class="o">+</span> <span class="p">[(</span><span class="n">t</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">rtt</span><span class="p">)])[</span><span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">keep</span><span class="p">:]</span>
+</span><span id="__span-27-17"><a href="#__codelineno-27-17" id="__codelineno-27-17" name="__codelineno-27-17"></a>
+</span><span id="__span-27-18"><a href="#__codelineno-27-18" id="__codelineno-27-18" name="__codelineno-27-18"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">offset</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">t</span><span class="p">):</span>
+</span><span id="__span-27-19"><a href="#__codelineno-27-19" id="__codelineno-27-19" name="__codelineno-27-19"></a>        <span class="n">T</span><span class="p">,</span> <span class="n">o</span><span class="p">,</span> <span class="n">rtt</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">data</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-27-20"><a href="#__codelineno-27-20" id="__codelineno-27-20" name="__codelineno-27-20"></a>        <span class="n">w</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">floor</span> <span class="o">+</span> <span class="p">(</span><span class="n">rtt</span> <span class="o">-</span> <span class="n">rtt</span><span class="o">.</span><span class="n">min</span><span class="p">())</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>            <span class="c1"># error is at most half of the excess</span>
+</span><span id="__span-27-21"><a href="#__codelineno-27-21" id="__codelineno-27-21" name="__codelineno-27-21"></a>        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">T</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">3</span><span class="p">:</span>
+</span><span id="__span-27-22"><a href="#__codelineno-27-22" id="__codelineno-27-22" name="__codelineno-27-22"></a>            <span class="k">return</span> <span class="n">o</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">w</span><span class="p">)]</span>
+</span><span id="__span-27-23"><a href="#__codelineno-27-23" id="__codelineno-27-23" name="__codelineno-27-23"></a>        <span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">T</span><span class="p">)),</span> <span class="n">T</span> <span class="o">-</span> <span class="n">T</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]])</span> <span class="o">*</span> <span class="n">w</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span>
+</span><span id="__span-27-24"><a href="#__codelineno-27-24" id="__codelineno-27-24" name="__codelineno-27-24"></a>        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">o</span> <span class="o">*</span> <span class="n">w</span><span class="p">,</span> <span class="n">rcond</span><span class="o">=</span><span class="kc">None</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-27-25"><a href="#__codelineno-27-25" id="__codelineno-27-25" name="__codelineno-27-25"></a>        <span class="k">return</span> <span class="n">a</span> <span class="o">+</span> <span class="n">b</span> <span class="o">*</span> <span class="p">(</span><span class="n">t</span> <span class="o">-</span> <span class="n">T</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/perception_microros.py</span>
+<pre><span></span><code><span id="__span-28-1"><a href="#__codelineno-28-1" id="__codelineno-28-1" name="__codelineno-28-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">count_edges</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">step</span><span class="p">,</span> <span class="n">p_block</span><span class="p">,</span> <span class="n">block</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">latched</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+</span><span id="__span-28-2"><a href="#__codelineno-28-2" id="__codelineno-28-2" name="__codelineno-28-2"></a><span class="w">    </span><span class="sd">"""Edges every `step` s hit a CPU that sometimes masks interrupts for `block` s. Returns the share lost.</span>
+</span><span id="__span-28-3"><a href="#__codelineno-28-3" id="__codelineno-28-3" name="__codelineno-28-3"></a>
+</span><span id="__span-28-4"><a href="#__codelineno-28-4" id="__codelineno-28-4" name="__codelineno-28-4"></a><span class="sd">    A GPIO interrupt remembers one pending edge per pin (latched = 1); a hardware counter loses none.</span>
+</span><span id="__span-28-5"><a href="#__codelineno-28-5" id="__codelineno-28-5" name="__codelineno-28-5"></a><span class="sd">    """</span>
+</span><span id="__span-28-6"><a href="#__codelineno-28-6" id="__codelineno-28-6" name="__codelineno-28-6"></a>    <span class="n">free_at</span><span class="p">,</span> <span class="n">pending</span><span class="p">,</span> <span class="n">lost</span><span class="p">,</span> <span class="n">t</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span>
+</span><span id="__span-28-7"><a href="#__codelineno-28-7" id="__codelineno-28-7" name="__codelineno-28-7"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+</span><span id="__span-28-8"><a href="#__codelineno-28-8" id="__codelineno-28-8" name="__codelineno-28-8"></a>        <span class="n">t</span> <span class="o">+=</span> <span class="n">step</span>
+</span><span id="__span-28-9"><a href="#__codelineno-28-9" id="__codelineno-28-9" name="__codelineno-28-9"></a>        <span class="k">if</span> <span class="n">t</span> <span class="o">&gt;=</span> <span class="n">free_at</span><span class="p">:</span>
+</span><span id="__span-28-10"><a href="#__codelineno-28-10" id="__codelineno-28-10" name="__codelineno-28-10"></a>            <span class="n">pending</span> <span class="o">=</span> <span class="mi">0</span>
+</span><span id="__span-28-11"><a href="#__codelineno-28-11" id="__codelineno-28-11" name="__codelineno-28-11"></a>            <span class="k">if</span> <span class="n">rng</span><span class="o">.</span><span class="n">random</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">p_block</span><span class="p">:</span>
+</span><span id="__span-28-12"><a href="#__codelineno-28-12" id="__codelineno-28-12" name="__codelineno-28-12"></a>                <span class="n">free_at</span> <span class="o">=</span> <span class="n">t</span> <span class="o">+</span> <span class="n">block</span>
+</span><span id="__span-28-13"><a href="#__codelineno-28-13" id="__codelineno-28-13" name="__codelineno-28-13"></a>        <span class="k">elif</span> <span class="n">pending</span> <span class="o">&lt;</span> <span class="n">latched</span><span class="p">:</span>
+</span><span id="__span-28-14"><a href="#__codelineno-28-14" id="__codelineno-28-14" name="__codelineno-28-14"></a>            <span class="n">pending</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-28-15"><a href="#__codelineno-28-15" id="__codelineno-28-15" name="__codelineno-28-15"></a>        <span class="k">else</span><span class="p">:</span>
+</span><span id="__span-28-16"><a href="#__codelineno-28-16" id="__codelineno-28-16" name="__codelineno-28-16"></a>            <span class="n">lost</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-28-17"><a href="#__codelineno-28-17" id="__codelineno-28-17" name="__codelineno-28-17"></a>    <span class="k">return</span> <span class="n">lost</span> <span class="o">/</span> <span class="n">n</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Repo A</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chu kỳ đồng bộ giờ</td>
+<td>10 s; 1 s khi vừa hỏng</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:63</code></td>
+</tr>
+<tr>
+<td>Tần số PID</td>
+<td>50 Hz</td>
+<td>Phải nhanh hơn 5 đến 10 lần động cơ</td>
+</tr>
+<tr>
+<td>PWM</td>
+<td>20 kHz, 10 bit</td>
+<td>Trên ngưỡng nghe, bước 0.1 %</td>
+</tr>
+<tr>
+<td>Ưu tiên</td>
+<td>điều khiển 10, micro-ROS 5, LiDAR 4</td>
+<td>Càng cần đúng giờ càng cao</td>
+</tr>
+<tr>
+<td>Tiết kiệm điện Wi-Fi</td>
+<td>tắt (<code>WiFi.setSleep(false)</code>)</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/main.cpp:128</code>; bật thì gói đến bị giữ lại chờ lần thức kế tiếp</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Độ phức tạp.</strong> ISR <span class="arithmatex">\(O(1)\)</span>; tải CPU bằng số cạnh mỗi giây nhân thời gian mỗi ngắt.</p>
+<p><strong>Điều kiện thất bại</strong>: encoder độ phân giải cao trên trục động cơ (chưa qua hộp số) đếm bằng ngắt; ghi flash khi đang chạy (che ngắt hàng ms); đường mạng bất đối xứng.</p>
+<h2 id="vi-du-so">10.2.5. Ví dụ số</h2>
+<p><strong>Sai giờ.</strong> RTT 6 ms (giả định), thạch anh 50 ppm, đồng bộ mỗi 10 s: <span class="arithmatex">\(\lvert\varepsilon\rvert\le3+0.5=3.5\)</span> ms. RTT áp đảo, nên đồng bộ mỗi 1 s chỉ cải thiện còn 3.05 ms. Xe quay 0.4 rad/s, tia LiDAR 3 m:</p>
+<table>
+<thead>
+<tr>
+<th>Stamp muộn</th>
+<th>Lệch góc</th>
+<th>Lệch ở 3 m</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>5 ms</td>
+<td>0.11°</td>
+<td>6 mm</td>
+</tr>
+<tr>
+<td>30 ms (gắn giờ sau khi publish bị chặn)</td>
+<td>0.69°</td>
+<td>36 mm</td>
+</tr>
+<tr>
+<td>100 ms</td>
+<td>2.29°</td>
+<td>120 mm</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Bốn cách ước lượng độ lệch giờ.</strong> Mô phỏng 20 lần, mỗi lần 10 phút: trễ mỗi chiều 1 ms cộng phần mũ trung bình 2 ms, 5 % số gói bị kẹt thêm 20 đến 80 ms, thạch anh trôi 30 ppm, đồng bộ mỗi 10 s. Sai số tính ngay <strong>trước</strong> lần đồng bộ kế tiếp, lúc tệ nhất:</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Trung vị</th>
+<th>95 % dưới</th>
+<th>Tệ nhất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một lần trao đổi (repo A)</td>
+<td>0.82 ms</td>
+<td><strong>22.2 ms</strong></td>
+<td>39.7 ms</td>
+</tr>
+<tr>
+<td>Trung bình 8 lần</td>
+<td>1.24 ms</td>
+<td>5.9 ms</td>
+<td>12.8 ms</td>
+</tr>
+<tr>
+<td>Chọn RTT nhỏ nhất trong 8</td>
+<td>0.33 ms</td>
+<td>0.9 ms</td>
+<td>1.6 ms</td>
+</tr>
+<tr>
+<td>Như trên, thêm đường thẳng qua 8 lần đồng bộ</td>
+<td><strong>0.13 ms</strong></td>
+<td>0.4 ms</td>
+<td>0.9 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Trung vị của cách đầu trông ổn. Nhưng cứ 20 lần đồng bộ thì một lần để lại sai số hơn 20 ms suốt 10 giây, và trong 10 giây đó mọi stamp của <code>/odom</code> đều lệch. Tám lần trao đổi tốn khoảng <span class="arithmatex">\(8\cdot7=56\)</span> ms mỗi 10 s.</p>
+<p><strong>Tải ngắt của repo A.</strong> 200 xung mỗi vòng bánh, một kênh, ngắt cả hai cạnh: 400 cạnh/vòng. Ở 0.2 m/s: <span class="arithmatex">\(\omega=0.2/0.055=3.64\)</span> rad/s, <span class="arithmatex">\(3.64/2\pi\cdot400=232\)</span> ngắt/s mỗi bánh. Ở tốc độ lớn nhất 15 rad/s, dùng đủ hai kênh và hai bánh: 3820 ngắt/s. Giả định 3 µs mỗi ngắt (chưa đo): 1.1 % CPU.</p>
+<p><strong>Khi nào mất xung</strong> (mô phỏng, ngắt bị che ngẫu nhiên 0.1 % số lần):</p>
+<table>
+<thead>
+<tr>
+<th>Encoder</th>
+<th>Khoảng giữa hai cạnh</th>
+<th>Che 100 µs</th>
+<th>Che 2 ms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bánh, 143 vòng/phút, 200 xung ×4</td>
+<td>524 µs</td>
+<td>0 %</td>
+<td>0.2 %</td>
+</tr>
+<tr>
+<td>Trục động cơ, 6000 vòng/phút, 500 xung ×4</td>
+<td>5 µs</td>
+<td>1.8 %</td>
+<td><strong>32 %</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Hàng đầu: ngắt GPIO là đủ, repo A chọn đúng. Hàng sau: bắt buộc PCNT.</p>
+<p><strong>Jitter.</strong> PID 50 Hz, thức muộn 1 ms, chia cho <span class="arithmatex">\(T\)</span> danh định: tốc độ sai 5 %. PID tưởng xe chạy nhanh hơn và giảm ga sai. Muộn 50 µs: 0.25 %, không đáng kể.</p>
+<p><strong>LEDC.</strong> 20 kHz × <span class="arithmatex">\(2^{10}\)</span> = 20.5 MHz, đạt. 11 bit: 41 MHz, đạt. 12 bit: 81.9 MHz, <strong>không thể</strong>. 1 kHz cho phép 16 bit.</p>
+<p><strong>Đáp ứng xấu nhất</strong>, số giả định: <span class="arithmatex">\(C=200\)</span> µs, <span class="arithmatex">\(B=10\)</span> µs, ngắt encoder 3 µs mỗi 262 µs. Lặp: <span class="arithmatex">\(R=210\to210+\lceil210/262\rceil\cdot3=213\to213\)</span>. Task xong sau 0.21 ms trong chu kỳ 20 ms.</p>
+<h2 id="bay-hay-gap">10.2.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Dùng <code>rmw_uros_epoch_nanos()</code> lúc publish làm stamp.</strong> Đó là giờ gửi, không phải giờ đo.</li>
+<li><strong>Quên <code>header.stamp</code> khi chưa đồng bộ.</strong> Giờ bằng 0: TF, <code>message_filters</code> và Nav2 lặng lẽ bỏ mọi message.</li>
+<li><strong>Đếm số lần ISR gặp chuyển trạng thái cấm rồi không nhìn.</strong> Repo A đếm <code>errors_</code> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/encoders.cpp:29-31</code>) và in ra: số này tăng là đang mất xung hoặc dây nhiễu.</li>
+<li><strong>Chế độ một kênh.</strong> Chiều quay lấy từ <strong>lệnh</strong>, không phải từ encoder. Bị đẩy lùi khi lệnh tiến thì odometry cộng sai dấu.</li>
+<li><strong>Critical section dài.</strong> <code>portENTER_CRITICAL</code> tắt ngắt trên core đó. Không <code>printf</code>, không tính toán bên trong.</li>
+<li><strong><code>pulseIn</code> trong vòng chính.</strong> Firmware repo C chờ sonar tới 15 ms (<code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:85-89</code>). Tác giả bù bằng cách tính bước servo theo thời gian thật. Với PID thì không chấp nhận được.</li>
+</ul>
+<h2 id="tu-kiem-tra">10.2.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Mạng có chiều lên 2 ms, chiều về 12 ms. Độ lệch giờ ước lượng sai bao nhiêu? Trung bình 100 lần có hết sai không?</summary>
+<p>Sai <span class="arithmatex">\((d_u-d_d)/2=-5\)</span> ms. Không: đây là sai số hệ thống, trung bình chỉ khử phần ngẫu nhiên.</p>
+</details>
+<details>
+<summary>2. Muốn PWM 25 kHz. Độ phân giải lớn nhất?</summary>
+<p><span class="arithmatex">\(80\cdot10^6/25\cdot10^3=3200\)</span>, <span class="arithmatex">\(\log_2 3200=11.6\)</span>: 11 bit, bước 0.05 %.</p>
+</details>
+<details>
+<summary>3. PCNT 16 bit, encoder 2000 xung/vòng ×4, động cơ 3000 vòng/phút. Phải đọc nhanh nhất bao lâu một lần để hiệu 16 bit có dấu không nhập nhằng?</summary>
+<p><span class="arithmatex">\(2000\cdot4\cdot50=400\,000\)</span> đếm/s. Hiệu có dấu tới 32 767: <span class="arithmatex">\(32767/400000=82\)</span> ms. Vòng 50 Hz (20 ms) là đủ.</p>
+</details>
+<details>
+<summary>4. Bốn lần trao đổi giờ có RTT 6, 31, 5 và 12 ms. Mỗi chiều không thể nhanh hơn 2 ms. Dùng lần nào, sai tối đa bao nhiêu?</summary>
+<p>Lần thứ ba: <span class="arithmatex">\(\lvert\varepsilon\rvert\le(5-2\cdot2)/2=0.5\)</span> ms. Lần 31 ms có thể sai tới 13.5 ms. Lấy trung bình cả bốn là để lần tệ nhất kéo kết quả đi.</p>
+</details>
+

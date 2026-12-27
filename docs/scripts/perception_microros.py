@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chapter 06: camera model and calibration, PnP + RANSAC, visual servoing, 6D pose filtering, micro-ROS framing.
+"""Chapters 10 and 21: camera model and calibration, PnP + RANSAC, visual servoing, 6D pose filtering, micro-ROS framing.
 
 Run from the repo root to print every number used in the chapter (about 1.5 min):
     python3 docs/scripts/perception_microros.py
@@ -563,7 +563,7 @@ def board_views(rng, n, noise=0.2, tilt=0.6):
 
 
 def show_camera():
-    print("06.1 camera of repo C: 640 x 480, f = 764 px")
+    print("21.1 camera of repo C: 640 x 480, f = 764 px")
     print(f"  field of view {2 * math.degrees(math.atan(320 / 764)):.1f} x {2 * math.degrees(math.atan(240 / 764)):.1f} deg; "
           f"1 px at 0.3 m = {1e3 * 0.3 / 764:.2f} mm")
     P = np.array([[0.05, -0.03, 0.30]])
@@ -583,7 +583,7 @@ def show_camera():
 
 
 def show_zhang():
-    print("06.1 Zhang calibration, 9 x 6 corners of 25 mm, 0.2 px of noise; truth f 764 764, c 319.5 239.5, k -0.30 0.10")
+    print("21.1 Zhang calibration, 9 x 6 corners of 25 mm, 0.2 px of noise; truth f 764 764, c 319.5 239.5, k -0.30 0.10")
     for n, tilt in ((3, 0.6), (10, 0.6), (25, 0.6), (10, 0.1)):
         b, views = board_views(np.random.default_rng(1), n, tilt=tilt)
         try:
@@ -614,7 +614,7 @@ def pose_error(T, ref=T_OBJ):
 
 
 def show_pnp(trials=60):
-    print("06.2 PnP on a 10 cm object at 0.35 m, median of", trials, "trials")
+    print("21.2 PnP on a 10 cm object at 0.35 m, median of", trials, "trials")
     f = K_CAM[0, 0]
     for n in (6, 10, 30, 100):
         out = []
@@ -655,7 +655,7 @@ def flipped(T):
 
 
 def show_p3p():
-    print("06.2 P3P: how many poses put 3 points exactly on their rays? 2000 random triplets")
+    print("21.2 P3P: how many poses put 3 points exactly on their rays? 2000 random triplets")
     count, miss = np.zeros(5, int), 0
     for k in range(2000):
         rng = np.random.default_rng(k)
@@ -665,7 +665,7 @@ def show_p3p():
         count[len(sol)] += 1
         miss += not sol or min(pose_error(T)[1] for T in sol) > 0.1
     print("  number of poses 0..4:", count.tolist(), "; the true one is missing in", miss)
-    print("06.2 RANSAC with P3P against EPnP samples, 50 points, 0.5 px")
+    print("21.2 RANSAC with P3P against EPnP samples, 50 points, 0.5 px")
     f = K_CAM[0, 0]
     for share in (0.2, 0.4, 0.6, 0.8):
         row = []
@@ -686,7 +686,7 @@ def show_p3p():
         if share > 0.5:
             row.append(f"s = 6 would need {math.log(0.01) / math.log(1 - (1 - share) ** 6):.0f} tries")
         print(f"  {100 * share:2.0f} % wrong: " + " | ".join(row))
-    print("06.2 where the error goes: 30 points in a 10 cm cube, 0.5 px, 400 trials")
+    print("21.2 where the error goes: 30 points in a 10 cm cube, 0.5 px, 400 trials")
     e, r = [], []
     for k in range(400):
         rng = np.random.default_rng(k)
@@ -700,7 +700,7 @@ def show_p3p():
 
 
 def show_flat(trials=200):
-    print("06.2 flat marker, 4 corners, 0.3 px noise: how often does the wrong tilt fit better?")
+    print("21.2 flat marker, 4 corners, 0.3 px noise: how often does the wrong tilt fit better?")
     for size, dist, tilt in ((0.04, 0.5, 10), (0.04, 0.5, 20), (0.04, 0.5, 40), (0.04, 0.8, 20), (0.08, 0.3, 10), (0.08, 0.3, 40)):
         X = SQUARE * (size / 0.08)
         T = make(rot_exp(np.array([math.pi, 0, 0])) @ rot_exp(np.array([0, math.radians(tilt), 0])), [0.0, 0.0, dist])
@@ -726,7 +726,7 @@ GOAL = make(np.eye(3), [0.0, 0.0, -0.30])                       # camera 0.30 m 
 
 
 def show_servo():
-    print("06.4 four corners of an 80 mm square, goal 0.30 m in front of it")
+    print("21.4 four corners of an 80 mm square, goal 0.30 m in front of it")
     starts = {"30 deg tilt, 10 cm off": make(rot_exp(np.array([0.0, 0.5, 0.2])), [-0.20, 0.05, -0.42]),
               "120 deg about the axis": make(rot_exp(np.array([0, 0, math.radians(120)])), [0, 0, -0.30]),
               "180 deg about the axis": make(rot_exp(np.array([0, 0, math.pi - 1e-6])), [0, 0, -0.30]),
@@ -798,7 +798,7 @@ def pose_stream(rng, n=300, flip=0.05, wild=0.03, sigma=(math.radians(2.0), 0.00
 
 
 def show_filter():
-    print("06.5 depth + mask -> pose, box 100 x 40 mm at 0.35 m, 3 mm depth noise")
+    print("21.5 depth + mask -> pose, box 100 x 40 mm at 0.35 m, 3 mm depth noise")
     T = make(rot_exp(np.array([2.7, 0.2, 0.3])), [0.02, -0.01, 0.35])
     if T[2, 2] > 0:
         T = make(T[:3, :3] @ rot_exp(np.array([math.pi, 0, 0])), T[:3, 3])
@@ -811,7 +811,7 @@ def show_filter():
             plain.append(1e3 * abs(depth[mask & (depth > 0)].mean() - T[2, 3]))
         print("  %-12s: normal off by %.2f deg, centre by %.2f mm" % (label, *np.median(errs, axis=0)) +
               (f"; plain mean depth over the mask is off by {np.median(plain):.1f} mm" if shrink == 0 else ""))
-    print("06.5 pose stream at 30 Hz, noise 2 deg and 4 mm, 5 % flips, 3 % wild poses, 10 s")
+    print("21.5 pose stream at 30 Hz, noise 2 deg and 4 mm, 5 % flips, 3 % wild poses, 10 s")
     raw, filt, mean = [], [], []
     for k in range(20):
         rng, pf, avg = np.random.default_rng(k), PoseFilter(math.radians(2.0), 0.004), None
@@ -837,7 +837,7 @@ def show_filter():
 
 
 def show_moving():
-    print("06.5 object on a conveyor, 30 Hz, 4 mm noise per axis, position error along the belt after 2 s")
+    print("21.5 object on a conveyor, 30 Hz, 4 mm noise per axis, position error along the belt after 2 s")
     dt, sigma = 1 / 30, 0.004
     rho = 0.005 ** 2 * dt / sigma ** 2
     G = (-rho + math.sqrt(rho ** 2 + 4 * rho)) / 2
@@ -862,7 +862,7 @@ def show_moving():
         print(f"  {v:.2f} m/s: constant pose lags {-1e3 * np.mean(still):5.1f} mm (formula {1e3 * v * dt * (1 - G) / G:5.1f}), "
               f"{100 * rejected / len(still):4.1f} % gated; rms {rms[0]:5.1f} mm, with velocity {rms[1]:4.1f} mm; "
               f"at the present time, image 60 ms old: {rms[2]:5.1f} and {rms[3]:4.1f} mm")
-    print("06.5 symmetric objects: residual of the same pose reported in another way")
+    print("21.5 symmetric objects: residual of the same pose reported in another way")
     R = rot_exp(np.array([0.3, -0.2, 0.5]))
     for name, folds, turn in (("box, long axis flipped", 2, math.pi), ("square marker, quarter turn", 4, math.pi / 2),
                               ("bottle, turned by 73 deg", 0, math.radians(73))):
@@ -888,7 +888,7 @@ def packets(cdr, mtu=MTU):
 
 
 def show_link():
-    print("06.6 serial frame of Micro XRCE-DDS")
+    print("10.1 serial frame of Micro XRCE-DDS")
     f = frame(bytes([0x80, 0x00, 0x7E, 0x7D]))
     print(f"  payload 80 00 7E 7D -> {f.hex(' ')}; CRC of '123456789' = 0x{crc16(b'123456789'):04X}")
     print(f"  period of the CRC generator: {crc_period()} bits; the largest payload has {8 * 512} bits")
@@ -921,7 +921,7 @@ def wifi_exchange(rng, t, offset, processing=0.2e-3, base=1e-3, tail=2e-3, spike
 
 
 def show_clock():
-    print("06.7 clock sync over simulated Wi-Fi: 1 ms + exp(2 ms) each way, 5 % spikes of 20 to 80 ms, drift 30 ppm, every 10 s")
+    print("10.2 clock sync over simulated Wi-Fi: 1 ms + exp(2 ms) each way, 5 % spikes of 20 to 80 ms, drift 30 ppm, every 10 s")
     one, mean, best, line = [], [], [], []
     for k in range(20):
         rng, model = np.random.default_rng(k), ClockModel()
@@ -941,7 +941,7 @@ def show_clock():
 
 
 def show_isr():
-    print("06.7 encoder interrupts, repo A: 200 pulses per turn, one channel, both edges")
+    print("10.2 encoder interrupts, repo A: 200 pulses per turn, one channel, both edges")
     for w in (3.64, 15.0):
         e = w / (2 * math.pi) * 400
         print(f"  wheel {w:5.2f} rad/s: {e:5.0f} edges/s, one every {1e6 / e:6.0f} us; two wheels in x4: {4 * e:.0f} interrupts/s, "

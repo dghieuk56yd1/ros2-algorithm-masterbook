@@ -1,0 +1,114 @@
+<h1>24.5. sensor: con số cảm biến trả về là gì</h1>
+<h2 id="tai-sao-can">24.5.1. Tại sao cần</h2>
+<p>Cảm biến MuJoCo là <strong>sự thật</strong> tính từ trạng thái, gom vào một mảng <code>sensordata</code>. Nó sạch, đúng giờ và không lệch, tức là không giống cảm biến thật. Phần này nói chính xác mỗi con số đo gì và trong frame nào, phần làm bẩn nó ở <a href="../../bai/do-nhieu/">bài 27.4</a>.</p>
+<h2 id="hinh-dung">24.5.2. Hình dung</h2>
+<p>Một bảng đồng hồ dán lên các site. Mỗi lần gọi <code>mj_forward</code> hoặc <code>mj_step</code>, kim được cập nhật. Đọc đồng hồ bằng tên, đừng nhớ số thứ tự.</p>
+<pre class="mermaid"><code>flowchart LR
+    S["qpos, qvel, act"] --&gt; P1["pha vị trí&lt;br/&gt;jointpos, framepos, rangefinder"]
+    P1 --&gt; P2["pha vận tốc&lt;br/&gt;jointvel, gyro"]
+    P2 --&gt; P3["pha gia tốc&lt;br/&gt;accelerometer, force, torque, touch"]
+    P3 --&gt; D["sensordata"]</code></pre>
+<h2 id="giai-phau">24.5.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Thẻ</th>
+<th>Số</th>
+<th>Đơn vị</th>
+<th>Đo gì, trong frame nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>jointpos</code>, <code>jointvel</code></td>
+<td>1</td>
+<td>rad, rad/s</td>
+<td>trạng thái khớp, chưa lượng tử hóa</td>
+</tr>
+<tr>
+<td><code>gyro</code></td>
+<td>3</td>
+<td>rad/s</td>
+<td>vận tốc góc trong <strong>frame của site</strong></td>
+</tr>
+<tr>
+<td><code>accelerometer</code></td>
+<td>3</td>
+<td>m/s²</td>
+<td><strong>lực riêng</strong> <span class="arithmatex">\(\mathbf R^\top(\mathbf a-\mathbf g)\)</span>: đứng yên đọc <span class="arithmatex">\(+9.81\)</span> theo trục hướng lên</td>
+</tr>
+<tr>
+<td><code>framepos</code>, <code>framequat</code></td>
+<td>3, 4</td>
+<td>m, –</td>
+<td>pose của body, geom, site hoặc camera trong thế giới (hoặc <code>reftype</code>)</td>
+</tr>
+<tr>
+<td><code>force</code>, <code>torque</code></td>
+<td>3 + 3</td>
+<td>N, N·m</td>
+<td>lực tương tác giữa body chứa site và body cha, trong frame của site</td>
+</tr>
+<tr>
+<td><code>rangefinder</code></td>
+<td>1</td>
+<td>m</td>
+<td>khoảng cách theo <span class="arithmatex">\(+z\)</span> của site, <span class="arithmatex">\(-1\)</span> nếu không trúng gì</td>
+</tr>
+<tr>
+<td><code>touch</code></td>
+<td>1</td>
+<td>N</td>
+<td>tổng lực pháp tuyến của các tiếp xúc trong thể tích site</td>
+</tr>
+</tbody>
+</table>
+<p><code>noise="0.01"</code> trên một cảm biến <strong>không tự thêm nhiễu</strong> ở các bản hiện nay, nó chỉ là con số mang theo cho chương trình đọc. <code>cutoff</code> thì cắt giá trị thật sự.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_urdf2mjcf.py</span>
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a><span class="n">SENSOR_XML</span> <span class="o">=</span> <span class="s2">"""&lt;mujoco&gt;&lt;option integrator="implicitfast"/&gt;</span>
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a><span class="s2">  &lt;worldbody&gt;&lt;geom name="wall" type="box" pos="1.05 0 0.5" size="0.05 1 0.5"/&gt;</span>
+</span><span id="__span-6-3"><a href="#__codelineno-6-3" id="__codelineno-6-3" name="__codelineno-6-3"></a><span class="s2">    &lt;body name="cart" pos="0 0 0.3"&gt;&lt;joint name="x" type="slide" axis="1 0 0"/&gt;</span>
+</span><span id="__span-6-4"><a href="#__codelineno-6-4" id="__codelineno-6-4" name="__codelineno-6-4"></a><span class="s2">      &lt;geom name="cart" type="box" size="0.1 0.1 0.05" mass="2"/&gt;</span>
+</span><span id="__span-6-5"><a href="#__codelineno-6-5" id="__codelineno-6-5" name="__codelineno-6-5"></a><span class="s2">      &lt;site name="imu"/&gt;&lt;site name="eye" pos="0.1 0 0" zaxis="1 0 0"/&gt;</span>
+</span><span id="__span-6-6"><a href="#__codelineno-6-6" id="__codelineno-6-6" name="__codelineno-6-6"></a><span class="s2">      &lt;body name="mast" pos="0 0 0.05"&gt;&lt;geom name="mast" type="capsule" fromto="0 0 0 0 0 0.2" size="0.01" mass="0.5"/&gt;</span>
+</span><span id="__span-6-7"><a href="#__codelineno-6-7" id="__codelineno-6-7" name="__codelineno-6-7"></a><span class="s2">        &lt;site name="flange"/&gt;&lt;/body&gt;</span>
+</span><span id="__span-6-8"><a href="#__codelineno-6-8" id="__codelineno-6-8" name="__codelineno-6-8"></a><span class="s2">    &lt;/body&gt;&lt;/worldbody&gt;</span>
+</span><span id="__span-6-9"><a href="#__codelineno-6-9" id="__codelineno-6-9" name="__codelineno-6-9"></a><span class="s2">  &lt;actuator&gt;&lt;motor name="push" joint="x"/&gt;&lt;/actuator&gt;</span>
+</span><span id="__span-6-10"><a href="#__codelineno-6-10" id="__codelineno-6-10" name="__codelineno-6-10"></a><span class="s2">  &lt;sensor&gt;&lt;accelerometer name="accel" site="imu"/&gt;&lt;gyro name="gyro" site="imu"/&gt;</span>
+</span><span id="__span-6-11"><a href="#__codelineno-6-11" id="__codelineno-6-11" name="__codelineno-6-11"></a><span class="s2">    &lt;framepos name="pos" objtype="site" objname="eye"/&gt;&lt;rangefinder name="range" site="eye"/&gt;</span>
+</span><span id="__span-6-12"><a href="#__codelineno-6-12" id="__codelineno-6-12" name="__codelineno-6-12"></a><span class="s2">    &lt;force name="force" site="flange"/&gt;&lt;torque name="torque" site="flange"/&gt;</span>
+</span><span id="__span-6-13"><a href="#__codelineno-6-13" id="__codelineno-6-13" name="__codelineno-6-13"></a><span class="s2">    &lt;jointpos name="q" joint="x"/&gt;&lt;jointvel name="dq" joint="x"/&gt;&lt;/sensor&gt;&lt;/mujoco&gt;"""</span>
+</span><span id="__span-6-14"><a href="#__codelineno-6-14" id="__codelineno-6-14" name="__codelineno-6-14"></a>
+</span><span id="__span-6-15"><a href="#__codelineno-6-15" id="__codelineno-6-15" name="__codelineno-6-15"></a>
+</span><span id="__span-6-16"><a href="#__codelineno-6-16" id="__codelineno-6-16" name="__codelineno-6-16"></a><span class="k">def</span><span class="w"> </span><span class="nf">read_sensors</span><span class="p">(</span><span class="n">push</span><span class="p">):</span>
+</span><span id="__span-6-17"><a href="#__codelineno-6-17" id="__codelineno-6-17" name="__codelineno-6-17"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjModel</span><span class="o">.</span><span class="n">from_xml_string</span><span class="p">(</span><span class="n">SENSOR_XML</span><span class="p">)</span>
+</span><span id="__span-6-18"><a href="#__codelineno-6-18" id="__codelineno-6-18" name="__codelineno-6-18"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjData</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+</span><span id="__span-6-19"><a href="#__codelineno-6-19" id="__codelineno-6-19" name="__codelineno-6-19"></a>    <span class="n">d</span><span class="o">.</span><span class="n">ctrl</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">push</span>
+</span><span id="__span-6-20"><a href="#__codelineno-6-20" id="__codelineno-6-20" name="__codelineno-6-20"></a>    <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_forward</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-6-21"><a href="#__codelineno-6-21" id="__codelineno-6-21" name="__codelineno-6-21"></a>    <span class="k">return</span> <span class="p">{</span><span class="n">m</span><span class="o">.</span><span class="n">sensor</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="p">:</span> <span class="n">d</span><span class="o">.</span><span class="n">sensor</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">nsensor</span><span class="p">)}</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">24.5.4. Ví dụ số</h2>
+<p>Xe đẩy 2 kg mang cột 0.5 kg cao 0.2 m, trọng tâm cột cách đế 0.1 m, đẩy bằng 5 N, tổng 2.5 kg nên <span class="arithmatex">\(a=2\)</span> m/s²:</p>
+<ol>
+<li><code>accelerometer</code>: đứng yên <span class="arithmatex">\((0,0,9.81)\)</span>, lúc đẩy <span class="arithmatex">\((2.0,\ 0,\ 9.81)\)</span>. Đúng <span class="arithmatex">\(\mathbf a-\mathbf g\)</span> với <span class="arithmatex">\(\mathbf g=(0,0,-9.81)\)</span>.</li>
+<li><code>force</code> ở chân cột: <span class="arithmatex">\(x\)</span>: <span class="arithmatex">\(0.5\cdot2=1.0\)</span> N, <span class="arithmatex">\(z\)</span>: <span class="arithmatex">\(0.5\cdot9.81=4.905\)</span> N. Dấu dương theo <span class="arithmatex">\(z\)</span> tức là lực <strong>đế đỡ cột</strong>, không phải lực cột đè xuống.</li>
+<li><code>torque</code> ở chân cột: <span class="arithmatex">\(1.0\ \text{N}\cdot0.1\ \text{m}=0.1\)</span> N·m quanh <span class="arithmatex">\(y\)</span>.</li>
+<li><code>rangefinder</code>: site ở <span class="arithmatex">\(x=0.1\)</span>, tường ở <span class="arithmatex">\(x=1.0\)</span>: đọc 0.9 m.</li>
+</ol>
+<h2 id="bay-hay-gap">24.5.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong><code>rangefinder</code> bỏ qua body mang nó, nhưng không bỏ qua body khác của chính robot.</strong> Bánh xe hay cáp nằm trước tia sẽ bị đo, giống LiDAR thật.</li>
+<li><strong>Đọc cảm biến gia tốc sau khi đổi <code>qpos</code> mà chỉ gọi <code>mj_kinematics</code></strong>: pha gia tốc chưa chạy, số cũ còn nguyên.</li>
+<li><strong><code>sensordata</code> sau <code>mj_step</code> là của đầu bước</strong>, trễ hơn <code>qpos</code> một <code>timestep</code>. Cần đúng thời điểm thì gọi thêm <code>mj_forward</code>, tốn thêm gần một bước tính.</li>
+<li><strong><code>framepos</code> là sự thật tuyệt đối.</strong> Dùng nó làm odometry là gian lận. TF của repo B lấy kiểu này, xem <a href="../../bai/bridge-node/#bridge">mục 26.7.1</a>.</li>
+</ul>
+<h2 id="tu-kiem-tra">24.5.6. Tự kiểm tra</h2>
+<details>
+<summary>Thả rơi tự do một hộp có accelerometer. Nó đọc bao nhiêu?</summary>
+<p><span class="arithmatex">\((0,0,0)\)</span>, vì <span class="arithmatex">\(\mathbf a=\mathbf g\)</span>. Đúng như IMU thật. Nếu mô phỏng của bạn đọc <span class="arithmatex">\(-9.81\)</span> khi rơi thì ai đó đã cộng trọng lực hai lần.</p>
+</details>
+<details>
+<summary>Repo B có 8 rangefinder và tắt chúng bằng cờ của <code>option</code> trong một chế độ. Vì sao?</summary>
+<p>Mỗi rangefinder là một phép dò tia qua <strong>toàn bộ</strong> geom của kho hàng. Khi chạy nhanh nhiều xe, <code>sim/scene.py</code> tắt cờ <code>sensor</code> (<code>_references/sorting-robot-sim/sim/scene.py:40</code>) để bỏ hẳn pha cảm biến. Đổi lại mọi <code>sensordata</code> đứng yên.</p>
+</details>
+

@@ -4,7 +4,7 @@
     python3 docs/scripts/repo_a_drive_lab.py reverse    # one part: limits reverse latency stamps slip lowspeed mujoco
 
 `Firmware` follows firmware_esp32/src/control_task.cpp line by line (50 Hz, single-channel encoders).
-The motor is `Wheel` of chapter 2: first order, 80 ms, Coulomb friction. It was not measured on the robot.
+The motor is `Wheel` of chapter 8: first order, 80 ms, Coulomb friction. It was not measured on the robot.
 Units are SI. Requires numpy; the part `mujoco` also needs mujoco, xacro and the clone in _references/.
 """
 import math
@@ -14,8 +14,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-import ch01_diff_drive as c1  # noqa: E402
-import ch02_wheel_pid as c2  # noqa: E402
+import diff_drive as c1  # noqa: E402
+import wheel_pid as c2  # noqa: E402
 import estimation_ekf2d as ekf  # noqa: E402
 
 R, L = 0.055, 0.223                       # m, robot_config.h:3-4
@@ -302,7 +302,7 @@ def show_stamps(seconds=10.0):
 
 
 def show_slip(seeds=6, laps=3):
-    """Square laps of chapter 03 with a 0.5 s wheel slip: encoders alone against EKF with gyro and gate."""
+    """Square laps of lesson 13.4 with a 0.5 s wheel slip: encoders alone against EKF with gyro and gate."""
     rows = {"encoder": [], "EKF, no gate": [], "EKF + gate": []}
     for s in range(seeds):
         truth, enc, gyro = ekf.simulate(seed=s, laps=laps)

@@ -1,0 +1,94 @@
+<h1>32.2. Tích phân và độ trễ giữa encoder với IMU</h1>
+<p><strong>Mốc</strong>: tích phân thuộc khóa cơ bản. Đo độ trễ là phần vượt.</p>
+<p><strong>Tại sao cần.</strong> Hai cảm biến cùng nói về <span class="arithmatex">\(\omega\)</span> nhưng của hai thời điểm khác nhau thì trừ nhau ra "trượt giả" mỗi lần xe bắt đầu rẽ.</p>
+<p><strong>Euler, RK2 hay RK4?</strong> Đã so ở <a href="../../bai/robot-localization/">bài 13.5</a>. Với <span class="arithmatex">\(v_y\ne0\)</span> dùng nghiệm chính xác trên <span class="arithmatex">\(SE(2)\)</span> (hàm <code>move</code> ở trên), chi phí như RK2. Ở 50 Hz, sai số hướng của Euler là <span class="arithmatex">\(\omega\,\Delta t/2=0.57°\)</span> khi quay 1 rad/s và <strong>tự hết khi ngừng quay</strong>. RK4 không đáng làm: khác biệt với RK2 nhỏ hơn một xung encoder.</p>
+<h2 id="dan-xuat-mot-hoi-quy-cho-ca-ba-an">32.2.1. Dẫn xuất: một hồi quy cho cả ba ẩn</h2>
+<p>Encoder cho <span class="arithmatex">\(\omega_e(t)=\frac{u_r-u_l}{L}\)</span>. Nó lớn hơn thật <span class="arithmatex">\(\chi\)</span> lần và trễ <span class="arithmatex">\(\tau\)</span>. Gyro cho <span class="arithmatex">\(\omega_g=\omega+b\)</span>:</p>
+<div class="arithmatex">\[
+\omega_e(t)=\chi\,\omega(t-\tau)=\chi\,\bigl(\omega_g(t-\tau)-b\bigr)
+\approx\chi\,\omega_g(t)-\chi\tau\,\dot\omega_g(t)-\chi b
+\]</div>
+<p>Tuyến tính theo ba hệ số <span class="arithmatex">\((\chi,\ \chi\tau,\ -\chi b)\)</span>, một lần bình phương tối thiểu là xong. Khai triển bậc nhất chỉ đúng khi <span class="arithmatex">\(\tau\)</span> nhỏ, nên dịch <span class="arithmatex">\(\omega_g\)</span> đi <span class="arithmatex">\(\hat\tau\)</span> rồi hồi quy lại, 6 vòng.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/amr_upgrades_lab.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">fit_delay</span><span class="p">(</span><span class="n">enc_rate</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">6</span><span class="p">):</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="w">    </span><span class="sd">"""enc_rate(t) = k * gyro(t - tau) + c by linear least squares. Returns (k, tau [s], c / k).</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a><span class="sd">    k is the slip factor chi when enc_rate uses the geometric track; -c / k is minus the gyro bias.</span>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a><span class="sd">    tau &gt; 0: the encoder sample arrives with an older content than its stamp says.</span>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a><span class="sd">    """</span>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a>    <span class="n">t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">gyro</span><span class="p">))</span> <span class="o">*</span> <span class="n">dt</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>    <span class="n">tau</span> <span class="o">=</span> <span class="mf">0.0</span>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">iters</span><span class="p">):</span>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>        <span class="n">g</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">interp</span><span class="p">(</span><span class="n">t</span> <span class="o">-</span> <span class="n">tau</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">gyro</span><span class="p">)</span>
+</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a>        <span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">g</span><span class="p">,</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">gradient</span><span class="p">(</span><span class="n">g</span><span class="p">,</span> <span class="n">dt</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">ones_like</span><span class="p">(</span><span class="n">g</span><span class="p">)])</span>      <span class="c1"># first order in the remaining delay</span>
+</span><span id="__span-4-12"><a href="#__codelineno-4-12" id="__codelineno-4-12" name="__codelineno-4-12"></a>        <span class="n">k</span><span class="p">,</span> <span class="n">kd</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">A</span><span class="p">[</span><span class="mi">5</span><span class="p">:</span><span class="o">-</span><span class="mi">5</span><span class="p">],</span> <span class="n">enc_rate</span><span class="p">[</span><span class="mi">5</span><span class="p">:</span><span class="o">-</span><span class="mi">5</span><span class="p">],</span> <span class="n">rcond</span><span class="o">=</span><span class="kc">None</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-4-13"><a href="#__codelineno-4-13" id="__codelineno-4-13" name="__codelineno-4-13"></a>        <span class="n">tau</span> <span class="o">+=</span> <span class="n">kd</span> <span class="o">/</span> <span class="n">k</span>
+</span><span id="__span-4-14"><a href="#__codelineno-4-14" id="__codelineno-4-14" name="__codelineno-4-14"></a>    <span class="k">return</span> <span class="n">k</span><span class="p">,</span> <span class="n">tau</span><span class="p">,</span> <span class="o">-</span><span class="n">c</span> <span class="o">/</span> <span class="n">k</span>
+</span></code></pre></div>
+<p><strong>Kết quả</strong> (60 s, 6 seed; bias thật 0.80°/s):</p>
+<table>
+<thead>
+<tr>
+<th>Trễ encoder thật</th>
+<th><span class="arithmatex">\(\hat\tau\)</span></th>
+<th><span class="arithmatex">\(\hat\chi\)</span></th>
+<th><span class="arithmatex">\(\hat b\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>−3.6 ± 0.3 ms</td>
+<td>1.439 ± 0.003</td>
+<td>0.78 ± 0.07 °/s</td>
+</tr>
+<tr>
+<td>15 ms</td>
+<td>11.4 ± 0.2 ms</td>
+<td>1.439</td>
+<td>0.79</td>
+</tr>
+<tr>
+<td>40 ms</td>
+<td>36.3 ± 0.3 ms</td>
+<td>1.439</td>
+<td>0.79</td>
+</tr>
+</tbody>
+</table>
+<p>Độ lệch cố định −3.6 ms <strong>không phải lỗi</strong>: mặt lốp mềm nên thân xe đi sau bánh 3.6 ms. Hiệu giữa các hàng đúng tới 0.1 ms.</p>
+<p><strong>Bù trễ có đáng không?</strong> Đưa vào EKF ở mục sau:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>ATE</th>
+<th>Mẫu encoder bị cổng loại</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không trễ</td>
+<td>20 mm</td>
+<td>0 %</td>
+</tr>
+<tr>
+<td>Trễ 40 ms, không bù</td>
+<td>23 mm</td>
+<td>2.2 %</td>
+</tr>
+<tr>
+<td>Trễ 40 ms, giữ IMU lại 40 ms</td>
+<td>20 mm</td>
+<td>0 %</td>
+</tr>
+</tbody>
+</table>
+<p>Lợi ích nhỏ, vì bộ lọc này lấy hướng từ gyro. Nó lớn hơn nhiều nếu dùng encoder để quay. Cái quan trọng là cột thứ ba: trễ chưa bù làm cổng báo trượt <strong>giả</strong> đúng lúc xe vào cua.</p>
+<p><strong>Độ phức tạp</strong> <span class="arithmatex">\(O(n)\)</span>. <strong>Thất bại khi</strong> <span class="arithmatex">\(\omega\)</span> gần như hằng số: <span class="arithmatex">\(\dot\omega_g\approx0\)</span> thì cột thứ hai của ma trận bằng 0.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Repo A đóng dấu thời gian <code>/odom</code> ngay ở task điều khiển. Vậy trễ encoder ↔ IMU còn đến từ đâu?</summary>
+<p>Từ bộ lọc. EMA với <span class="arithmatex">\(\alpha=0.5\)</span> ở 50 Hz (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:32</code>) trễ thêm <span class="arithmatex">\(\frac{1-\alpha}{\alpha}\cdot20=20\)</span> ms, và phép đếm cạnh cho vận tốc <strong>trung bình</strong> của chu kỳ trước, trễ thêm 10 ms. IMU cũng có bộ lọc số riêng. Dấu thời gian đúng không xóa được trễ nhóm của bộ lọc.</p>
+</details>
+

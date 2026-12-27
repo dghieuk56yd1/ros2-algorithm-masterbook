@@ -1,4 +1,4 @@
-"""Tests for section 03.9 (particle filter, MCL). numpy only."""
+"""Tests for lesson 12.5 (particle filter, MCL). numpy only."""
 import math
 import sys
 from pathlib import Path
@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-import ch03_lidar as c3  # noqa: E402
-import ch04_amcl as c4  # noqa: E402
+import lidar_scan as c3  # noqa: E402
+import amcl_localization as c4  # noqa: E402
 import particle_filter_mcl as p  # noqa: E402
 
 FIELD = c4.Field(c4.grid_map(), c4.RES, c4.ORIGIN)

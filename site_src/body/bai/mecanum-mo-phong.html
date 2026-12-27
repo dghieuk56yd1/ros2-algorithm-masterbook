@@ -1,0 +1,167 @@
+<h1>33.7. Mô phỏng: MuJoCo và Gazebo</h1>
+<p><strong>Mốc</strong>: Gazebo với xe vi sai thuộc khóa học. Bánh Mecanum là phần vượt.</p>
+<p><strong>Tại sao cần.</strong> Mỗi cách mô hình trả lời một câu hỏi khác. Chọn sai thì hoặc chậm vô ích, hoặc "chứng minh" được thứ đã bị bỏ khỏi mô hình.</p>
+<p>Dẫn xuất và MJCF của từng cách đã có ở <a href="../../bai/banh-xe-mujoco/#wheels">mục 25.7.1</a>. Phần thêm là cách (c) và bài test bốn chuyển động.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>(a) Đủ con lăn</th>
+<th>(b) Bánh ảo, ma sát dị hướng</th>
+<th>(c) Lực tổng quát</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ý tưởng</td>
+<td>10 ellipsoid mỗi bánh</td>
+<td>capsule theo trục con lăn, <code>geom_surfacevel</code></td>
+<td>thân trượt trên sàn trơn, đẩy bằng <span class="arithmatex">\(J^+\)</span></td>
+</tr>
+<tr>
+<td>Rung</td>
+<td>có, thật</td>
+<td>không</td>
+<td>không</td>
+</tr>
+<tr>
+<td>Trượt, tải lệch</td>
+<td>có</td>
+<td>một phần, không có cản con lăn</td>
+<td><strong>không</strong></td>
+</tr>
+<tr>
+<td>Dùng để</td>
+<td>odometry, IMU, hệ treo</td>
+<td>lực bám, va chạm đẩy hàng</td>
+<td>Nav2, planner</td>
+</tr>
+<tr>
+<td>Bẫy</td>
+<td>con lăn kẹt nhau nếu quên lọc va chạm</td>
+<td>ma sát dị hướng trên <strong>hình cầu</strong> không chạy: trục bám theo thế giới</td>
+<td>mọi odometry đều hoàn hảo</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Cách (c).</strong> Đặt lên thân lực <span class="arithmatex">\(\mathbf F=m\bigl(\frac{\mathbf v^\star-\mathbf v}{\tau}+\boldsymbol\omega\times\mathbf v\bigr)\)</span>, với <span class="arithmatex">\(\mathbf v^\star=J^+\boldsymbol\omega\)</span> đo từ khớp bánh, giới hạn bởi lực bám. Bỏ số hạng <span class="arithmatex">\(\boldsymbol\omega\times\mathbf v\)</span> thì xe đi cung lệch 5.8 mm thay vì 0.3 mm.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mecanum_lab.py</span>
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a><span class="n">MJ_TESTS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"straight"</span><span class="p">:</span> <span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span> <span class="s2">"strafe 90"</span><span class="p">:</span> <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span> <span class="s2">"diagonal 45"</span><span class="p">:</span> <span class="p">(</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">),</span>
+</span><span id="__span-9-2"><a href="#__codelineno-9-2" id="__codelineno-9-2" name="__codelineno-9-2"></a>            <span class="s2">"arc while turning"</span><span class="p">:</span> <span class="p">(</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)}</span>
+</span><span id="__span-9-3"><a href="#__codelineno-9-3" id="__codelineno-9-3" name="__codelineno-9-3"></a>
+</span><span id="__span-9-4"><a href="#__codelineno-9-4" id="__codelineno-9-4" name="__codelineno-9-4"></a>
+</span><span id="__span-9-5"><a href="#__codelineno-9-5" id="__codelineno-9-5" name="__codelineno-9-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">mujoco_motion</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">twist</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mf">3.0</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">0.002</span><span class="p">):</span>
+</span><span id="__span-9-6"><a href="#__codelineno-9-6" id="__codelineno-9-6" name="__codelineno-9-6"></a><span class="w">    </span><span class="sd">"""Drive one motion in MuJoCo. kind: rollers (10 per wheel), skate (virtual roller), force (wrench on the body).</span>
+</span><span id="__span-9-7"><a href="#__codelineno-9-7" id="__codelineno-9-7" name="__codelineno-9-7"></a>
+</span><span id="__span-9-8"><a href="#__codelineno-9-8" id="__codelineno-9-8" name="__codelineno-9-8"></a><span class="sd">    Returns position error at the end (mm), heading error (deg), speed ratio, vertical shake (mm), us per step.</span>
+</span><span id="__span-9-9"><a href="#__codelineno-9-9" id="__codelineno-9-9" name="__codelineno-9-9"></a><span class="sd">    """</span>
+</span><span id="__span-9-10"><a href="#__codelineno-9-10" id="__codelineno-9-10" name="__codelineno-9-10"></a>    <span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+</span><span id="__span-9-11"><a href="#__codelineno-9-11" id="__codelineno-9-11" name="__codelineno-9-11"></a>
+</span><span id="__span-9-12"><a href="#__codelineno-9-12" id="__codelineno-9-12" name="__codelineno-9-12"></a>    <span class="kn">import</span><span class="w"> </span><span class="nn">mujoco</span>
+</span><span id="__span-9-13"><a href="#__codelineno-9-13" id="__codelineno-9-13" name="__codelineno-9-13"></a>
+</span><span id="__span-9-14"><a href="#__codelineno-9-14" id="__codelineno-9-14" name="__codelineno-9-14"></a>    <span class="kn">import</span><span class="w"> </span><span class="nn">mujoco_contact_lab</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">mj</span>
+</span><span id="__span-9-15"><a href="#__codelineno-9-15" id="__codelineno-9-15" name="__codelineno-9-15"></a>
+</span><span id="__span-9-16"><a href="#__codelineno-9-16" id="__codelineno-9-16" name="__codelineno-9-16"></a>    <span class="n">m</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">mj</span><span class="o">.</span><span class="n">model</span><span class="p">(</span><span class="n">mj</span><span class="o">.</span><span class="n">mecanum_xml</span><span class="p">(</span><span class="s2">"skate"</span> <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"force"</span> <span class="k">else</span> <span class="n">kind</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="n">h</span><span class="p">))</span>
+</span><span id="__span-9-17"><a href="#__codelineno-9-17" id="__codelineno-9-17" name="__codelineno-9-17"></a>    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"skate"</span><span class="p">:</span>
+</span><span id="__span-9-18"><a href="#__codelineno-9-18" id="__codelineno-9-18" name="__codelineno-9-18"></a>        <span class="n">m</span><span class="o">.</span><span class="n">geom_surfacevel</span><span class="p">[</span><span class="n">m</span><span class="o">.</span><span class="n">geom</span><span class="p">(</span><span class="s2">"g0"</span><span class="p">)</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1e-9</span>
+</span><span id="__span-9-19"><a href="#__codelineno-9-19" id="__codelineno-9-19" name="__codelineno-9-19"></a>        <span class="n">m</span><span class="o">.</span><span class="n">flg_surfacevel</span> <span class="o">=</span> <span class="mi">1</span>
+</span><span id="__span-9-20"><a href="#__codelineno-9-20" id="__codelineno-9-20" name="__codelineno-9-20"></a>    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"force"</span><span class="p">:</span>
+</span><span id="__span-9-21"><a href="#__codelineno-9-21" id="__codelineno-9-21" name="__codelineno-9-21"></a>        <span class="n">m</span><span class="o">.</span><span class="n">pair_friction</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1e-6</span>                      <span class="c1"># the floor only carries the weight</span>
+</span><span id="__span-9-22"><a href="#__codelineno-9-22" id="__codelineno-9-22" name="__codelineno-9-22"></a>    <span class="n">rates</span> <span class="o">=</span> <span class="n">mj</span><span class="o">.</span><span class="n">mecanum_speeds</span><span class="p">(</span><span class="o">*</span><span class="n">twist</span><span class="p">)</span>
+</span><span id="__span-9-23"><a href="#__codelineno-9-23" id="__codelineno-9-23" name="__codelineno-9-23"></a>    <span class="n">d</span><span class="o">.</span><span class="n">ctrl</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">rates</span>
+</span><span id="__span-9-24"><a href="#__codelineno-9-24" id="__codelineno-9-24" name="__codelineno-9-24"></a>    <span class="n">mass</span><span class="p">,</span> <span class="n">inertia</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">body_subtreemass</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">body_inertia</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="mf">0.02</span><span class="p">)</span>
+</span><span id="__span-9-25"><a href="#__codelineno-9-25" id="__codelineno-9-25" name="__codelineno-9-25"></a>    <span class="n">k</span> <span class="o">=</span> <span class="n">mj</span><span class="o">.</span><span class="n">LX</span> <span class="o">+</span> <span class="n">mj</span><span class="o">.</span><span class="n">LY</span>
+</span><span id="__span-9-26"><a href="#__codelineno-9-26" id="__codelineno-9-26" name="__codelineno-9-26"></a>    <span class="n">want</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">mark</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="p">[],</span> <span class="kc">None</span>
+</span><span id="__span-9-27"><a href="#__codelineno-9-27" id="__codelineno-9-27" name="__codelineno-9-27"></a>    <span class="n">n0</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">/</span> <span class="n">h</span><span class="p">),</span> <span class="nb">round</span><span class="p">(</span><span class="n">seconds</span> <span class="o">/</span> <span class="n">h</span><span class="p">)</span>
+</span><span id="__span-9-28"><a href="#__codelineno-9-28" id="__codelineno-9-28" name="__codelineno-9-28"></a>    <span class="n">clock</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+</span><span id="__span-9-29"><a href="#__codelineno-9-29" id="__codelineno-9-29" name="__codelineno-9-29"></a>    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n0</span> <span class="o">+</span> <span class="n">n</span><span class="p">):</span>
+</span><span id="__span-9-30"><a href="#__codelineno-9-30" id="__codelineno-9-30" name="__codelineno-9-30"></a>        <span class="n">rot</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">body</span><span class="p">(</span><span class="s2">"base"</span><span class="p">)</span><span class="o">.</span><span class="n">xmat</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-9-31"><a href="#__codelineno-9-31" id="__codelineno-9-31" name="__codelineno-9-31"></a>        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"skate"</span><span class="p">:</span>
+</span><span id="__span-9-32"><a href="#__codelineno-9-32" id="__codelineno-9-32" name="__codelineno-9-32"></a>            <span class="n">mj</span><span class="o">.</span><span class="n">drive_skate</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-9-33"><a href="#__codelineno-9-33" id="__codelineno-9-33" name="__codelineno-9-33"></a>        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"force"</span><span class="p">:</span>                                <span class="c1"># wrench that a slip-free set of wheels would give</span>
+</span><span id="__span-9-34"><a href="#__codelineno-9-34" id="__codelineno-9-34" name="__codelineno-9-34"></a>            <span class="n">w</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">d</span><span class="o">.</span><span class="n">joint</span><span class="p">(</span><span class="sa">f</span><span class="s2">"w</span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">)])</span>
+</span><span id="__span-9-35"><a href="#__codelineno-9-35" id="__codelineno-9-35" name="__codelineno-9-35"></a>            <span class="n">goal</span> <span class="o">=</span> <span class="n">pseudo_inverse</span><span class="p">(</span><span class="n">mj</span><span class="o">.</span><span class="n">R_W</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="o">@</span> <span class="n">w</span>
+</span><span id="__span-9-36"><a href="#__codelineno-9-36" id="__codelineno-9-36" name="__codelineno-9-36"></a>            <span class="n">v</span> <span class="o">=</span> <span class="n">rot</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[:</span><span class="mi">3</span><span class="p">]</span>
+</span><span id="__span-9-37"><a href="#__codelineno-9-37" id="__codelineno-9-37" name="__codelineno-9-37"></a>            <span class="n">turn</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">5</span><span class="p">]</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="o">-</span><span class="n">v</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">v</span><span class="p">[</span><span class="mi">0</span><span class="p">]])</span>     <span class="c1"># acceleration of a constant body twist in the world</span>
+</span><span id="__span-9-38"><a href="#__codelineno-9-38" id="__codelineno-9-38" name="__codelineno-9-38"></a>            <span class="n">f</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">mass</span> <span class="o">*</span> <span class="p">((</span><span class="n">goal</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">v</span><span class="p">[:</span><span class="mi">2</span><span class="p">])</span> <span class="o">/</span> <span class="mf">0.02</span> <span class="o">+</span> <span class="n">turn</span><span class="p">),</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">mj</span><span class="o">.</span><span class="n">MU</span> <span class="o">*</span> <span class="n">mass</span> <span class="o">*</span> <span class="n">G</span><span class="p">,</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">mj</span><span class="o">.</span><span class="n">MU</span> <span class="o">*</span> <span class="n">mass</span> <span class="o">*</span> <span class="n">G</span><span class="p">)</span>
+</span><span id="__span-9-39"><a href="#__codelineno-9-39" id="__codelineno-9-39" name="__codelineno-9-39"></a>            <span class="n">d</span><span class="o">.</span><span class="n">qfrc_applied</span><span class="p">[:</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="n">rot</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="mf">0.0</span><span class="p">])</span>
+</span><span id="__span-9-40"><a href="#__codelineno-9-40" id="__codelineno-9-40" name="__codelineno-9-40"></a>            <span class="n">d</span><span class="o">.</span><span class="n">qfrc_applied</span><span class="p">[</span><span class="mi">5</span><span class="p">]</span> <span class="o">=</span> <span class="n">inertia</span> <span class="o">*</span> <span class="p">(</span><span class="n">goal</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">5</span><span class="p">])</span> <span class="o">/</span> <span class="mf">0.02</span>
+</span><span id="__span-9-41"><a href="#__codelineno-9-41" id="__codelineno-9-41" name="__codelineno-9-41"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-9-42"><a href="#__codelineno-9-42" id="__codelineno-9-42" name="__codelineno-9-42"></a>        <span class="n">yaw</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">atan2</span><span class="p">(</span><span class="n">rot</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">rot</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
+</span><span id="__span-9-43"><a href="#__codelineno-9-43" id="__codelineno-9-43" name="__codelineno-9-43"></a>        <span class="k">if</span> <span class="n">i</span> <span class="o">==</span> <span class="n">n0</span><span class="p">:</span>
+</span><span id="__span-9-44"><a href="#__codelineno-9-44" id="__codelineno-9-44" name="__codelineno-9-44"></a>            <span class="n">mark</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">d</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">d</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">yaw</span><span class="p">])</span>
+</span><span id="__span-9-45"><a href="#__codelineno-9-45" id="__codelineno-9-45" name="__codelineno-9-45"></a>        <span class="k">if</span> <span class="n">i</span> <span class="o">&gt;</span> <span class="n">n0</span><span class="p">:</span>
+</span><span id="__span-9-46"><a href="#__codelineno-9-46" id="__codelineno-9-46" name="__codelineno-9-46"></a>            <span class="n">z</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">2</span><span class="p">]))</span>
+</span><span id="__span-9-47"><a href="#__codelineno-9-47" id="__codelineno-9-47" name="__codelineno-9-47"></a>    <span class="n">clock</span> <span class="o">=</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">clock</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">n0</span> <span class="o">+</span> <span class="n">n</span><span class="p">)</span> <span class="o">*</span> <span class="mf">1e6</span>
+</span><span id="__span-9-48"><a href="#__codelineno-9-48" id="__codelineno-9-48" name="__codelineno-9-48"></a>    <span class="n">want</span> <span class="o">=</span> <span class="n">move</span><span class="p">(</span><span class="n">mark</span><span class="p">,</span> <span class="n">twist</span><span class="p">,</span> <span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">h</span><span class="p">)</span>
+</span><span id="__span-9-49"><a href="#__codelineno-9-49" id="__codelineno-9-49" name="__codelineno-9-49"></a>    <span class="n">end</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">d</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">d</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">math</span><span class="o">.</span><span class="n">atan2</span><span class="p">(</span><span class="n">rot</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">rot</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])])</span>
+</span><span id="__span-9-50"><a href="#__codelineno-9-50" id="__codelineno-9-50" name="__codelineno-9-50"></a>    <span class="n">gone</span><span class="p">,</span> <span class="n">ideal</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">end</span> <span class="o">-</span> <span class="n">mark</span><span class="p">)[:</span><span class="mi">2</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">want</span> <span class="o">-</span> <span class="n">mark</span><span class="p">)[:</span><span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-9-51"><a href="#__codelineno-9-51" id="__codelineno-9-51" name="__codelineno-9-51"></a>    <span class="n">turn</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">atan2</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">end</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">want</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">end</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">want</span><span class="p">[</span><span class="mi">2</span><span class="p">]))</span>
+</span><span id="__span-9-52"><a href="#__codelineno-9-52" id="__codelineno-9-52" name="__codelineno-9-52"></a>    <span class="k">return</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">end</span> <span class="o">-</span> <span class="n">want</span><span class="p">)[:</span><span class="mi">2</span><span class="p">]),</span> <span class="n">math</span><span class="o">.</span><span class="n">degrees</span><span class="p">(</span><span class="n">turn</span><span class="p">),</span> <span class="n">gone</span> <span class="o">/</span> <span class="n">ideal</span><span class="p">,</span> <span class="mf">1e3</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">std</span><span class="p">(</span><span class="n">z</span><span class="p">)),</span> <span class="n">clock</span>
+</span></code></pre></div>
+<p><strong>Bốn chuyển động chuẩn</strong>, 3 s, xe 8 kg:</p>
+<table>
+<thead>
+<tr>
+<th>Chuyển động</th>
+<th>Lệnh</th>
+<th>(a) sai vị trí</th>
+<th>(a) quãng đường</th>
+<th>(b)</th>
+<th>(c)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thẳng</td>
+<td>(0.3, 0, 0)</td>
+<td>12.4 mm</td>
+<td>98.6 %</td>
+<td>0.1 mm</td>
+<td>0.0 mm</td>
+</tr>
+<tr>
+<td>Dạt 90°</td>
+<td>(0, 0.3, 0)</td>
+<td>27.6 mm</td>
+<td>96.9 %</td>
+<td>0.0</td>
+<td>0.0</td>
+</tr>
+<tr>
+<td>Chéo 45°</td>
+<td>(0.2, 0.2, 0)</td>
+<td>11.9 mm</td>
+<td>98.6 %</td>
+<td>0.0</td>
+<td>0.0</td>
+</tr>
+<tr>
+<td>Vừa đi vừa quay</td>
+<td>(0.2, 0.1, 0.5)</td>
+<td>24.5 mm, −1.95°</td>
+<td>98.7 %</td>
+<td>6.6 mm, −0.46°</td>
+<td>0.3</td>
+</tr>
+<tr>
+<td>Thời gian mỗi bước</td>
+<td></td>
+<td>37 đến 63 µs</td>
+<td></td>
+<td>khoảng 130 µs (vòng lặp Python)</td>
+<td>38 đến 57 µs</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Gazebo (Humble).</strong> Chưa chạy, chỉ đọc code:</p>
+<ul>
+<li><em>Gazebo Fortress</em>: system <code>MecanumDrive</code> có sẵn, nhận <code>wheelbase</code>, <code>wheel_separation</code>, <code>wheel_radius</code>, biến twist thành tốc độ khớp. Lực bám do SDF lo: thế giới mẫu <code>mecanum_drive.sdf</code> đặt <code>mu</code> 1.0, <code>mu2</code> 0.0 và <code>fdir1</code> nghiêng 45° với <code>expressed_in</code> khung xe, FL là <code>1 -1 0</code>. Đó là cách (b), và trùng với quy ước dấu ở 33.1.2.</li>
+<li><em>Gazebo Classic</em>: <code>gazebo_ros_planar_move</code> gán thẳng vận tốc cho thân. Đó là cách (c) không có giới hạn lực: xe đẩy được cả bức tường.</li>
+</ul>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Muốn kiểm tra EKF có phát hiện bánh nhấc không. Chọn mô hình nào?</summary>
+<p>(a). Cách (c) không có bánh chạm đất nên không có gì để nhấc. Cách (b) giữ được tải từng bánh nhưng không có cản con lăn, thiếu một nửa nguyên nhân gây trôi.</p>
+</details>
+

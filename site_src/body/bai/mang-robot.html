@@ -1,0 +1,210 @@
+<h1>1.5. Mạng cho robot</h1>
+<h2 id="tai-sao-can">1.5.1. Tại sao cần</h2>
+<p>Robot repo A chạy Wi-Fi: ESP32 gửi UDP tới cổng 8888 và 8889 của laptop. Hai máy cùng ROS 2 tìm nhau bằng multicast. Khi "không thấy topic", phải trả lời theo đúng thứ tự: có mạng không, có tới nơi không, cổng có mở không, multicast có qua không.</p>
+<h2 id="hinh-dung">1.5.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart TB
+    A["1. Có IP không?&lt;br/&gt;ip -br a"] --&gt; B["2. Tới nhau không?&lt;br/&gt;ping"]
+    B --&gt; C["3. Có ai nghe cổng không?&lt;br/&gt;ss -ulpn"]
+    C --&gt; D["4. Tường lửa có chặn không?&lt;br/&gt;ufw status"]
+    D --&gt; E["5. Multicast có qua không?&lt;br/&gt;ros2 multicast"]</code></pre>
+<p>Đi từ dưới lên, dừng ở bước đầu tiên hỏng. Sửa DDS khi <code>ping</code> còn chưa được là phí thời gian.</p>
+<h2 id="giai-phau">1.5.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Giải thích</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ip -br a</code></td>
+<td><code>-br</code> gọn một dòng mỗi card, <code>a</code> là <code>address</code></td>
+</tr>
+<tr>
+<td><code>ip r</code></td>
+<td>Bảng định tuyến: đi đâu qua card nào</td>
+</tr>
+<tr>
+<td><code>hostname -I</code></td>
+<td>Mọi IP của máy, dùng để điền <code>AGENT_IP</code> cho ESP32</td>
+</tr>
+<tr>
+<td><code>ping -c 3 -W 1 IP</code></td>
+<td>Gửi 3 gói, chờ mỗi gói 1 s</td>
+</tr>
+<tr>
+<td><code>ss -tulpn</code></td>
+<td><code>-t</code> TCP, <code>-u</code> UDP, <code>-l</code> đang nghe, <code>-p</code> tên tiến trình, <code>-n</code> in số cổng</td>
+</tr>
+<tr>
+<td><code>sudo tcpdump -ni eth0 udp port 8889</code></td>
+<td>Xem gói thật đi qua card. <code>-n</code> không đổi ra tên, <code>-i</code> chọn card</td>
+</tr>
+<tr>
+<td><code>ip maddr show dev eth0</code></td>
+<td>Các nhóm multicast đang tham gia</td>
+</tr>
+</tbody>
+</table>
+<p><code>sudo</code> cho <code>ss</code> để thấy tiến trình của người dùng khác.</p>
+<p><strong>Địa chỉ và mặt nạ.</strong> <code>192.168.50.10/24</code>: 24 bit đầu là số của mạng, <span class="arithmatex">\(32-24=8\)</span> bit còn lại là số của máy. Số máy dùng được:</p>
+<div class="arithmatex">\[
+N=2^{32-n}-2
+\]</div>
+<ul>
+<li><span class="arithmatex">\(n\)</span>: số bit của mặt nạ, ở đây 24. <span class="arithmatex">\(N=2^8-2=254\)</span>, không có đơn vị.</li>
+<li>Trừ 2 vì địa chỉ đầu là tên mạng, địa chỉ cuối <code>.255</code> là broadcast.</li>
+</ul>
+<p>Hai máy cùng mạng khi 24 bit đầu giống nhau. <code>192.168.50.10</code> và <code>192.168.51.20</code> <strong>không</strong> cùng mạng <code>/24</code>: multicast discovery của DDS không đi qua router.</p>
+<p><strong>SSH và SCP:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ssh robot@192.168.50.20</code></td>
+<td>Mở shell trên máy kia</td>
+</tr>
+<tr>
+<td><code>ssh pi 'lệnh'</code></td>
+<td>Chạy một lệnh rồi về</td>
+</tr>
+<tr>
+<td><code>ssh -t pi htop</code></td>
+<td><code>-t</code> cấp terminal, cần cho chương trình toàn màn hình</td>
+</tr>
+<tr>
+<td><code>ssh-keygen -t ed25519</code></td>
+<td>Tạo cặp khóa. File không có đuôi <code>.pub</code> là <strong>bí mật</strong></td>
+</tr>
+<tr>
+<td><code>ssh-copy-id robot@192.168.50.20</code></td>
+<td>Chép khóa công khai sang, từ đó không cần mật khẩu</td>
+</tr>
+<tr>
+<td><code>scp file pi:~/</code></td>
+<td>Chép sang. <code>-r</code> cả thư mục. Đích phải có dấu <code>:</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>~/.ssh/config</code> đặt tên tắt:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-42-1"><a href="#__codelineno-42-1" id="__codelineno-42-1" name="__codelineno-42-1"></a>Host pi
+</span><span id="__span-42-2"><a href="#__codelineno-42-2" id="__codelineno-42-2" name="__codelineno-42-2"></a>  HostName 192.168.50.20
+</span><span id="__span-42-3"><a href="#__codelineno-42-3" id="__codelineno-42-3" name="__codelineno-42-3"></a>  User robot
+</span><span id="__span-42-4"><a href="#__codelineno-42-4" id="__codelineno-42-4" name="__codelineno-42-4"></a>  ServerAliveInterval 5
+</span></code></pre></div>
+<p><code>ServerAliveInterval 5</code>: hỏi thăm mỗi 5 giây, mất Wi-Fi thì phiên đóng nhanh thay vì treo.</p>
+<p><strong><code>ufw</code>:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sudo ufw status numbered</code></td>
+<td>Xem luật, có đánh số</td>
+</tr>
+<tr>
+<td><code>sudo ufw allow OpenSSH</code></td>
+<td>Cho SSH. <strong>Làm trước khi <code>enable</code> trên máy từ xa</strong></td>
+</tr>
+<tr>
+<td><code>sudo ufw allow 8888/udp comment 'micro-ROS agent'</code></td>
+<td>Cho một cổng, một giao thức</td>
+</tr>
+<tr>
+<td><code>sudo ufw allow from 192.168.50.0/24</code></td>
+<td>Cho cả mạng nội bộ</td>
+</tr>
+<tr>
+<td><code>sudo ufw delete 3</code></td>
+<td>Xóa luật số 3</td>
+</tr>
+<tr>
+<td><code>sudo ufw enable</code>, <code>disable</code></td>
+<td>Bật, tắt</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-tung-buoc">1.5.4. Ví dụ từng bước</h2>
+<p><strong>Bước 1 đến 3</strong> trên phòng tập:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-43-1"><a href="#__codelineno-43-1" id="__codelineno-43-1" name="__codelineno-43-1"></a>$ ip -br a
+</span><span id="__span-43-2"><a href="#__codelineno-43-2" id="__codelineno-43-2" name="__codelineno-43-2"></a>lo               UNKNOWN        127.0.0.1/8
+</span><span id="__span-43-3"><a href="#__codelineno-43-3" id="__codelineno-43-3" name="__codelineno-43-3"></a>eth0@if15        UP             192.168.50.10/24
+</span><span id="__span-43-4"><a href="#__codelineno-43-4" id="__codelineno-43-4" name="__codelineno-43-4"></a>$ ping -c 3 192.168.50.20
+</span><span id="__span-43-5"><a href="#__codelineno-43-5" id="__codelineno-43-5" name="__codelineno-43-5"></a>3 packets transmitted, 3 received, 0% packet loss, time 2041ms
+</span><span id="__span-43-6"><a href="#__codelineno-43-6" id="__codelineno-43-6" name="__codelineno-43-6"></a>rtt min/avg/max/mdev = 0.050/0.307/0.800/0.348 ms
+</span><span id="__span-43-7"><a href="#__codelineno-43-7" id="__codelineno-43-7" name="__codelineno-43-7"></a>$ sudo ss -ulpn 'sport = :8889'
+</span><span id="__span-43-8"><a href="#__codelineno-43-8" id="__codelineno-43-8" name="__codelineno-43-8"></a>State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+</span><span id="__span-43-9"><a href="#__codelineno-43-9" id="__codelineno-43-9" name="__codelineno-43-9"></a>UNCONN 0      0            0.0.0.0:8889      0.0.0.0:*    users:(("lidar_bridge",pid=2657,fd=15))
+</span></code></pre></div>
+<p><code>0.0.0.0:8889</code> là nghe trên <strong>mọi</strong> card. Nếu thấy <code>127.0.0.1:8889</code> thì máy khác không vào được. <code>Recv-Q</code> tăng mãi nghĩa là chương trình đọc không kịp.</p>
+<p><strong>Bước 4, tường lửa với ROS 2.</strong> Bật <code>ufw</code> và mở đúng ba cổng như README của repo A hướng dẫn (<code>_references/esp32-4wd-amr-ros2-humble/README.md:243</code>):</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-44-1"><a href="#__codelineno-44-1" id="__codelineno-44-1" name="__codelineno-44-1"></a>$ sudo ufw status
+</span><span id="__span-44-2"><a href="#__codelineno-44-2" id="__codelineno-44-2" name="__codelineno-44-2"></a>8888/udp                   ALLOW       Anywhere                   # micro-ROS agent
+</span><span id="__span-44-3"><a href="#__codelineno-44-3" id="__codelineno-44-3" name="__codelineno-44-3"></a>8889/udp                   ALLOW       Anywhere                   # AMR LiDAR
+</span><span id="__span-44-4"><a href="#__codelineno-44-4" id="__codelineno-44-4" name="__codelineno-44-4"></a>OpenSSH                    ALLOW       Anywhere
+</span></code></pre></div>
+<p>ESP32 vào được. Nhưng từ máy <code>pi</code>, <code>ros2 topic list</code> chỉ còn hai topic của chính nó:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-45-1"><a href="#__codelineno-45-1" id="__codelineno-45-1" name="__codelineno-45-1"></a>/parameter_events
+</span><span id="__span-45-2"><a href="#__codelineno-45-2" id="__codelineno-45-2" name="__codelineno-45-2"></a>/rosout
+</span></code></pre></div>
+<p>Hai cổng kia dành cho ESP32, không phải cho DDS. Mở cả mạng nội bộ:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-46-1"><a href="#__codelineno-46-1" id="__codelineno-46-1" name="__codelineno-46-1"></a>sudo<span class="w"> </span>ufw<span class="w"> </span>allow<span class="w"> </span>from<span class="w"> </span><span class="m">192</span>.168.50.0/24<span class="w"> </span>comment<span class="w"> </span><span class="s1">'ROS 2 LAN'</span>
+</span></code></pre></div>
+<p>Sau lệnh này <code>pi</code> thấy đủ 9 topic, <code>/odom</code> đo được 30 Hz. Vì sao không mở từng cổng theo công thức: xem <a href="../../bai/rmw-dds/">bài 4.1</a>, Cyclone DDS chọn cổng unicast từ dải cổng tạm.</p>
+<p><strong>Bước 5, multicast.</strong> Trên <code>laptop</code> chạy lệnh nhận, trên <code>pi</code> chạy lệnh gửi:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-47-1"><a href="#__codelineno-47-1" id="__codelineno-47-1" name="__codelineno-47-1"></a>laptop$ ros2 multicast receive
+</span><span id="__span-47-2"><a href="#__codelineno-47-2" id="__codelineno-47-2" name="__codelineno-47-2"></a>Waiting for UDP multicast datagram...
+</span><span id="__span-47-3"><a href="#__codelineno-47-3" id="__codelineno-47-3" name="__codelineno-47-3"></a>Received from 192.168.50.20:43408: 'Hello World!'
+</span><span id="__span-47-4"><a href="#__codelineno-47-4" id="__codelineno-47-4" name="__codelineno-47-4"></a>
+</span><span id="__span-47-5"><a href="#__codelineno-47-5" id="__codelineno-47-5" name="__codelineno-47-5"></a>pi$ ros2 multicast send
+</span><span id="__span-47-6"><a href="#__codelineno-47-6" id="__codelineno-47-6" name="__codelineno-47-6"></a>Sending one UDP multicast datagram...
+</span></code></pre></div>
+<p>Đổi vai hai máy và thử lại, vì có mạng chỉ thông một chiều. Muốn thấy gói discovery thật:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-48-1"><a href="#__codelineno-48-1" id="__codelineno-48-1" name="__codelineno-48-1"></a>$ sudo tcpdump -ni eth0 'udp and dst net 224.0.0.0/4'
+</span><span id="__span-48-2"><a href="#__codelineno-48-2" id="__codelineno-48-2" name="__codelineno-48-2"></a>13:27:48.791680 IP 192.168.50.10.37913 &gt; 239.255.0.1.7400: UDP, length 280
+</span></code></pre></div>
+<p><code>239.255.0.1</code> là nhóm discovery của DDS, cổng 7400 ứng với domain 0.</p>
+<h2 id="loi-va-bay-hay-gap">1.5.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong>Ping được mà không thấy topic</strong>: ping là unicast ICMP, discovery là multicast UDP. Điểm phát Wi-Fi có thể chặn multicast, hoặc bật <em>AP isolation</em> để các máy không thấy nhau. Tắt isolation, không dùng mạng khách, hoặc khai địa chỉ tĩnh trong <a href="../../bai/dds-xml/">file XML của DDS</a>.</li>
+<li><strong>Bật <code>ufw</code> qua SSH khi chưa mở SSH</strong>: tự khóa mình ở ngoài.</li>
+<li><strong>Phân biệt chặn và không có ai nghe</strong>: thử một cổng TCP. Bị <code>ufw</code> chặn thì <strong>treo</strong> tới hết giờ. Không có ai nghe thì báo ngay <code>Connection refused</code>. Cả hai đã đo trên phòng tập.</li>
+<li><strong>Wi-Fi giật mỗi vài trăm ms</strong>: card laptop bật tiết kiệm điện. Repo A tắt bằng <code>iw dev &lt;card&gt; set power_save off</code> và cấu hình NetworkManager (README, mục 12.3.2).</li>
+<li><strong>ESP32 không vào mạng 5 GHz</strong>: chip chỉ có 2.4 GHz.</li>
+<li><strong>Đồng hồ hai máy lệch nhau</strong>: TF báo lỗi ngoại suy. Cài <code>chrony</code> trên cả hai. Lý thuyết ở <a href="../../bai/moc-thoi-gian/">bài 9.3</a>.</li>
+<li><strong><code>scp -r</code> cả workspace sang Pi</strong>: thư mục <code>build/</code> và <code>install/</code> chứa đường dẫn tuyệt đối và mã máy x86. Chỉ chép <code>src/</code> rồi build lại.</li>
+</ul>
+<h2 id="tu-kiem-tra">1.5.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Laptop <code>10.0.0.5/16</code>, robot <code>10.0.3.7/16</code>. Cùng mạng không? Có bao nhiêu địa chỉ máy?</summary>
+<p>Cùng: 16 bit đầu là <code>10.0</code>. <span class="arithmatex">\(N=2^{16}-2=65534\)</span>.</p>
+</details>
+<details>
+<summary>2. Thực hành: tìm chương trình đang nghe cổng 22 trên máy bạn.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-49-1"><a href="#__codelineno-49-1" id="__codelineno-49-1" name="__codelineno-49-1"></a>sudo<span class="w"> </span>ss<span class="w"> </span>-tlpn<span class="w"> </span><span class="s1">'sport = :22'</span>
+</span></code></pre></div>
+<p>Thấy <code>sshd</code>. Trống nghĩa là chưa cài: <code>sudo apt install openssh-server</code>.</p>
+</details>
+<details>
+<summary>3. ESP32 báo đã kết nối Wi-Fi nhưng <code>lidar_bridge</code> cảnh báo chưa nhận gói nào. <code>tcpdump</code> trên laptop thấy gói tới cổng 8889. Lỗi ở đâu?</summary>
+<p>Gói đã tới card mạng nên Wi-Fi và địa chỉ đúng. <code>tcpdump</code> đọc <strong>trước</strong> tường lửa, nên nghi <code>ufw</code> đầu tiên: <code>sudo ufw allow 8889/udp</code>. Nếu log đếm "gói lỗi" tăng thì sai định dạng gói (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/amr_lidar_bridge/bridge_node.py:191</code>).</p>
+</details><hr/>
+

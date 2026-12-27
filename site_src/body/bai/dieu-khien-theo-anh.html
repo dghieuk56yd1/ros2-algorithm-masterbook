@@ -1,0 +1,408 @@
+<h1>21.4. Điều khiển theo ảnh: IBVS và PBVS</h1>
+<h2 id="tai-sao-can">21.4.1. Tại sao cần</h2>
+<p>"Nhìn một lần, tính pose, đi mù tới đó" cộng dồn mọi sai số: hiệu chuẩn, động học, vai võng. Visual servoing đóng vòng lặp: vừa đi vừa nhìn, sai bao nhiêu sửa bấy nhiêu. Câu hỏi là sai số nên đo <strong>trên ảnh</strong> (IBVS) hay <strong>trong không gian</strong> (PBVS). Repo C chọn IBVS với một điểm và độ sâu.</p>
+<h2 id="hinh-dung">21.4.2. Hình dung</h2>
+<ul>
+<li><strong>IBVS</strong> là xỏ kim: nhìn đầu chỉ và lỗ kim, di tay sao cho hai thứ trùng nhau trong mắt. Không cần biết lỗ kim cách bao nhiêu mm.</li>
+<li><strong>PBVS</strong> là đọc tọa độ rồi lái tới đó: đường đi đẹp trong không gian, nhưng tọa độ sai thì tới sai chỗ.</li>
+</ul>
+<pre class="mermaid"><code>flowchart TB
+    subgraph ib["IBVS"]
+        direction LR
+        I1["ảnh"] --&gt; F1["đặc trưng s"] --&gt; E1["e = s - s*"] --&gt; L1["v = -λ L⁺ e"] --&gt; R1["q̇ = J⁺ v"]
+    end
+    subgraph pb["PBVS"]
+        direction LR
+        I2["ảnh"] --&gt; F2["đặc trưng s"] --&gt; P2["PnP: pose"] --&gt; E2["e = (t, θu)"] --&gt; R2["v, ω = -λ e"]
+    end
+    ib ~~~ pb</code></pre>
+<h2 id="giai-phau">21.4.3. Giải phẫu</h2>
+<p><strong>Bước 1: vật đứng yên, camera chạy.</strong> Camera có twist <span class="arithmatex">\((\mathbf v,\boldsymbol\omega)\)</span> viết trong frame quang học. Nhìn từ camera, điểm <span class="arithmatex">\(\mathbf P=(X,Y,Z)\)</span> chạy ngược lại:</p>
+<div class="arithmatex">\[
+\dot{\mathbf P}=-\mathbf v-\boldsymbol\omega\times\mathbf P
+\ \Rightarrow\
+\begin{cases}\dot X=-v_x-\omega_yZ+\omega_zY\\ \dot Y=-v_y-\omega_zX+\omega_xZ\\ \dot Z=-v_z-\omega_xY+\omega_yX\end{cases}
+\]</div>
+<p><strong>Bước 2: đạo hàm của <span class="arithmatex">\(x=X/Z\)</span>.</strong> <span class="arithmatex">\(\dot x=\dot X/Z-x\,\dot Z/Z\)</span>. Thay vào và gom theo từng thành phần của twist, tương tự cho <span class="arithmatex">\(y\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\ \begin{bmatrix}\dot x\\ \dot y\end{bmatrix}=\underbrace{\begin{bmatrix}-\frac1Z&amp;0&amp;\frac xZ&amp;xy&amp;-(1+x^2)&amp;y\\[2pt]0&amp;-\frac1Z&amp;\frac yZ&amp;1+y^2&amp;-xy&amp;-x\end{bmatrix}}_{\mathbf L(x,y,Z)}\begin{bmatrix}\mathbf v\\ \boldsymbol\omega\end{bmatrix}\ }
+\]</div>
+<p><span class="arithmatex">\(\mathbf L\)</span> là <strong>ma trận tương tác</strong>. Ba cột tịnh tiến chia cho <span class="arithmatex">\(Z\)</span>: vật càng gần, ảnh càng nhạy. Ba cột quay không chứa <span class="arithmatex">\(Z\)</span>: xoay camera làm ảnh trôi như nhau dù vật gần hay xa.</p>
+<p><strong>Bước 3: luật điều khiển.</strong> Muốn sai số <span class="arithmatex">\(\mathbf e=\mathbf s-\mathbf s^*\)</span> giảm theo <span class="arithmatex">\(\dot{\mathbf e}=-\lambda\mathbf e\)</span>, <span class="arithmatex">\(\lambda\)</span> (1/s). Vì <span class="arithmatex">\(\dot{\mathbf e}=\mathbf L\,(\mathbf v,\boldsymbol\omega)\)</span>:</p>
+<div class="arithmatex">\[
+\begin{bmatrix}\mathbf v\\ \boldsymbol\omega\end{bmatrix}=-\lambda\,\hat{\mathbf L}^+\mathbf e
+\]</div>
+<p>Mũ trên <span class="arithmatex">\(\hat{\mathbf L}\)</span> nhắc rằng <span class="arithmatex">\(Z\)</span> phải ước lượng. Một điểm cho 2 phương trình, cần ít nhất 3 điểm cho 6 bậc tự do, thực tế dùng 4. Gắn vào tay máy thì thay bằng <span class="arithmatex">\(\dot{\mathbf q}=-\lambda(\hat{\mathbf L}\mathbf J_c)^+\mathbf e\)</span>, với <span class="arithmatex">\(\mathbf J_c\)</span> là <a href="../../bai/jacobian/">Jacobian</a> của camera viết trong frame quang học.</p>
+<p><strong>Bước 4: sai độ sâu có làm mất ổn định không?</strong> Gọi <span class="arithmatex">\(\boldsymbol\delta\in\mathbb R^6\)</span> là lệch nhỏ của camera so với đích (3 số tịnh tiến, 3 số quay, trong frame camera). Gần đích <span class="arithmatex">\(\mathbf e\approx\mathbf L\boldsymbol\delta\)</span> và <span class="arithmatex">\(\dot{\boldsymbol\delta}\)</span> chính là twist của camera, nên vòng kín là</p>
+<div class="arithmatex">\[
+\dot{\boldsymbol\delta}=-\lambda\,\hat{\mathbf L}^+\mathbf L\,\boldsymbol\delta
+\]</div>
+<p>Mọi điểm bị ước lượng <span class="arithmatex">\(\hat Z=\eta Z\)</span> thì ba cột tịnh tiến của <span class="arithmatex">\(\hat{\mathbf L}\)</span> chia cho <span class="arithmatex">\(\eta\)</span>, ba cột quay giữ nguyên: <span class="arithmatex">\(\hat{\mathbf L}=\mathbf L\,\mathbf D\)</span> với <span class="arithmatex">\(\mathbf D=\operatorname{diag}(\frac1\eta\mathbf I_3,\mathbf I_3)\)</span>. <span class="arithmatex">\(\mathbf L\)</span> đủ hạng cột nên <span class="arithmatex">\(\hat{\mathbf L}^+=\mathbf D^{-1}\mathbf L^+\)</span>, suy ra</p>
+<div class="arithmatex">\[
+\boxed{\ \hat{\mathbf L}^+\mathbf L=\operatorname{diag}(\eta,\eta,\eta,1,1,1)\ }
+\]</div>
+<p>Mọi trị riêng đều dương với <strong>mọi</strong> <span class="arithmatex">\(\eta&gt;0\)</span>: luôn ổn định, phần tịnh tiến hội tụ với tốc độ <span class="arithmatex">\(\eta\lambda\)</span>, phần quay với tốc độ <span class="arithmatex">\(\lambda\)</span>. ∎ Đích cũng không đổi, vì <span class="arithmatex">\(\mathbf e=\mathbf 0\)</span> cho lệnh bằng 0 dù <span class="arithmatex">\(\hat Z\)</span> là gì. Đây là sức mạnh của IBVS. Chứng minh này chỉ đúng <strong>quanh đích</strong>. Ở xa thì yếu hơn. Dù độ sâu đúng hoàn toàn, với 4 điểm <span class="arithmatex">\(\mathbf L\mathbf L^+\)</span> chỉ là phép chiếu cỡ <span class="arithmatex">\(8\times8\)</span> có hạng 6, nên <span class="arithmatex">\(\frac{d}{dt}\frac12\lVert\mathbf e\rVert^2=-\lambda\lVert\mathbf L\mathbf L^+\mathbf e\rVert^2\le0\)</span>: sai số không tăng, nhưng có thể dừng lại ở <span class="arithmatex">\(\mathbf e\ne\mathbf 0\)</span> (bước 7).</p>
+<p><strong>Bước 5: vì sao IBVS lùi camera khi phải xoay.</strong> Đặt camera đúng khoảng cách, chỉ bị xoay thừa góc <span class="arithmatex">\(\theta\)</span> quanh trục quang. Khi đó <span class="arithmatex">\(\mathbf s_i-\mathbf s_i^*=(1-\cos\theta)\,\mathbf s_i+\sin\theta\,(y_i,-x_i)^\top\)</span>. So với <span class="arithmatex">\(\mathbf L\)</span>: cột <span class="arithmatex">\(v_z\)</span> là <span class="arithmatex">\(\mathbf s_i/Z\)</span> và cột <span class="arithmatex">\(\omega_z\)</span> đúng là <span class="arithmatex">\((y_i,-x_i)^\top\)</span>. Với bốn góc của hình vuông, các cột còn lại trực giao với hai trường vector này, nên</p>
+<div class="arithmatex">\[
+\boxed{\ v_z=-\lambda Z(1-\cos\theta),\qquad \omega_z=-\lambda\sin\theta\ }
+\]</div>
+<ul>
+<li>Mọi <span class="arithmatex">\(\theta\ne0\)</span> đều cho <span class="arithmatex">\(v_z&lt;0\)</span>: camera <strong>luôn lùi</strong>, dù chỉ cần xoay tại chỗ.</li>
+<li>Tại <span class="arithmatex">\(\theta=180°\)</span>: <span class="arithmatex">\(\omega_z=0\)</span>, <span class="arithmatex">\(v_z=-2\lambda Z\)</span>. Camera chỉ lùi thẳng ra xa và không hề xoay. Bốn góc muốn đổi chỗ theo đường thẳng, tức đi qua tâm ảnh, mà cách duy nhất là lùi ra vô cùng.</li>
+</ul>
+<p><em>Cách chữa: lấy trung bình hai ma trận.</em> <span class="arithmatex">\(\mathbf L\)</span> ở vị trí hiện tại chỉ biết hướng tiếp tuyến lúc này, <span class="arithmatex">\(\mathbf L^*\)</span> chỉ biết hướng lúc tới đích. Dùng <span class="arithmatex">\(\frac12(\mathbf L+\mathbf L^*)\)</span>. Gọi <span class="arithmatex">\(\mathbf m_i=\frac12(\mathbf s_i+\mathbf s_i^*)\)</span> và <span class="arithmatex">\(\mathbf J(x,y)=(y,-x)\)</span>. Từ công thức của <span class="arithmatex">\(\mathbf s_i-\mathbf s_i^*\)</span> viết theo <span class="arithmatex">\(\mathbf s_i^*\)</span> (là <span class="arithmatex">\((\cos\theta-1)\mathbf s_i^*+\sin\theta\,\mathbf J\mathbf s_i^*\)</span>) và <span class="arithmatex">\(\tan\frac\theta2\sin\theta=1-\cos\theta\)</span>:</p>
+<div class="arithmatex">\[
+2\tan\tfrac\theta2\,\mathbf J\mathbf m_i=\tan\tfrac\theta2\big[(1+\cos\theta)\mathbf J\mathbf s_i^*-\sin\theta\,\mathbf s_i^*\big]=\sin\theta\,\mathbf J\mathbf s_i^*-(1-\cos\theta)\mathbf s_i^*=\mathbf s_i-\mathbf s_i^*
+\]</div>
+<p>Vế trái là đúng cột <span class="arithmatex">\(\omega_z\)</span> của ma trận trung bình nhân với <span class="arithmatex">\(2\tan\frac\theta2\)</span>. Sai số nằm trọn trong một cột, nên</p>
+<div class="arithmatex">\[
+\boxed{\ v_z=0,\qquad \omega_z=-2\lambda\tan\tfrac\theta2\ }
+\]</div>
+<p>Camera xoay tại chỗ, không lùi. ∎ Cái giá: cần độ sâu <strong>hiện tại</strong> của từng điểm, và lệnh tiến ra vô cùng khi <span class="arithmatex">\(\theta\to180°\)</span>, nên phải chặn tốc độ.</p>
+<p><strong>Bước 6: PBVS.</strong> Gọi <span class="arithmatex">\((\mathbf R,\mathbf t)\)</span> là pose của camera hiện tại trong frame camera <strong>đích</strong>, <span class="arithmatex">\(\theta\mathbf u=\log\mathbf R\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf v=-\lambda\,\mathbf R^\top\mathbf t,\qquad \boldsymbol\omega=-\lambda\,\theta\mathbf u
+\]</div>
+<p>Khi đó <span class="arithmatex">\(\dot{\mathbf t}=\mathbf R\mathbf v=-\lambda\mathbf t\)</span>: gốc camera đi <strong>đường thẳng</strong>. Quay với <span class="arithmatex">\(\boldsymbol\omega\)</span> dọc theo chính trục <span class="arithmatex">\(\mathbf u\)</span> không làm trục đổi hướng, chỉ làm góc giảm: <span class="arithmatex">\(\dot\theta=-\lambda\theta\)</span>. Lấy <span class="arithmatex">\(V=\frac12(\lVert\mathbf t\rVert^2+\theta^2)\)</span> thì</p>
+<div class="arithmatex">\[
+\dot V=-\lambda(\lVert\mathbf t\rVert^2+\theta^2)=-2\lambda V\ \Rightarrow\ V(t)=V(0)\,e^{-2\lambda t}
+\]</div>
+<p>Hội tụ mũ từ <strong>mọi</strong> vị trí có <span class="arithmatex">\(\theta&lt;180°\)</span>, không chỉ quanh đích. ∎ Điều kiện là pose đúng. Cái giá: không có gì trong công thức nhắc tới ảnh, nên vật có thể ra khỏi khung hình giữa đường.</p>
+<p><strong>Bước 7: kỳ dị của IBVS.</strong> Ba điểm cho <span class="arithmatex">\(\mathbf L\)</span> cỡ <span class="arithmatex">\(6\times6\)</span>, nhưng <span class="arithmatex">\(\det\mathbf L=0\)</span> khi tâm camera nằm trên <strong>mặt trụ</strong> đi qua ba điểm và vuông góc với mặt phẳng của chúng. Thêm điểm thứ tư thì mất kỳ dị này, đổi lại 8 phương trình cho 6 ẩn: có thể tồn tại cực tiểu cục bộ <span class="arithmatex">\(\mathbf L^+\mathbf e=\mathbf 0\)</span> với <span class="arithmatex">\(\mathbf e\ne\mathbf 0\)</span>. Ngoài ra còn kỳ dị của chính cánh tay (<a href="../../bai/ky-di/">bài 19.3</a>).</p>
+<p><strong>Bước 8: 2½D, lấy phần tốt của cả hai.</strong> Góc quay lấy từ pose như PBVS, <span class="arithmatex">\(\boldsymbol\omega=-\lambda\,\theta\mathbf u\)</span>. Vị trí lấy từ <strong>một</strong> điểm ảnh <span class="arithmatex">\((x,y)\)</span> của vật và tỉ số độ sâu <span class="arithmatex">\(\zeta=\ln(Z/Z^*)\)</span>. Đạo hàm của <span class="arithmatex">\(\zeta\)</span> là <span class="arithmatex">\(\dot Z/Z\)</span>, đã có ở bước 1: <span class="arithmatex">\(\dot\zeta=-v_z/Z-y\,\omega_x+x\,\omega_y\)</span>. Xếp ba hàng:</p>
+<div class="arithmatex">\[
+\begin{bmatrix}\dot x\\ \dot y\\ \dot\zeta\end{bmatrix}=\underbrace{\frac1Z\begin{bmatrix}-1&amp;0&amp;x\\0&amp;-1&amp;y\\0&amp;0&amp;-1\end{bmatrix}}_{\mathbf L_v}\mathbf v+\underbrace{\begin{bmatrix}xy&amp;-(1+x^2)&amp;y\\1+y^2&amp;-xy&amp;-x\\-y&amp;x&amp;0\end{bmatrix}}_{\mathbf L_\omega}\boldsymbol\omega
+\]</div>
+<p>Đặt đạo hàm của <span class="arithmatex">\(\mathbf e_v=(x-x^*,\,y-y^*,\,\zeta)\)</span> bằng <span class="arithmatex">\(-\lambda\mathbf e_v\)</span> rồi giải cho <span class="arithmatex">\(\mathbf v\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\ \mathbf v=-\mathbf L_v^{-1}(\lambda\,\mathbf e_v+\mathbf L_\omega\boldsymbol\omega),\qquad \det\mathbf L_v=-\frac1{Z^3}\ne0\ }
+\]</div>
+<p><span class="arithmatex">\(\mathbf L_v\)</span> là tam giác nên <strong>không bao giờ</strong> kỳ dị. Điểm đã chọn đi thẳng trên ảnh và không ra khỏi khung, camera không bỏ chạy khi phải xoay. Các điểm khác của vật thì không được bảo đảm, nên chọn điểm ở giữa vật.</p>
+<p><strong>Bước 9: trễ giới hạn <span class="arithmatex">\(\lambda\)</span>.</strong> Ảnh chụp, nén, nhận dạng, truyền lệnh mất tổng cộng <span class="arithmatex">\(\tau\)</span> giây. Vòng kín trở thành <span class="arithmatex">\(\dot e(t)=-\lambda\,e(t-\tau)\)</span>, phương trình đặc trưng <span class="arithmatex">\(s+\lambda e^{-s\tau}=0\)</span>:</p>
+<ul>
+<li>Biên ổn định: đặt <span class="arithmatex">\(s=j\Omega\)</span>, được <span class="arithmatex">\(\Omega=\lambda\)</span>, <span class="arithmatex">\(\Omega\tau=\pi/2\)</span>. Ổn định khi <span class="arithmatex">\(\lambda\tau&lt;\pi/2\)</span>.</li>
+<li>Không vọt lố: cần nghiệm thực, <span class="arithmatex">\(\lambda=-s\,e^{s\tau}\)</span> có giá trị lớn nhất <span class="arithmatex">\(1/(e\tau)\)</span> tại <span class="arithmatex">\(s=-1/\tau\)</span>.</li>
+</ul>
+<div class="arithmatex">\[
+\boxed{\ \lambda\le\frac1{e\,\tau}\approx\frac{0.37}{\tau}\ }
+\]</div>
+<p><strong>So sánh:</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>IBVS</th>
+<th>PBVS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sai số đo ở</td>
+<td>Ảnh</td>
+<td>Không gian 3D</td>
+</tr>
+<tr>
+<td>Sai <span class="arithmatex">\(f\)</span>, sai mô hình vật</td>
+<td>Vẫn dừng đúng chỗ (ảnh đích được <strong>dạy</strong> bằng cùng camera)</td>
+<td>Dừng sai chỗ</td>
+</tr>
+<tr>
+<td>Đường đi của điểm trên ảnh</td>
+<td>Gần thẳng, khó mất vật</td>
+<td>Không kiểm soát, dễ ra khỏi FOV</td>
+</tr>
+<tr>
+<td>Đường đi của camera</td>
+<td>Có thể lùi xa, vòng vèo</td>
+<td>Thẳng</td>
+</tr>
+<tr>
+<td>Kỳ dị</td>
+<td><span class="arithmatex">\(\mathbf L\)</span> mất hạng, cực tiểu cục bộ</td>
+<td>Chỉ tại <span class="arithmatex">\(\theta=180°\)</span>; nhưng pose từ PnP có thể lật</td>
+</tr>
+<tr>
+<td>Cần</td>
+<td>Độ sâu thô</td>
+<td>Pose 6D đầy đủ, mô hình vật, hiệu chuẩn tốt</td>
+</tr>
+</tbody>
+</table>
+<p>Cách lai: <strong>2½D</strong> ở bước 8, IBVS với ma trận trung bình ở bước 5, hoặc tách <span class="arithmatex">\(\omega_z\)</span> và <span class="arithmatex">\(v_z\)</span> ra khỏi IBVS và điều khiển riêng bằng góc và diện tích của vật.</p>
+<h2 id="ma-gia-va-code">21.4.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-18-1"><a href="#__codelineno-18-1" id="__codelineno-18-1" name="__codelineno-18-1"></a>dạy đích: đặt tay ở vị trí mong muốn, ghi s*                 # IBVS
+</span><span id="__span-18-2"><a href="#__codelineno-18-2" id="__codelineno-18-2" name="__codelineno-18-2"></a>lặp ở tần số camera:
+</span><span id="__span-18-3"><a href="#__codelineno-18-3" id="__codelineno-18-3" name="__codelineno-18-3"></a>    s = đặc trưng từ ảnh mới nhất ; không có ảnh mới trong 0.7 s thì dừng
+</span><span id="__span-18-4"><a href="#__codelineno-18-4" id="__codelineno-18-4" name="__codelineno-18-4"></a>    Z = độ sâu ước lượng (động học, mô hình, hoặc Z*)
+</span><span id="__span-18-5"><a href="#__codelineno-18-5" id="__codelineno-18-5" name="__codelineno-18-5"></a>    v = -lambda * pinv(L(s, Z)) * (s - s*)                   # PBVS: v = -lambda (R' t, log R)
+</span><span id="__span-18-6"><a href="#__codelineno-18-6" id="__codelineno-18-6" name="__codelineno-18-6"></a>    qdot = DLS(J_c) v ; loại khớp sắp chạm giới hạn ; co toàn vector nếu vượt tốc độ
+</span><span id="__span-18-7"><a href="#__codelineno-18-7" id="__codelineno-18-7" name="__codelineno-18-7"></a>    ||s - s*|| &lt; ngưỡng trong N khung liên tiếp thì xong
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/perception_microros.py</span>
+<pre><span></span><code><span id="__span-19-1"><a href="#__codelineno-19-1" id="__codelineno-19-1" name="__codelineno-19-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">interaction</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">Z</span><span class="p">):</span>
+</span><span id="__span-19-2"><a href="#__codelineno-19-2" id="__codelineno-19-2" name="__codelineno-19-2"></a><span class="w">    </span><span class="sd">"""d(x, y)/dt = L (v, w): camera twist in the optical frame, normalized image point, depth Z [m]."""</span>
+</span><span id="__span-19-3"><a href="#__codelineno-19-3" id="__codelineno-19-3" name="__codelineno-19-3"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="o">-</span><span class="mi">1</span> <span class="o">/</span> <span class="n">Z</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">x</span> <span class="o">/</span> <span class="n">Z</span><span class="p">,</span> <span class="n">x</span> <span class="o">*</span> <span class="n">y</span><span class="p">,</span> <span class="o">-</span><span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">x</span> <span class="o">*</span> <span class="n">x</span><span class="p">),</span> <span class="n">y</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span> <span class="o">/</span> <span class="n">Z</span><span class="p">,</span> <span class="n">y</span> <span class="o">/</span> <span class="n">Z</span><span class="p">,</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">y</span> <span class="o">*</span> <span class="n">y</span><span class="p">,</span> <span class="o">-</span><span class="n">x</span> <span class="o">*</span> <span class="n">y</span><span class="p">,</span> <span class="o">-</span><span class="n">x</span><span class="p">]])</span>
+</span><span id="__span-19-4"><a href="#__codelineno-19-4" id="__codelineno-19-4" name="__codelineno-19-4"></a>
+</span><span id="__span-19-5"><a href="#__codelineno-19-5" id="__codelineno-19-5" name="__codelineno-19-5"></a>
+</span><span id="__span-19-6"><a href="#__codelineno-19-6" id="__codelineno-19-6" name="__codelineno-19-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">ibvs</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">s_star</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">gain</span><span class="p">):</span>
+</span><span id="__span-19-7"><a href="#__codelineno-19-7" id="__codelineno-19-7" name="__codelineno-19-7"></a><span class="w">    </span><span class="sd">"""s, s_star (n, 2); Z (n,) the assumed depths. Returns the camera twist."""</span>
+</span><span id="__span-19-8"><a href="#__codelineno-19-8" id="__codelineno-19-8" name="__codelineno-19-8"></a>    <span class="n">L</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">interaction</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">)</span> <span class="k">for</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">),</span> <span class="n">z</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">Z</span><span class="p">)])</span>
+</span><span id="__span-19-9"><a href="#__codelineno-19-9" id="__codelineno-19-9" name="__codelineno-19-9"></a>    <span class="k">return</span> <span class="o">-</span><span class="n">gain</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">pinv</span><span class="p">(</span><span class="n">L</span><span class="p">)</span> <span class="o">@</span> <span class="p">(</span><span class="n">s</span> <span class="o">-</span> <span class="n">s_star</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+</span><span id="__span-19-10"><a href="#__codelineno-19-10" id="__codelineno-19-10" name="__codelineno-19-10"></a>
+</span><span id="__span-19-11"><a href="#__codelineno-19-11" id="__codelineno-19-11" name="__codelineno-19-11"></a>
+</span><span id="__span-19-12"><a href="#__codelineno-19-12" id="__codelineno-19-12" name="__codelineno-19-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">pbvs</span><span class="p">(</span><span class="n">T_star</span><span class="p">,</span> <span class="n">gain</span><span class="p">):</span>
+</span><span id="__span-19-13"><a href="#__codelineno-19-13" id="__codelineno-19-13" name="__codelineno-19-13"></a><span class="w">    </span><span class="sd">"""T_star = pose of the current camera in the desired camera frame. Straight line, geodesic rotation."""</span>
+</span><span id="__span-19-14"><a href="#__codelineno-19-14" id="__codelineno-19-14" name="__codelineno-19-14"></a>    <span class="n">R</span> <span class="o">=</span> <span class="n">T_star</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span>
+</span><span id="__span-19-15"><a href="#__codelineno-19-15" id="__codelineno-19-15" name="__codelineno-19-15"></a>    <span class="k">return</span> <span class="o">-</span><span class="n">gain</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">R</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">T_star</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">rot_log</span><span class="p">(</span><span class="n">R</span><span class="p">)]</span>
+</span><span id="__span-19-16"><a href="#__codelineno-19-16" id="__codelineno-19-16" name="__codelineno-19-16"></a>
+</span><span id="__span-19-17"><a href="#__codelineno-19-17" id="__codelineno-19-17" name="__codelineno-19-17"></a>
+</span><span id="__span-19-18"><a href="#__codelineno-19-18" id="__codelineno-19-18" name="__codelineno-19-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">ibvs_mean</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">s_star</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">Z_star</span><span class="p">,</span> <span class="n">gain</span><span class="p">):</span>
+</span><span id="__span-19-19"><a href="#__codelineno-19-19" id="__codelineno-19-19" name="__codelineno-19-19"></a><span class="w">    </span><span class="sd">"""IBVS with the mean of the interaction matrices here and at the goal: no retreat for a turn about the axis."""</span>
+</span><span id="__span-19-20"><a href="#__codelineno-19-20" id="__codelineno-19-20" name="__codelineno-19-20"></a>    <span class="n">L</span> <span class="o">=</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">interaction</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">)</span> <span class="k">for</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">),</span> <span class="n">z</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">d</span><span class="p">)])</span> <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="p">((</span><span class="n">s</span><span class="p">,</span> <span class="n">Z</span><span class="p">),</span> <span class="p">(</span><span class="n">s_star</span><span class="p">,</span> <span class="n">Z_star</span><span class="p">))]</span>
+</span><span id="__span-19-21"><a href="#__codelineno-19-21" id="__codelineno-19-21" name="__codelineno-19-21"></a>    <span class="k">return</span> <span class="o">-</span><span class="n">gain</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">pinv</span><span class="p">((</span><span class="n">L</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">L</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">@</span> <span class="p">(</span><span class="n">s</span> <span class="o">-</span> <span class="n">s_star</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+</span><span id="__span-19-22"><a href="#__codelineno-19-22" id="__codelineno-19-22" name="__codelineno-19-22"></a>
+</span><span id="__span-19-23"><a href="#__codelineno-19-23" id="__codelineno-19-23" name="__codelineno-19-23"></a>
+</span><span id="__span-19-24"><a href="#__codelineno-19-24" id="__codelineno-19-24" name="__codelineno-19-24"></a><span class="k">def</span><span class="w"> </span><span class="nf">hybrid</span><span class="p">(</span><span class="n">T_star</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">p_star</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">Z_star</span><span class="p">,</span> <span class="n">gain</span><span class="p">):</span>
+</span><span id="__span-19-25"><a href="#__codelineno-19-25" id="__codelineno-19-25" name="__codelineno-19-25"></a><span class="w">    </span><span class="sd">"""2 1/2 D: rotation from the pose, translation from one image point p and the depth ratio Z / Z_star."""</span>
+</span><span id="__span-19-26"><a href="#__codelineno-19-26" id="__codelineno-19-26" name="__codelineno-19-26"></a>    <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">p</span>
+</span><span id="__span-19-27"><a href="#__codelineno-19-27" id="__codelineno-19-27" name="__codelineno-19-27"></a>    <span class="n">w</span> <span class="o">=</span> <span class="o">-</span><span class="n">gain</span> <span class="o">*</span> <span class="n">rot_log</span><span class="p">(</span><span class="n">T_star</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">])</span>
+</span><span id="__span-19-28"><a href="#__codelineno-19-28" id="__codelineno-19-28" name="__codelineno-19-28"></a>    <span class="n">e</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">x</span> <span class="o">-</span> <span class="n">p_star</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">y</span> <span class="o">-</span> <span class="n">p_star</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">Z</span> <span class="o">/</span> <span class="n">Z_star</span><span class="p">)])</span>
+</span><span id="__span-19-29"><a href="#__codelineno-19-29" id="__codelineno-19-29" name="__codelineno-19-29"></a>    <span class="n">Lv</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">y</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]])</span> <span class="o">/</span> <span class="n">Z</span>     <span class="c1"># det = -1 / Z^3: never singular</span>
+</span><span id="__span-19-30"><a href="#__codelineno-19-30" id="__codelineno-19-30" name="__codelineno-19-30"></a>    <span class="n">Lw</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">x</span> <span class="o">*</span> <span class="n">y</span><span class="p">,</span> <span class="o">-</span><span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">x</span> <span class="o">*</span> <span class="n">x</span><span class="p">),</span> <span class="n">y</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span> <span class="o">+</span> <span class="n">y</span> <span class="o">*</span> <span class="n">y</span><span class="p">,</span> <span class="o">-</span><span class="n">x</span> <span class="o">*</span> <span class="n">y</span><span class="p">,</span> <span class="o">-</span><span class="n">x</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="mi">0</span><span class="p">]])</span>
+</span><span id="__span-19-31"><a href="#__codelineno-19-31" id="__codelineno-19-31" name="__codelineno-19-31"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">Lv</span><span class="p">,</span> <span class="o">-</span><span class="n">gain</span> <span class="o">*</span> <span class="n">e</span> <span class="o">-</span> <span class="n">Lw</span> <span class="o">@</span> <span class="n">w</span><span class="p">),</span> <span class="n">w</span><span class="p">]</span>
+</span><span id="__span-19-32"><a href="#__codelineno-19-32" id="__codelineno-19-32" name="__codelineno-19-32"></a>
+</span><span id="__span-19-33"><a href="#__codelineno-19-33" id="__codelineno-19-33" name="__codelineno-19-33"></a>
+</span><span id="__span-19-34"><a href="#__codelineno-19-34" id="__codelineno-19-34" name="__codelineno-19-34"></a><span class="k">def</span><span class="w"> </span><span class="nf">servo</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">T_wc</span><span class="p">,</span> <span class="n">T_wd</span><span class="p">,</span> <span class="n">points</span><span class="p">,</span> <span class="n">gain</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">0.04</span><span class="p">,</span> <span class="n">steps</span><span class="o">=</span><span class="mi">400</span><span class="p">,</span> <span class="n">depth_scale</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">f_scale</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-19-35"><a href="#__codelineno-19-35" id="__codelineno-19-35" name="__codelineno-19-35"></a><span class="w">    </span><span class="sd">"""Free-flying camera. f_scale: the focal length used by the controller divided by the true one.</span>
+</span><span id="__span-19-36"><a href="#__codelineno-19-36" id="__codelineno-19-36" name="__codelineno-19-36"></a>
+</span><span id="__span-19-37"><a href="#__codelineno-19-37" id="__codelineno-19-37" name="__codelineno-19-37"></a><span class="sd">    Returns final pose, log of (largest |u or v| offset / half image, image error [px], distance to goal [m]).</span>
+</span><span id="__span-19-38"><a href="#__codelineno-19-38" id="__codelineno-19-38" name="__codelineno-19-38"></a><span class="sd">    """</span>
+</span><span id="__span-19-39"><a href="#__codelineno-19-39" id="__codelineno-19-39" name="__codelineno-19-39"></a>    <span class="n">f</span><span class="p">,</span> <span class="n">half</span> <span class="o">=</span> <span class="n">K_CAM</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">SIZE</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">SIZE</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-19-40"><a href="#__codelineno-19-40" id="__codelineno-19-40" name="__codelineno-19-40"></a>    <span class="n">see</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">T</span><span class="p">:</span> <span class="p">(</span><span class="k">lambda</span> <span class="n">P</span><span class="p">:</span> <span class="p">(</span><span class="n">P</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">2</span><span class="p">]</span> <span class="o">/</span> <span class="n">P</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">:],</span> <span class="n">P</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]))((</span><span class="n">points</span> <span class="o">-</span> <span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span> <span class="o">@</span> <span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">])</span>     <span class="c1"># noqa: E731</span>
+</span><span id="__span-19-41"><a href="#__codelineno-19-41" id="__codelineno-19-41" name="__codelineno-19-41"></a>    <span class="n">s_star</span><span class="p">,</span> <span class="n">Z_star</span> <span class="o">=</span> <span class="n">see</span><span class="p">(</span><span class="n">T_wd</span><span class="p">)</span>
+</span><span id="__span-19-42"><a href="#__codelineno-19-42" id="__codelineno-19-42" name="__codelineno-19-42"></a>    <span class="n">log</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-19-43"><a href="#__codelineno-19-43" id="__codelineno-19-43" name="__codelineno-19-43"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">steps</span><span class="p">):</span>
+</span><span id="__span-19-44"><a href="#__codelineno-19-44" id="__codelineno-19-44" name="__codelineno-19-44"></a>        <span class="n">s</span><span class="p">,</span> <span class="n">Z</span> <span class="o">=</span> <span class="n">see</span><span class="p">(</span><span class="n">T_wc</span><span class="p">)</span>
+</span><span id="__span-19-45"><a href="#__codelineno-19-45" id="__codelineno-19-45" name="__codelineno-19-45"></a>        <span class="k">if</span> <span class="p">(</span><span class="n">Z</span> <span class="o">&lt;</span> <span class="mf">0.02</span><span class="p">)</span><span class="o">.</span><span class="n">any</span><span class="p">()</span> <span class="ow">or</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">T_wc</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span> <span class="o">&gt;</span> <span class="mi">20</span><span class="p">:</span>
+</span><span id="__span-19-46"><a href="#__codelineno-19-46" id="__codelineno-19-46" name="__codelineno-19-46"></a>            <span class="k">break</span>
+</span><span id="__span-19-47"><a href="#__codelineno-19-47" id="__codelineno-19-47" name="__codelineno-19-47"></a>        <span class="n">log</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">s</span> <span class="o">*</span> <span class="n">f</span> <span class="o">/</span> <span class="n">half</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(),</span> <span class="n">f</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">s</span> <span class="o">-</span> <span class="n">s_star</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(),</span>
+</span><span id="__span-19-48"><a href="#__codelineno-19-48" id="__codelineno-19-48" name="__codelineno-19-48"></a>                    <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">T_wc</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">T_wd</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])))</span>
+</span><span id="__span-19-49"><a href="#__codelineno-19-49" id="__codelineno-19-49" name="__codelineno-19-49"></a>        <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"ibvs"</span><span class="p">:</span>                                      <span class="c1"># both images are read with the same wrong f</span>
+</span><span id="__span-19-50"><a href="#__codelineno-19-50" id="__codelineno-19-50" name="__codelineno-19-50"></a>            <span class="n">twist</span> <span class="o">=</span> <span class="n">ibvs</span><span class="p">(</span><span class="n">s</span> <span class="o">/</span> <span class="n">f_scale</span><span class="p">,</span> <span class="n">s_star</span> <span class="o">/</span> <span class="n">f_scale</span><span class="p">,</span> <span class="n">Z_star</span> <span class="o">*</span> <span class="n">depth_scale</span><span class="p">,</span> <span class="n">gain</span><span class="p">)</span>
+</span><span id="__span-19-51"><a href="#__codelineno-19-51" id="__codelineno-19-51" name="__codelineno-19-51"></a>        <span class="k">elif</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"mean"</span><span class="p">:</span>
+</span><span id="__span-19-52"><a href="#__codelineno-19-52" id="__codelineno-19-52" name="__codelineno-19-52"></a>            <span class="n">twist</span> <span class="o">=</span> <span class="n">ibvs_mean</span><span class="p">(</span><span class="n">s</span> <span class="o">/</span> <span class="n">f_scale</span><span class="p">,</span> <span class="n">s_star</span> <span class="o">/</span> <span class="n">f_scale</span><span class="p">,</span> <span class="n">Z</span> <span class="o">*</span> <span class="n">depth_scale</span><span class="p">,</span> <span class="n">Z_star</span> <span class="o">*</span> <span class="n">depth_scale</span><span class="p">,</span> <span class="n">gain</span><span class="p">)</span>
+</span><span id="__span-19-53"><a href="#__codelineno-19-53" id="__codelineno-19-53" name="__codelineno-19-53"></a>        <span class="k">else</span><span class="p">:</span>                                                   <span class="c1"># pose from PnP with the wrong f, goal known in metres</span>
+</span><span id="__span-19-54"><a href="#__codelineno-19-54" id="__codelineno-19-54" name="__codelineno-19-54"></a>            <span class="n">O</span> <span class="o">=</span> <span class="n">points</span> <span class="o">-</span> <span class="n">points</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-19-55"><a href="#__codelineno-19-55" id="__codelineno-19-55" name="__codelineno-19-55"></a>            <span class="n">T_co</span> <span class="o">=</span> <span class="n">refine_pose</span><span class="p">(</span><span class="n">make</span><span class="p">(</span><span class="n">T_wc</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">T_wc</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="p">(</span><span class="n">points</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">-</span> <span class="n">T_wc</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])),</span> <span class="n">O</span><span class="p">,</span> <span class="n">s</span> <span class="o">/</span> <span class="n">f_scale</span><span class="p">)</span>
+</span><span id="__span-19-56"><a href="#__codelineno-19-56" id="__codelineno-19-56" name="__codelineno-19-56"></a>            <span class="n">T_do</span> <span class="o">=</span> <span class="n">make</span><span class="p">(</span><span class="n">T_wd</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">T_wd</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="p">(</span><span class="n">points</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">-</span> <span class="n">T_wd</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]))</span>
+</span><span id="__span-19-57"><a href="#__codelineno-19-57" id="__codelineno-19-57" name="__codelineno-19-57"></a>            <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="s2">"pbvs"</span><span class="p">:</span>
+</span><span id="__span-19-58"><a href="#__codelineno-19-58" id="__codelineno-19-58" name="__codelineno-19-58"></a>                <span class="n">twist</span> <span class="o">=</span> <span class="n">pbvs</span><span class="p">(</span><span class="n">T_do</span> <span class="o">@</span> <span class="n">inv</span><span class="p">(</span><span class="n">T_co</span><span class="p">),</span> <span class="n">gain</span><span class="p">)</span>
+</span><span id="__span-19-59"><a href="#__codelineno-19-59" id="__codelineno-19-59" name="__codelineno-19-59"></a>            <span class="k">else</span><span class="p">:</span>                                               <span class="c1"># hybrid: the centre of the object is the image point</span>
+</span><span id="__span-19-60"><a href="#__codelineno-19-60" id="__codelineno-19-60" name="__codelineno-19-60"></a>                <span class="n">c</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">T_co</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">T_do</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span>
+</span><span id="__span-19-61"><a href="#__codelineno-19-61" id="__codelineno-19-61" name="__codelineno-19-61"></a>                <span class="n">twist</span> <span class="o">=</span> <span class="n">hybrid</span><span class="p">(</span><span class="n">T_do</span> <span class="o">@</span> <span class="n">inv</span><span class="p">(</span><span class="n">T_co</span><span class="p">),</span> <span class="n">c</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span> <span class="o">/</span> <span class="n">c</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">g</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span> <span class="o">/</span> <span class="n">g</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">c</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">g</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">gain</span><span class="p">)</span>
+</span><span id="__span-19-62"><a href="#__codelineno-19-62" id="__codelineno-19-62" name="__codelineno-19-62"></a>        <span class="n">T_wc</span> <span class="o">=</span> <span class="n">T_wc</span> <span class="o">@</span> <span class="n">make</span><span class="p">(</span><span class="n">rot_exp</span><span class="p">(</span><span class="n">twist</span><span class="p">[</span><span class="mi">3</span><span class="p">:]</span> <span class="o">*</span> <span class="n">dt</span><span class="p">),</span> <span class="n">twist</span><span class="p">[:</span><span class="mi">3</span><span class="p">]</span> <span class="o">*</span> <span class="n">dt</span><span class="p">)</span>
+</span><span id="__span-19-63"><a href="#__codelineno-19-63" id="__codelineno-19-63" name="__codelineno-19-63"></a>    <span class="k">return</span> <span class="n">T_wc</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">log</span><span class="p">)</span>
+</span></code></pre></div>
+<p><strong>Repo C làm gì.</strong> Đặc trưng là <span class="arithmatex">\((x,y,Z)\)</span> của <strong>một</strong> vật, nên <span class="arithmatex">\(\mathbf L\)</span> có hàng thứ ba <span class="arithmatex">\(\dot Z=(0,0,-1,-yZ,xZ,0)\)</span> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:22-28</code>). Ba phương trình cho bốn khớp vì <code>joint4</code> bị khóa. Các chi tiết đáng học:</p>
+<ul>
+<li>Hàng <span class="arithmatex">\(Z\)</span> được tắt khi đang căn tâm và bật khi tiến vào (trọng số <span class="arithmatex">\(\mathbf W\)</span>, <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:496</code>). Căn xong mới tiến thì khó mất vật hơn.</li>
+<li>Khớp nào sắp chạm giới hạn mà còn đẩy thêm thì bị loại, các khớp còn lại gánh thay (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:31-48</code>).</li>
+<li>Vượt tốc độ thì co cả vector để giữ hướng (dòng 69-71).</li>
+<li>Độ sâu lấy từ giao của tia nhìn với mặt bàn, không lấy từ sonar, vì sonar nhìn xiên từng nhảy 0.19 → 1.1 m làm pha tiến vào phân kỳ (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:226-246</code>).</li>
+</ul>
+<p><strong>Độ phức tạp.</strong> <span class="arithmatex">\(n\)</span> điểm: <span class="arithmatex">\(O(n)\)</span> để lập <span class="arithmatex">\(\mathbf L\)</span> và <span class="arithmatex">\(\mathbf L^\top\mathbf L\)</span>, cộng một phép giải <span class="arithmatex">\(6\times6\)</span>. Không đáng kể so với nhận dạng.</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Gợi ý</th>
+<th>Khi tăng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\lambda\)</span></td>
+<td><span class="arithmatex">\(\le0.37/\tau\)</span>; repo C dùng 0.5</td>
+<td>Nhanh hơn, vọt lố khi trễ lớn</td>
+</tr>
+<tr>
+<td>Hệ số hãm DLS</td>
+<td>0.02 đến 0.05</td>
+<td>Êm gần kỳ dị, bám kém hơn</td>
+</tr>
+<tr>
+<td>Ngưỡng xong</td>
+<td>0.01 đến 0.03 (chuẩn hóa)</td>
+<td>Xong sớm, kém chính xác</td>
+</tr>
+<tr>
+<td>Thời gian mất vật</td>
+<td>0.3 đến 0.7 s</td>
+<td>Chịu được nhấp nháy, nhưng chạy mù lâu hơn</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Điều kiện thất bại</strong>: đích có <span class="arithmatex">\(\mathbf L\)</span> kém điều kiện; xoay quanh trục quang quá 90° với IBVS; vật ra khỏi khung hình; <span class="arithmatex">\(Z\to0\)</span> vì <span class="arithmatex">\(1/Z\)</span> nổ.</p>
+<h2 id="vi-du-so">21.4.5. Ví dụ số</h2>
+<p><strong>Ma trận tương tác</strong> tại <span class="arithmatex">\(x=0.1\)</span>, <span class="arithmatex">\(y=-0.05\)</span>, <span class="arithmatex">\(Z=0.30\)</span> m:</p>
+<div class="arithmatex">\[
+\mathbf L=\begin{bmatrix}-3.333&amp;0&amp;0.333&amp;-0.005&amp;-1.010&amp;-0.050\\0&amp;-3.333&amp;-0.167&amp;1.0025&amp;0.005&amp;-0.100\end{bmatrix}
+\]</div>
+<p>Tịnh tiến 1 cm/s theo <span class="arithmatex">\(x\)</span> làm ảnh trôi <span class="arithmatex">\(0.01\cdot3.333\cdot764=25\)</span> px/s. Quay 1°/s quanh <span class="arithmatex">\(y\)</span> làm trôi <span class="arithmatex">\(0.01745\cdot1.01\cdot764=13\)</span> px/s. Vì vậy camera cổ tay rung rất nhẹ đã làm ảnh nhảy.</p>
+<p><strong>Mô phỏng</strong>: bốn góc hình vuông 80 mm, đích cách 0.30 m, <span class="arithmatex">\(\lambda=0.8\)</span>. Cột "rìa" là tọa độ lớn nhất trên ảnh chia cho nửa khung hình, quá 1 là mất vật:</p>
+<table>
+<thead>
+<tr>
+<th>Xuất phát</th>
+<th>Luật</th>
+<th>Rìa lớn nhất</th>
+<th>Xa đích nhất</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lệch 24 cm, nghiêng 30°</td>
+<td>IBVS</td>
+<td>0.75</td>
+<td>0.24 m</td>
+<td>tới đích</td>
+</tr>
+<tr>
+<td></td>
+<td>PBVS</td>
+<td>0.75</td>
+<td>0.24 m</td>
+<td>tới đích</td>
+</tr>
+<tr>
+<td></td>
+<td>IBVS trung bình, 2½D</td>
+<td>0.75</td>
+<td>0.24 m</td>
+<td>tới đích</td>
+</tr>
+<tr>
+<td>Xoay 120° quanh trục quang</td>
+<td>IBVS</td>
+<td>0.58</td>
+<td><strong>0.23 m</strong>, phải lùi</td>
+<td>tới đích</td>
+</tr>
+<tr>
+<td></td>
+<td>PBVS, 2½D, IBVS trung bình</td>
+<td>0.60</td>
+<td>0</td>
+<td>tới đích</td>
+</tr>
+<tr>
+<td>Xoay 180° quanh trục quang</td>
+<td>IBVS</td>
+<td>0.42</td>
+<td><strong>5.57 m</strong></td>
+<td>chạy trốn, chỉ quay lại nhờ sai số làm tròn</td>
+</tr>
+<tr>
+<td></td>
+<td>PBVS, 2½D</td>
+<td>0.60</td>
+<td>0</td>
+<td>tới đích</td>
+</tr>
+<tr>
+<td></td>
+<td>IBVS trung bình</td>
+<td></td>
+<td></td>
+<td>lệnh xoay vô cùng lớn, không chạy</td>
+</tr>
+<tr>
+<td>Nhìn xiên từ góc, xoay 98°</td>
+<td>IBVS</td>
+<td>0.93</td>
+<td>0.37 m</td>
+<td>tới đích</td>
+</tr>
+<tr>
+<td></td>
+<td>IBVS trung bình</td>
+<td>0.68</td>
+<td>0.35 m</td>
+<td>tới đích</td>
+</tr>
+<tr>
+<td></td>
+<td>2½D</td>
+<td><strong>0.56</strong></td>
+<td>0.35 m</td>
+<td>tới đích</td>
+</tr>
+<tr>
+<td></td>
+<td>PBVS</td>
+<td><strong>1.33</strong></td>
+<td>0.35 m</td>
+<td>mô phỏng tới đích, camera thật đã mất vật</td>
+</tr>
+</tbody>
+</table>
+<p>Kiểm tra công thức lùi ở 120°: <span class="arithmatex">\(v_z=-0.8\cdot0.3\cdot1.5=-0.36\)</span> m/s, <span class="arithmatex">\(\omega_z=-0.8\cdot0.866=-0.693\)</span> rad/s. <code>ibvs()</code> cho đúng hai số này, bốn thành phần kia bằng 0. Với ma trận trung bình: <span class="arithmatex">\(\omega_z=-2\cdot0.8\cdot\tan60°=-2.77\)</span> rad/s, nhanh gấp bốn và không lùi, nhưng khớp cổ tay thật khó quay nhanh như vậy.</p>
+<p><strong>Sai mô hình</strong>, cùng điểm xuất phát đầu tiên:</p>
+<table>
+<thead>
+<tr>
+<th>Sai gì</th>
+<th>IBVS dừng cách đích</th>
+<th>PBVS dừng cách đích</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không sai gì</td>
+<td>0.0 mm, dưới 2 px sau 6.0 s</td>
+<td>0.0 mm</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(f\)</span> lớn hơn 5 %</td>
+<td>0.0 mm, dưới 2 px sau 6.2 s</td>
+<td><strong>14.3 mm</strong></td>
+</tr>
+<tr>
+<td>Độ sâu lớn gấp đôi</td>
+<td>0.0 mm, dưới 2 px sau 7.0 s</td>
+<td>không áp dụng</td>
+</tr>
+<tr>
+<td>Độ sâu nhỏ một nửa</td>
+<td>đang về 0, dưới 2 px sau 13.8 s</td>
+<td>không áp dụng</td>
+</tr>
+</tbody>
+</table>
+<p>Hai dòng cuối khớp với bước 4: <span class="arithmatex">\(\eta=\frac12\)</span> làm phần tịnh tiến chậm một nửa, nên thời gian tăng gần gấp đôi. <span class="arithmatex">\(\eta=2\)</span> làm phần tịnh tiến nhanh gấp đôi, nhưng phần quay vẫn theo <span class="arithmatex">\(\lambda\)</span> và quyết định thời gian.</p>
+<p>PnP với <span class="arithmatex">\(f\)</span> lớn hơn 5 % tưởng vật xa hơn 5 %, nên dừng khi khoảng cách thật là <span class="arithmatex">\(0.30/1.05=0.2857\)</span> m: đúng 14.3 mm. IBVS không dùng khoảng cách làm đích nên không bị.</p>
+<p><strong>Trễ cho phép ở repo C.</strong> <span class="arithmatex">\(\lambda=0.5\)</span> cho <span class="arithmatex">\(\tau&lt;0.74\)</span> s. Camera chạy khoảng 18.5 Hz và nhận dạng 13 ms mỗi khung theo nhật ký của tác giả, nên dư xa. Giới hạn thật của repo là MoveIt Servo tự lọc thêm một lần nữa: cánh tay chỉ đi khoảng 1/4 tốc độ yêu cầu, phải bù bằng <code>jog_scale: 3.5</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:11</code>).</p>
+<h2 id="bay-hay-gap">21.4.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Dạy <span class="arithmatex">\(\mathbf s^*\)</span> bằng camera này, chạy bằng camera khác.</strong> Tính "miễn nhiễm hiệu chuẩn" của IBVS chỉ đúng khi ảnh đích và ảnh chạy cùng một camera, cùng một <span class="arithmatex">\(f\)</span> trong phần mềm.</li>
+<li><strong>Tăng <span class="arithmatex">\(\lambda\)</span> khi thấy chậm ở đoạn cuối.</strong> Đoạn cuối chậm vì <span class="arithmatex">\(e\)</span> nhỏ. Dùng <span class="arithmatex">\(\lambda\)</span> thích nghi (lớn khi <span class="arithmatex">\(e\)</span> nhỏ), đừng tăng đều.</li>
+<li><strong>Đổi qua lại giữa <span class="arithmatex">\(Z\)</span> và <span class="arithmatex">\(Z^*\)</span>.</strong> Dùng <span class="arithmatex">\(Z\)</span> hiện tại thì lệnh co lại khi tới gần, dùng <span class="arithmatex">\(Z^*\)</span> thì lệnh lớn hơn cần thiết khi còn xa. Cả hai đều hội tụ, nhưng quỹ đạo khác nhau.</li>
+<li><strong>Để PBVS chạy với FOV hẹp.</strong> Camera repo C chỉ nhìn 45.5°×34.9°. Thêm ràng buộc giữ vật trong khung, hoặc dùng IBVS.</li>
+<li><strong>Báo xong ngay ở khung hình đầu tiên đạt ngưỡng.</strong> Đòi hỏi nhiều khung liên tiếp đạt ngưỡng (<code>align_cycles: 10</code> ở <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:19</code>).</li>
+</ul>
+<h2 id="tu-kiem-tra">21.4.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Vật nằm đúng tâm ảnh (x = y = 0). Chỉ dùng một điểm, có thể biết camera cần tiến hay lùi không?</summary>
+<p>Không. Tại <span class="arithmatex">\(x=y=0\)</span> cột <span class="arithmatex">\(v_z\)</span> của <span class="arithmatex">\(\mathbf L\)</span> bằng 0: tiến lùi không làm điểm nhúc nhích. Vì vậy repo C phải thêm hàng <span class="arithmatex">\(Z\)</span>.</p>
+</details>
+<details>
+<summary>2. Phải xoay camera 170° quanh trục quang bằng IBVS. Làm sao tránh lùi xa?</summary>
+<p>Chia nhỏ: đặt các đích trung gian cách nhau 30° đến 45°. Tốc độ lùi ban đầu của mỗi chặng chỉ còn <span class="arithmatex">\(\lambda Z(1-\cos45°)=0.29\lambda Z\)</span>, so với <span class="arithmatex">\(1.98\lambda Z\)</span> khi xoay một lần. Hoặc điều khiển <span class="arithmatex">\(\omega_z\)</span> riêng theo góc đo được trên ảnh.</p>
+</details>
+<details>
+<summary>3. Trễ 0.2 s, đang dùng λ = 5. Điều gì xảy ra? Chọn lại λ.</summary>
+<p><span class="arithmatex">\(\lambda\tau=1.0\)</span>: nhỏ hơn <span class="arithmatex">\(\pi/2\)</span> nên chưa phân kỳ, nhưng vọt lố tới 50 % rồi dao động tắt dần (đã tích phân số). Muốn không vọt lố: <span class="arithmatex">\(\lambda\le0.37/0.2=1.8\)</span>.</p>
+</details>
+

@@ -1,0 +1,235 @@
+<h1>14.8. Chọn hệ SLAM</h1>
+<h2 id="tai-sao-can">14.8.1. Tại sao cần</h2>
+<p>Đổi hệ SLAM giữa dự án tốn hàng tuần. Phần lớn lựa chọn được quyết định bởi <strong>cảm biến đang có</strong>, không phải bởi độ chính xác trong bài báo.</p>
+<h2 id="hinh-dung">14.8.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart TB
+    A{"LiDAR?"} --&gt;|"2D"| B{"Diện tích và máy tính?"}
+    A --&gt;|"3D + IMU"| C["LiDAR-Inertial&lt;br/&gt;FAST-LIO2 + đóng vòng"]
+    B --&gt;|"một tầng, mặc định của Nav2"| D["SLAM Toolbox"]
+    B --&gt;|"rất lớn, có IMU,&lt;br/&gt;chịu chỉnh file Lua"| E["Cartographer 2D"]
+    A --&gt;|"không có"| F["Camera hoặc mã QR"]</code></pre>
+<h2 id="giai-phau">14.8.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Bộ lọc hạt (GMapping)</th>
+<th>SLAM Toolbox</th>
+<th>Cartographer 2D</th>
+<th>FAST-LIO2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kiểu</td>
+<td>RBPF</td>
+<td>Pose graph</td>
+<td>Pose graph trên submap</td>
+<td>EKF lặp</td>
+</tr>
+<tr>
+<td>Cảm biến</td>
+<td>LiDAR 2D + odometry</td>
+<td>LiDAR 2D + odometry</td>
+<td>LiDAR 2D, IMU và odometry tùy chọn</td>
+<td>LiDAR 3D + IMU</td>
+</tr>
+<tr>
+<td>Khớp cục bộ</td>
+<td>Từng hạt</td>
+<td>CSM</td>
+<td>Ceres, CSM tùy chọn</td>
+<td>Điểm tới mặt phẳng</td>
+</tr>
+<tr>
+<td>Đóng vòng</td>
+<td>Ngầm, qua trọng số hạt</td>
+<td>CSM theo chuỗi</td>
+<td>Branch and bound với submap</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Sửa lại quá khứ</td>
+<td>Không</td>
+<td>Có</td>
+<td>Có</td>
+<td>Không</td>
+</tr>
+<tr>
+<td>Bộ nhớ lớn theo</td>
+<td>Hạt × diện tích</td>
+<td>Số vòng quét</td>
+<td>Diện tích</td>
+<td>Số điểm giữ lại</td>
+</tr>
+<tr>
+<td>Ô của bản đồ</td>
+<td>Mỗi hạt một lưới</td>
+<td>Tỉ số hit/pass</td>
+<td>Odds 16 bit</td>
+<td>Đám mây điểm</td>
+</tr>
+<tr>
+<td>Trong sách</td>
+<td>Bản landmark, bài 14.3</td>
+<td>Đã chạy node thật</td>
+<td>Chỉ đọc cấu hình</td>
+<td>Bản rút gọn, bài 14.7</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Theo CPU, tần số và RAM.</strong> Đo trên Xeon 2.8 GHz, một nhân, node C++ của gói RoboStack Humble, LiDAR 360 tia 4.8 Hz. Raspberry Pi chậm hơn vài lần, chưa đo.</p>
+<table>
+<thead>
+<tr>
+<th>Việc</th>
+<th>CPU</th>
+<th>RAM</th>
+<th>Tần số</th>
+<th>Chạy ở đâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vẽ lưới khi đã biết pose, phòng 7 m x 5 m, ô 5 cm</td>
+<td>360 tia x dưới 160 ô, chỉ cộng số nguyên</td>
+<td>14 kB (<code>int8</code>)</td>
+<td>5 Hz</td>
+<td>ESP32 cũng được (ước lượng, chưa đo)</td>
+</tr>
+<tr>
+<td>FastSLAM landmark, 100 hạt</td>
+<td><span class="arithmatex">\(O(nz)\)</span></td>
+<td>dưới 1 MB</td>
+<td>10 Hz</td>
+<td>Raspberry Pi</td>
+</tr>
+<tr>
+<td>RBPF lưới, 30 hạt, 50 m x 50 m, ô 5 cm</td>
+<td>Scan matching cho từng hạt</td>
+<td>30 MB (<code>int8</code>) đến 120 MB (<code>float32</code>)</td>
+<td>1-5 Hz</td>
+<td>PC</td>
+</tr>
+<tr>
+<td>SLAM Toolbox, repo A, 2 vòng</td>
+<td><strong>4.3 %</strong> một nhân</td>
+<td>49 MB, phần riêng 17 MB</td>
+<td>4.8 Hz</td>
+<td>Raspberry Pi 4, PC</td>
+</tr>
+<tr>
+<td>SLAM Toolbox, 10 vòng, 527 nút</td>
+<td>3.7 %</td>
+<td>59 MB, tăng <strong>25 kB mỗi nút</strong></td>
+<td>4.8 Hz</td>
+<td>như trên</td>
+</tr>
+<tr>
+<td>Như trên, bật đóng vòng bán kính 1 m, 2541 cạnh</td>
+<td><strong>13 %</strong></td>
+<td>61 MB</td>
+<td>4.8 Hz</td>
+<td>như trên</td>
+</tr>
+<tr>
+<td>Tối ưu pose graph 1000 nút, 50 vòng</td>
+<td>0.07 s mỗi bước (Python, thưa)</td>
+<td>3295 khối <span class="arithmatex">\(6\times6\)</span>: 0.9 MB (<code>float64</code>)</td>
+<td>khi đóng vòng</td>
+<td>PC</td>
+</tr>
+<tr>
+<td><a href="../../bai/amcl-chinh/#do-phuc-tap">AMCL</a> 500 đến 2000 hạt</td>
+<td>1.5 % đến 3.3 %</td>
+<td><a href="../../bai/chon-bo-loc/">Bài 13.9</a></td>
+<td>theo quãng đường</td>
+<td>Raspberry Pi, PC</td>
+</tr>
+<tr>
+<td>Cập nhật kiểu FAST-LIO, 1200 điểm, 18 biến</td>
+<td>0.6 ms mỗi vòng lặp cho độ lợi (Python), <strong>chưa kể</strong> tìm mặt phẳng</td>
+<td>bản đồ điểm 3D</td>
+<td>10 Hz</td>
+<td>PC, Jetson; chưa chạy hệ thật</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Theo môi trường thực tế:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Môi trường</th>
+<th>Rủi ro chính</th>
+<th>Cấu hình nên bắt đầu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Một phòng, văn phòng nhỏ</td>
+<td>Không đóng vòng lần nào</td>
+<td>SLAM Toolbox, <code>loop_search_maximum_distance</code> 1 m</td>
+</tr>
+<tr>
+<td>Hành lang dài</td>
+<td>Trượt dọc, bản đồ ngắn lại</td>
+<td>Odometry đã hiệu chỉnh, giảm tốc, quay lại đầu hành lang để đóng vòng</td>
+</tr>
+<tr>
+<td>Kho nhiều kệ giống nhau</td>
+<td>Đóng vòng sai hàng loạt</td>
+<td>Kernel Huber hoặc Cauchy, ngưỡng điểm cao, mã QR đầu dãy</td>
+</tr>
+<tr>
+<td>Đông người lúc vẽ</td>
+<td>Bóng ma</td>
+<td>Vẽ ngoài giờ; nếu không được thì chọn hệ cộng log-odds có kẹp</td>
+</tr>
+<tr>
+<td>Vài nghìn m², nhiều tầng</td>
+<td>Đồ thị và RAM lớn</td>
+<td>Chia bản đồ theo khu, chế độ chỉ định vị khi vận hành</td>
+</tr>
+<tr>
+<td>Ngoài trời, dốc, gồ ghề</td>
+<td>Mặt quét 2D cắt xuống đất</td>
+<td>LiDAR 3D và IMU</td>
+</tr>
+<tr>
+<td>Kính, inox, vật đen</td>
+<td>Mất tia, tường ma</td>
+<td>Dán băng che lúc vẽ, thêm vùng cấm bằng tay</td>
+</tr>
+</tbody>
+</table>
+<h2 id="quy-trinh-chon">14.8.4. Quy trình chọn</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-19-1"><a href="#__codelineno-19-1" id="__codelineno-19-1" name="__codelineno-19-1"></a>1. list sensors, rates, time synchronisation
+</span><span id="__span-19-2"><a href="#__codelineno-19-2" id="__codelineno-19-2" name="__codelineno-19-2"></a>2. drive one loop, record a rosbag
+</span><span id="__span-19-3"><a href="#__codelineno-19-3" id="__codelineno-19-3" name="__codelineno-19-3"></a>3. run the candidate with default parameters on the bag
+</span><span id="__span-19-4"><a href="#__codelineno-19-4" id="__codelineno-19-4" name="__codelineno-19-4"></a>4. measure: end pose error, wall thickness, CPU, RAM
+</span><span id="__span-19-5"><a href="#__codelineno-19-5" id="__codelineno-19-5" name="__codelineno-19-5"></a>5. only then tune, one parameter at a time
+</span></code></pre></div>
+<h2 id="vi-du-so">14.8.5. Ví dụ số</h2>
+<p><strong>Repo A</strong>: LiDAR 2D 4.8 Hz, tầm 8 m, encoder, không IMU. SLAM Toolbox là lựa chọn đúng. Giả sử đi 0.25 m/s, thêm nút mỗi 0.2 m: 0.8 s một nút, 1125 nút sau 15 phút. Với kết quả ở bài 14.4, đồ thị cỡ này giải dưới 0.1 s ngay cả bằng Python.</p>
+<p><strong>Repo B</strong>: 224 lỗ trên sàn, mã QR mỗi 0.8 m, không LiDAR (<code>_references/sorting-robot-sim/docs/bao_cao/main.tex:124,127,129</code>). Bản đồ biết trước, nên <strong>không cần SLAM</strong>.</p>
+<h2 id="bay-hay-gap">14.8.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>So hai hệ trên hai lần chạy khác nhau.</strong> Dùng cùng một rosbag.</li>
+<li><strong>Chỉ nhìn bản đồ đẹp.</strong> Đo khoảng cách thật giữa hai bức tường xa nhất rồi so với bản đồ: sai số tỉ lệ không hiện ra trong RViz.</li>
+<li><strong>Vẽ bản đồ và chạy sản xuất cùng một node.</strong> Vẽ xong thì lưu, rồi chuyển sang định vị. Bản đồ tiếp tục đổi lúc robot đang giao hàng là nguồn lỗi khó tìm.</li>
+</ul>
+<h2 id="tu-kiem-tra">14.8.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Bản đồ thẳng, đẹp, nhưng hành lang 30 m đo được 29.1 m. Lỗi ở đâu?</summary>
+<p>Tỉ lệ sai 3 %, đều và không méo: gần như chắc là bán kính bánh. Trong hành lang, scan matching không ràng buộc hướng dọc (<a href="../../bai/khop-vong-quet/">bài 14.1</a>), nên chiều dài hoàn toàn do odometry quyết định. Hiệu chỉnh <span class="arithmatex">\(r\)</span>.</p>
+</details>
+<details>
+<summary>2. Khi nào nên dùng bộ lọc hạt thay vì đồ thị?</summary>
+<p>Khi cần nhiều giả thuyết cùng lúc và khu vực nhỏ, ví dụ định vị toàn cục trên bản đồ có sẵn: đó là AMCL. Để <strong>vẽ</strong> bản đồ có vòng lớn thì dùng đồ thị.</p>
+</details>
+<details>
+<summary>3. Robot tuần tra 8 giờ, mỗi 0.2 m một nút, 0.3 m/s. Có để SLAM Toolbox chạy ở chế độ vẽ cả ngày không?</summary>
+<p><span class="arithmatex">\(0.3\cdot28\,800/0.2=43\,200\)</span> nút. Với 25 kB mỗi nút là khoảng 1.1 GB, và bản đồ còn bị sửa liên tục. Vẽ xong thì lưu, rồi chạy AMCL hoặc chế độ định vị.</p>
+</details>
+

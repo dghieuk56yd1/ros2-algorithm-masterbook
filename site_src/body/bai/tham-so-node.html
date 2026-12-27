@@ -1,0 +1,93 @@
+<h1>3.4. Parameter trong code</h1>
+<h2 id="tai-sao-can">3.4.1. Tại sao cần</h2>
+<p><code>decel</code> của bạn khác của tôi. Ghi cứng thì mỗi xe một bản code. Parameter đưa con số ra ngoài: đặt bằng YAML lúc khởi động, hoặc chỉnh khi đang chạy.</p>
+<h2 id="hinh-dung">3.4.2. Hình dung</h2>
+<p>Parameter là <strong>núm vặn</strong> trên mặt máy. Khai báo là khoan lỗ gắn núm: có tên, giá trị đầu, giới hạn trái phải. Vặn quá giới hạn thì núm không nhúc nhích.</p>
+<pre class="mermaid"><code>flowchart LR
+    Y["YAML hoặc -p"] --&gt; D["declare_parameter"]
+    S["ros2 param set"] --&gt; K{"đúng kiểu,&lt;br/&gt;trong khoảng?"}
+    D --&gt; K
+    K --&gt;|"không"| X["từ chối, nêu lý do"]
+    K --&gt;|"có"| C{"callback của bạn&lt;br/&gt;đồng ý?"}
+    C --&gt;|"không"| X
+    C --&gt;|"có"| A["áp dụng"]</code></pre>
+<h2 id="giai-phau">3.4.3. Giải phẫu</h2>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/safety_gate.py</span>
+<pre><span></span><code><span id="__span-12-1"><a href="#__codelineno-12-1" id="__codelineno-12-1" name="__codelineno-12-1"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">declare_all_parameters</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-12-2"><a href="#__codelineno-12-2" id="__codelineno-12-2" name="__codelineno-12-2"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">p</span> <span class="o">=</span> <span class="p">{}</span>
+</span><span id="__span-12-3"><a href="#__codelineno-12-3" id="__codelineno-12-3" name="__codelineno-12-3"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">add_on_set_parameters_callback</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">on_parameters</span><span class="p">)</span>     <span class="c1"># first, so it also checks the YAML</span>
+</span><span id="__span-12-4"><a href="#__codelineno-12-4" id="__codelineno-12-4" name="__codelineno-12-4"></a>        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">default</span><span class="p">,</span> <span class="n">low</span><span class="p">,</span> <span class="n">high</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span> <span class="ow">in</span> <span class="n">PARAMETERS</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+</span><span id="__span-12-5"><a href="#__codelineno-12-5" id="__codelineno-12-5" name="__codelineno-12-5"></a>            <span class="n">limits</span> <span class="o">=</span> <span class="p">[</span><span class="n">FloatingPointRange</span><span class="p">(</span><span class="n">from_value</span><span class="o">=</span><span class="n">low</span><span class="p">,</span> <span class="n">to_value</span><span class="o">=</span><span class="n">high</span><span class="p">)]</span>
+</span><span id="__span-12-6"><a href="#__codelineno-12-6" id="__codelineno-12-6" name="__codelineno-12-6"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">declare_parameter</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">default</span><span class="p">,</span> <span class="n">ParameterDescriptor</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="n">text</span><span class="p">,</span> <span class="n">floating_point_range</span><span class="o">=</span><span class="n">limits</span><span class="p">))</span>
+</span><span id="__span-12-7"><a href="#__codelineno-12-7" id="__codelineno-12-7" name="__codelineno-12-7"></a>
+</span><span id="__span-12-8"><a href="#__codelineno-12-8" id="__codelineno-12-8" name="__codelineno-12-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_parameters</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">changes</span><span class="p">):</span>
+</span><span id="__span-12-9"><a href="#__codelineno-12-9" id="__codelineno-12-9" name="__codelineno-12-9"></a>        <span class="n">new</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="o">.</span><span class="n">name</span><span class="p">:</span> <span class="n">c</span><span class="o">.</span><span class="n">value</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">changes</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">name</span> <span class="ow">in</span> <span class="n">PARAMETERS</span><span class="p">}</span>
+</span><span id="__span-12-10"><a href="#__codelineno-12-10" id="__codelineno-12-10" name="__codelineno-12-10"></a>        <span class="k">if</span> <span class="n">new</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">state</span> <span class="o">==</span> <span class="n">SLOWED</span><span class="p">:</span>                    <span class="c1"># a smaller margin now would make the robot leap</span>
+</span><span id="__span-12-11"><a href="#__codelineno-12-11" id="__codelineno-12-11" name="__codelineno-12-11"></a>            <span class="k">return</span> <span class="n">SetParametersResult</span><span class="p">(</span><span class="n">successful</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">reason</span><span class="o">=</span><span class="s2">"not while an obstacle is near"</span><span class="p">)</span>
+</span><span id="__span-12-12"><a href="#__codelineno-12-12" id="__codelineno-12-12" name="__codelineno-12-12"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">new</span><span class="p">)</span>
+</span><span id="__span-12-13"><a href="#__codelineno-12-13" id="__codelineno-12-13" name="__codelineno-12-13"></a>        <span class="k">return</span> <span class="n">SetParametersResult</span><span class="p">(</span><span class="n">successful</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Dòng</th>
+<th>Ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>declare_parameter(tên, mặc định, mô tả)</code></td>
+<td>Bắt buộc trước khi đọc. Giá trị từ YAML hoặc <code>-p</code> thắng giá trị mặc định</td>
+</tr>
+<tr>
+<td><code>FloatingPointRange</code></td>
+<td>Giới hạn. <code>rclpy</code> tự kiểm tra, kể cả <code>nan</code> cũng bị từ chối</td>
+</tr>
+<tr>
+<td><code>add_on_set_parameters_callback</code></td>
+<td>Hàm được hỏi <strong>trước</strong> khi giá trị đổi. Trả <code>successful=False</code> là từ chối</td>
+</tr>
+<tr>
+<td>Đăng ký callback <strong>trước</strong> khi khai báo</td>
+<td>Khi khai báo, <code>rclpy</code> cũng gọi callback với giá trị ban đầu. Nhờ vậy <code>self.p</code> luôn được điền ở đúng một chỗ</td>
+</tr>
+</tbody>
+</table>
+<p>Callback ở đây chặn một việc mà giới hạn số không diễn tả được: xe đang đứng trước vật cản mà ai đó giảm <code>margin</code> từ 0.25 xuống 0.05 thì xe sẽ <strong>chồm tới 20 cm</strong>. Nên lúc đang bị vật cản giữ lại thì không cho đổi.</p>
+<h2 id="vi-du-tung-buoc">3.4.4. Ví dụ từng bước</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-13-1"><a href="#__codelineno-13-1" id="__codelineno-13-1" name="__codelineno-13-1"></a>$ ros2 param set /safety_gate margin 9.0
+</span><span id="__span-13-2"><a href="#__codelineno-13-2" id="__codelineno-13-2" name="__codelineno-13-2"></a>Setting parameter failed: Parameter margin out of range Min: 0.0, Max: 2.0, value: 9.0
+</span><span id="__span-13-3"><a href="#__codelineno-13-3" id="__codelineno-13-3" name="__codelineno-13-3"></a>$ ros2 param set /safety_gate margin 1
+</span><span id="__span-13-4"><a href="#__codelineno-13-4" id="__codelineno-13-4" name="__codelineno-13-4"></a>Setting parameter failed: Wrong parameter type, expected 'Type.DOUBLE' got 'Type.INTEGER'
+</span><span id="__span-13-5"><a href="#__codelineno-13-5" id="__codelineno-13-5" name="__codelineno-13-5"></a>$ ros2 param set /safety_gate margin 0.3
+</span><span id="__span-13-6"><a href="#__codelineno-13-6" id="__codelineno-13-6" name="__codelineno-13-6"></a>Set parameter successful
+</span></code></pre></div>
+<p>Khi xe đang đứng trước tường:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-14-1"><a href="#__codelineno-14-1" id="__codelineno-14-1" name="__codelineno-14-1"></a>$ ros2 param set /safety_gate margin 0.05
+</span><span id="__span-14-2"><a href="#__codelineno-14-2" id="__codelineno-14-2" name="__codelineno-14-2"></a>Setting parameter failed: not while an obstacle is near
+</span></code></pre></div>
+<p>Đặt giá trị sai trong YAML thì node <strong>không khởi động</strong>, và nói rõ vì sao:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-15-1"><a href="#__codelineno-15-1" id="__codelineno-15-1" name="__codelineno-15-1"></a>rclpy.exceptions.InvalidParameterValueException: ('Invalid parameter value (9.0) for parameter.
+</span><span id="__span-15-2"><a href="#__codelineno-15-2" id="__codelineno-15-2" name="__codelineno-15-2"></a>Reason: Parameter margin out of range Min: 0.0, Max: 2.0, value: 9.0', 'margin')
+</span></code></pre></div>
+<p>Đó là điều tốt: thà không chạy còn hơn chạy với số sai.</p>
+<h2 id="loi-va-bay-hay-gap">3.4.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong>Đọc một lần trong <code>__init__</code> rồi thôi</strong>: <code>ros2 param set</code> báo thành công mà không có tác dụng. Đây là trường hợp của <code>lidar_bridge</code> ở <a href="../../bai/service-action-cli/">bài 2.4</a>.</li>
+<li><strong>Gõ sai tên tham số thì im lặng</strong>: <code>-p marginn:=0.5</code> chạy bình thường với giá trị mặc định, không một dòng cảnh báo. Đã thử. Kiểm tra lại bằng <code>ros2 param get</code>.</li>
+<li><strong>Khai báo mặc định là <code>1</code> rồi đặt <code>0.5</code></strong>: kiểu suy từ giá trị mặc định, nên tham số này là số nguyên. Viết <code>1.0</code>.</li>
+<li><strong>Làm việc nặng trong callback của parameter</strong>: nó cũng là callback, cả node đứng chờ.</li>
+</ul>
+<h2 id="tu-kiem-tra">3.4.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Vì sao không dùng biến môi trường hoặc file JSON tự đọc?</summary>
+<p>Vẫn chạy, nhưng mất ba thứ có sẵn: xem và đổi khi đang chạy, giới hạn kèm mô tả, và launch file ghi đè cho từng robot.</p>
+</details>
+<details>
+<summary>2. Đăng ký callback sau khi khai báo thì hỏng chỗ nào?</summary>
+<p>Giá trị ban đầu từ YAML không đi qua callback. <code>self.p</code> rỗng, nhịp timer đầu tiên báo <code>KeyError: 'timeout'</code> và node chết.</p>
+</details><hr/>
+

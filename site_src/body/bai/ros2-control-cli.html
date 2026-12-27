@@ -1,0 +1,131 @@
+<h1>8.7. ros2 control từ dòng lệnh</h1>
+<h2 id="tai-sao-can">8.7.1. Tại sao cần</h2>
+<p>Tay máy không nhúc nhích dù <code>send_goal</code> được nhận. Cần biết: driver phần cứng có sống không, controller có <code>active</code> không, ai đang chiếm khớp.</p>
+<h2 id="hinh-dung">8.7.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart LR
+    C1["arm_controller"] --&gt;|"claim"| CI["command interface&lt;br/&gt;joint1/position"]
+    CI --&gt; H["ArmSystem&lt;br/&gt;hardware component"]
+    H --&gt; SI["state interface&lt;br/&gt;joint1/position"]
+    SI --&gt; C2["joint_state_broadcaster"]</code></pre>
+<p>Một command interface chỉ có <strong>một</strong> chủ tại một thời điểm. State interface thì ai đọc cũng được.</p>
+<h2 id="giai-phau">8.7.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th><code>ros2 control</code></th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>list_controllers</code></td>
+<td>Tên, kiểu, trạng thái. <code>-v</code> thêm khớp đã chiếm</td>
+</tr>
+<tr>
+<td><code>list_controller_types</code></td>
+<td>Các plugin đã cài</td>
+</tr>
+<tr>
+<td><code>list_hardware_interfaces</code></td>
+<td>Từng interface: <code>available</code>, <code>claimed</code></td>
+</tr>
+<tr>
+<td><code>list_hardware_components</code></td>
+<td>Driver, tên plugin, trạng thái</td>
+</tr>
+<tr>
+<td><code>set_controller_state X inactive</code></td>
+<td>Đổi trạng thái một controller</td>
+</tr>
+<tr>
+<td><code>switch_controllers --activate A --deactivate B --strict</code></td>
+<td>Đổi nguyên khối: <code>--strict</code> hỏng một là hủy hết</td>
+</tr>
+<tr>
+<td><code>load_controller</code>, <code>unload_controller</code></td>
+<td>Nạp, gỡ</td>
+</tr>
+</tbody>
+</table>
+<p>Tất cả nhận <code>-c /amr1/controller_manager</code> khi có namespace.</p>
+<p><strong><code>spawner</code></strong> nạp, cấu hình và bật trong một lệnh:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-34-1"><a href="#__codelineno-34-1" id="__codelineno-34-1" name="__codelineno-34-1"></a>ros2<span class="w"> </span>run<span class="w"> </span>controller_manager<span class="w"> </span>spawner<span class="w"> </span>arm_controller<span class="w"> </span>-c<span class="w"> </span>/controller_manager
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Cờ</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-p file.yaml</code></td>
+<td>File tham số của controller</td>
+</tr>
+<tr>
+<td><code>--inactive</code></td>
+<td>Nạp và cấu hình, chưa bật</td>
+</tr>
+<tr>
+<td><code>--controller-manager-timeout 20</code></td>
+<td>Đợi <code>controller_manager</code> tối đa 20 s</td>
+</tr>
+</tbody>
+</table>
+<p>Repo C bật ba controller theo thứ tự trong launch file: <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_bringup/launch/robot.launch.py</code>.</p>
+<h2 id="vi-du-tung-buoc">8.7.4. Ví dụ từng bước</h2>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-35-1"><a href="#__codelineno-35-1" id="__codelineno-35-1" name="__codelineno-35-1"></a>ros2<span class="w"> </span>launch<span class="w"> </span>arm_bringup<span class="w"> </span>robot.launch.py<span class="w"> </span>use_mock_hardware:<span class="o">=</span><span class="nb">true</span>
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-36-1"><a href="#__codelineno-36-1" id="__codelineno-36-1" name="__codelineno-36-1"></a>$ ros2 control list_controllers
+</span><span id="__span-36-2"><a href="#__codelineno-36-2" id="__codelineno-36-2" name="__codelineno-36-2"></a>joint_state_broadcaster joint_state_broadcaster/JointStateBroadcaster          active
+</span><span id="__span-36-3"><a href="#__codelineno-36-3" id="__codelineno-36-3" name="__codelineno-36-3"></a>gripper_controller      forward_command_controller/ForwardCommandController    active
+</span><span id="__span-36-4"><a href="#__codelineno-36-4" id="__codelineno-36-4" name="__codelineno-36-4"></a>arm_controller          joint_trajectory_controller/JointTrajectoryController  active
+</span><span id="__span-36-5"><a href="#__codelineno-36-5" id="__codelineno-36-5" name="__codelineno-36-5"></a>
+</span><span id="__span-36-6"><a href="#__codelineno-36-6" id="__codelineno-36-6" name="__codelineno-36-6"></a>$ ros2 control list_hardware_interfaces
+</span><span id="__span-36-7"><a href="#__codelineno-36-7" id="__codelineno-36-7" name="__codelineno-36-7"></a>command interfaces
+</span><span id="__span-36-8"><a href="#__codelineno-36-8" id="__codelineno-36-8" name="__codelineno-36-8"></a>    joint1/position [available] [claimed]
+</span><span id="__span-36-9"><a href="#__codelineno-36-9" id="__codelineno-36-9" name="__codelineno-36-9"></a>    ...
+</span><span id="__span-36-10"><a href="#__codelineno-36-10" id="__codelineno-36-10" name="__codelineno-36-10"></a>state interfaces
+</span><span id="__span-36-11"><a href="#__codelineno-36-11" id="__codelineno-36-11" name="__codelineno-36-11"></a>    joint1/position
+</span><span id="__span-36-12"><a href="#__codelineno-36-12" id="__codelineno-36-12" name="__codelineno-36-12"></a>    joint1/velocity
+</span><span id="__span-36-13"><a href="#__codelineno-36-13" id="__codelineno-36-13" name="__codelineno-36-13"></a>
+</span><span id="__span-36-14"><a href="#__codelineno-36-14" id="__codelineno-36-14" name="__codelineno-36-14"></a>$ ros2 control list_hardware_components
+</span><span id="__span-36-15"><a href="#__codelineno-36-15" id="__codelineno-36-15" name="__codelineno-36-15"></a>Hardware Component 1
+</span><span id="__span-36-16"><a href="#__codelineno-36-16" id="__codelineno-36-16" name="__codelineno-36-16"></a>    name: ArmSystem
+</span><span id="__span-36-17"><a href="#__codelineno-36-17" id="__codelineno-36-17" name="__codelineno-36-17"></a>    plugin name: mock_components/GenericSystem
+</span><span id="__span-36-18"><a href="#__codelineno-36-18" id="__codelineno-36-18" name="__codelineno-36-18"></a>    state: id=3 label=active
+</span></code></pre></div>
+<p>Đọc từ dưới lên:</p>
+<ol>
+<li>Driver <code>active</code>. Với robot thật, <code>plugin name</code> phải là <code>arm_hardware/ArmSerialHardware</code>. Thấy <code>mock_components</code> tức là đang chạy giả.</li>
+<li>Command interface <code>[available] [claimed]</code>: có driver và đã có controller chiếm.</li>
+<li>Cả ba controller <code>active</code>.</li>
+</ol>
+<p>Tắt và bật lại tay kẹp:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-37-1"><a href="#__codelineno-37-1" id="__codelineno-37-1" name="__codelineno-37-1"></a>$ ros2 control set_controller_state gripper_controller inactive
+</span><span id="__span-37-2"><a href="#__codelineno-37-2" id="__codelineno-37-2" name="__codelineno-37-2"></a>$ ros2 control switch_controllers --activate gripper_controller --strict
+</span><span id="__span-37-3"><a href="#__codelineno-37-3" id="__codelineno-37-3" name="__codelineno-37-3"></a>Successfully switched controllers
+</span></code></pre></div>
+<h2 id="loi-va-bay-hay-gap">8.7.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong><code>Controller already loaded, skipping load_controller</code> rồi <code>Failed to configure controller</code></strong>: chạy <code>spawner</code> lần hai cho controller đang chạy. Không phải lỗi phần cứng. Dùng <code>switch_controllers</code>.</li>
+<li><strong><code>Failed loading controller khong_co</code></strong>: tên không có trong YAML của <code>controller_manager</code>.</li>
+<li><strong>Interface <code>[unavailable]</code></strong>: driver chưa <code>active</code>, thường do không mở được cổng serial. Xem log của <code>ros2_control_node</code> và <a href="../../bai/usb-serial/">bài 1.4</a>.</li>
+<li><strong>Bật controller thứ hai cho cùng khớp</strong>: bị từ chối vì đã <code>claimed</code>. Tắt cái cũ trong <strong>cùng</strong> một lệnh <code>switch_controllers</code>.</li>
+<li><strong>Goal bị từ chối</strong>: <code>joint_names</code> thiếu một khớp, hoặc điểm đầu quá xa vị trí hiện tại.</li>
+</ul>
+<h2 id="tu-kiem-tra">8.7.6. Tự kiểm tra</h2>
+<details>
+<summary>1. <code>list_controllers</code> trống nhưng <code>/controller_manager</code> có trong <code>ros2 node list</code>. Thiếu bước nào?</summary>
+<p>Chưa ai chạy <code>spawner</code>. <code>controller_manager</code> không tự bật controller.</p>
+</details>
+<details>
+<summary>2. <code>arm_controller</code> là <code>inactive</code>. Gửi goal thì sao? Lệnh sửa?</summary>
+<p>Goal bị từ chối. <code>ros2 control switch_controllers --activate arm_controller --strict</code>.</p>
+</details><hr/>
+

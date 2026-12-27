@@ -1,0 +1,440 @@
+<h1>1.3. Tiến trình và tài nguyên</h1>
+<h2 id="tai-sao-can">1.3.1. Tại sao cần</h2>
+<p>Bạn tắt <code>ros2 launch</code>, chạy lại, và RViz giật giữa hai vị trí. Lý do: node cũ vẫn sống. Hai node cùng tên cùng phát một topic. Muốn hết phải biết <strong>tìm</strong> tiến trình, <strong>gửi tín hiệu</strong> đúng cách, và <strong>chạy nền</strong> mà không tạo ra tiến trình mồ côi.</p>
+<h2 id="hinh-dung">1.3.2. Hình dung</h2>
+<p>Tiến trình là một cây. <code>ros2 launch</code> là cha, các node là con. Terminal đóng thì cả nhóm nhận <code>SIGHUP</code>. <code>systemd</code> là tổ tiên, mang PID 1.</p>
+<pre class="mermaid"><code>flowchart LR
+    SD["systemd&lt;br/&gt;PID 1"] --&gt; T["bash&lt;br/&gt;trong terminal"]
+    T --&gt;|"Ctrl+C: SIGINT&lt;br/&gt;cho cả nhóm"| L["ros2 launch"]
+    L --&gt; N1["lidar_bridge"]
+    L --&gt; N2["robot_state_publisher"]</code></pre>
+<p>Ctrl+C gửi <code>SIGINT</code> cho <strong>cả nhóm</strong> đang ở tiền cảnh, nên cha và con cùng nhận. <code>kill PID</code> gửi <code>SIGTERM</code> cho <strong>một</strong> tiến trình. Khác biệt này sinh ra lỗi khó chịu nhất ở mục 1.3.5.</p>
+<h2 id="giai-phau">1.3.3. Giải phẫu</h2>
+<p><strong>Tín hiệu:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Tín hiệu</th>
+<th>Số</th>
+<th>Cách gửi</th>
+<th>Chương trình làm gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SIGINT</code></td>
+<td>2</td>
+<td>Ctrl+C, <code>kill -INT</code></td>
+<td>Bắt được: node dừng động cơ rồi thoát</td>
+</tr>
+<tr>
+<td><code>SIGTERM</code></td>
+<td>15</td>
+<td><code>kill</code> (mặc định)</td>
+<td>Bắt được</td>
+</tr>
+<tr>
+<td><code>SIGKILL</code></td>
+<td>9</td>
+<td><code>kill -9</code></td>
+<td><strong>Không bắt được</strong>: chết ngay, không dọn dẹp</td>
+</tr>
+<tr>
+<td><code>SIGHUP</code></td>
+<td>1</td>
+<td>Đóng terminal</td>
+<td>Mặc định là chết</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Mã thoát</strong> khi chết vì tín hiệu số <span class="arithmatex">\(s\)</span> là <span class="arithmatex">\(128+s\)</span>. <code>SIGKILL</code> cho <span class="arithmatex">\(128+9=137\)</span>, <code>SIGTERM</code> cho <span class="arithmatex">\(128+15=143\)</span>. Thấy <code>137</code> trong log Docker hay CI thường là hết RAM.</p>
+<p><strong>Xem tiến trình:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Giải thích cờ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ps aux</code></td>
+<td><code>a</code> của mọi người dùng, <code>u</code> có cột CPU và RAM, <code>x</code> cả tiến trình không gắn terminal</td>
+</tr>
+<tr>
+<td><code>ps -eo pid,ppid,ni,pcpu,rss,etime,cmd --sort=-pcpu</code></td>
+<td><code>-e</code> tất cả, <code>-o</code> tự chọn cột, <code>--sort=-</code> giảm dần</td>
+</tr>
+<tr>
+<td><code>pgrep -af lidar_bridge</code></td>
+<td><code>-f</code> tìm trong cả dòng lệnh, <code>-a</code> in dòng lệnh</td>
+</tr>
+<tr>
+<td><code>pstree -p PID</code></td>
+<td>Cây con kèm PID</td>
+</tr>
+<tr>
+<td><code>htop -u robot</code></td>
+<td>Theo thời gian thực. <code>F4</code> lọc, <code>F5</code> dạng cây, <code>F6</code> sắp xếp, <code>F9</code> gửi tín hiệu, <code>H</code> ẩn thread</td>
+</tr>
+<tr>
+<td><code>free -h</code>, <code>uptime</code>, <code>nproc</code></td>
+<td>RAM, tải trung bình, số nhân</td>
+</tr>
+<tr>
+<td><code>lsof FILE</code>, <code>fuser -v FILE</code></td>
+<td>Ai đang mở file, cổng serial hay cổng mạng này</td>
+</tr>
+</tbody>
+</table>
+<p><code>PPID</code> là PID của cha. <code>RSS</code> là RAM thật (kB). <code>VSZ</code> là không gian địa chỉ đã xin, thường lớn hơn nhiều và không đáng lo.</p>
+<p><strong>Dừng tiến trình:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Gửi cho</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kill -INT 2657</code></td>
+<td>Một PID</td>
+</tr>
+<tr>
+<td><code>kill -INT -- -2654</code></td>
+<td><strong>Cả nhóm</strong> 2654 (số âm). <code>--</code> để shell không hiểu nhầm là cờ</td>
+</tr>
+<tr>
+<td><code>pkill -INT -f 'ros2 launch amr'</code></td>
+<td>Mọi tiến trình có dòng lệnh khớp</td>
+</tr>
+<tr>
+<td><code>pkill -x sleep</code></td>
+<td>Khớp <strong>đúng</strong> tên</td>
+</tr>
+<tr>
+<td><code>timeout -s INT 10 lệnh</code></td>
+<td>Tự gửi <code>SIGINT</code> sau 10 giây, mã thoát 124</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Chạy nền trong một terminal:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Phím hoặc lệnh</th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lệnh &amp;</code></td>
+<td>Chạy nền</td>
+</tr>
+<tr>
+<td>Ctrl+Z, <code>bg</code>, <code>fg</code></td>
+<td>Tạm dừng, cho chạy tiếp ở nền, kéo lại tiền cảnh</td>
+</tr>
+<tr>
+<td><code>jobs -l</code></td>
+<td>Danh sách, <code>-l</code> kèm PID</td>
+</tr>
+<tr>
+<td><code>kill %1</code>, <code>disown %2</code></td>
+<td>Theo số job; bỏ job khỏi danh sách để nó sống khi đóng terminal</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Giữ phiên khi mất SSH.</strong> Mất Wi-Fi thì SSH đóng, mọi lệnh đang chạy nhận <code>SIGHUP</code>. <code>tmux</code> và <code>screen</code> giữ phiên trên máy từ xa.</p>
+<table>
+<thead>
+<tr>
+<th>Việc</th>
+<th><code>tmux</code></th>
+<th><code>screen</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mở phiên tên <code>robot</code></td>
+<td><code>tmux new -s robot</code></td>
+<td><code>screen -S robot</code></td>
+</tr>
+<tr>
+<td>Rời ra, phiên vẫn chạy</td>
+<td>Ctrl+B rồi <code>d</code></td>
+<td>Ctrl+A rồi <code>d</code></td>
+</tr>
+<tr>
+<td>Xem các phiên</td>
+<td><code>tmux ls</code></td>
+<td><code>screen -ls</code></td>
+</tr>
+<tr>
+<td>Vào lại</td>
+<td><code>tmux attach -t robot</code></td>
+<td><code>screen -r robot</code></td>
+</tr>
+<tr>
+<td>Cửa sổ mới</td>
+<td>Ctrl+B rồi <code>c</code></td>
+<td>Ctrl+A rồi <code>c</code></td>
+</tr>
+<tr>
+<td>Chia đôi dọc, ngang</td>
+<td>Ctrl+B rồi <code>%</code>, <code>"</code></td>
+<td></td>
+</tr>
+<tr>
+<td>Cuộn xem lại</td>
+<td>Ctrl+B rồi <code>[</code>, thoát bằng <code>q</code></td>
+<td>Ctrl+A rồi <code>[</code></td>
+</tr>
+<tr>
+<td>Đóng phiên</td>
+<td><code>tmux kill-session -t robot</code></td>
+<td><code>screen -S robot -X quit</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>Terminator</code> chia ô trên máy có màn hình: Ctrl+Shift+E chia dọc, Ctrl+Shift+O chia ngang, Alt+mũi tên để đổi ô. Nó <strong>không</strong> giữ phiên khi mất SSH.</p>
+<p><code>screen /dev/ttyUSB0 115200</code> còn dùng làm cửa sổ đọc serial. Thoát: Ctrl+A rồi <code>k</code>.</p>
+<p><strong><code>systemd</code>: chạy khi khởi động, tự chạy lại khi chết.</strong> File dưới đây đã chạy thật với repo A <code>[Đề xuất mới - chưa có trong repo gốc]</code>:</p>
+<div class="language-ini highlight">
+<pre><span></span><code><span id="__span-27-1"><a href="#__codelineno-27-1" id="__codelineno-27-1" name="__codelineno-27-1"></a><span class="c1"># /etc/systemd/system/amr-bringup.service : start the bringup of repo A when the computer boots</span>
+</span><span id="__span-27-2"><a href="#__codelineno-27-2" id="__codelineno-27-2" name="__codelineno-27-2"></a><span class="k">[Unit]</span>
+</span><span id="__span-27-3"><a href="#__codelineno-27-3" id="__codelineno-27-3" name="__codelineno-27-3"></a><span class="na">Description</span><span class="o">=</span><span class="s">AMR bringup (repo A)</span>
+</span><span id="__span-27-4"><a href="#__codelineno-27-4" id="__codelineno-27-4" name="__codelineno-27-4"></a><span class="na">After</span><span class="o">=</span><span class="s">network-online.target</span>
+</span><span id="__span-27-5"><a href="#__codelineno-27-5" id="__codelineno-27-5" name="__codelineno-27-5"></a><span class="na">Wants</span><span class="o">=</span><span class="s">network-online.target</span>
+</span><span id="__span-27-6"><a href="#__codelineno-27-6" id="__codelineno-27-6" name="__codelineno-27-6"></a>
+</span><span id="__span-27-7"><a href="#__codelineno-27-7" id="__codelineno-27-7" name="__codelineno-27-7"></a><span class="k">[Service]</span>
+</span><span id="__span-27-8"><a href="#__codelineno-27-8" id="__codelineno-27-8" name="__codelineno-27-8"></a><span class="na">User</span><span class="o">=</span><span class="s">robot</span>
+</span><span id="__span-27-9"><a href="#__codelineno-27-9" id="__codelineno-27-9" name="__codelineno-27-9"></a><span class="na">Environment</span><span class="o">=</span><span class="s">ROS_DOMAIN_ID=14</span>
+</span><span id="__span-27-10"><a href="#__codelineno-27-10" id="__codelineno-27-10" name="__codelineno-27-10"></a><span class="na">ExecStart</span><span class="o">=</span><span class="s">/bin/bash -lc 'source /opt/ros/humble/setup.bash &amp;&amp; source ~/esp32-4wd-amr-ros2-humble/ros2_ws/install/setup.bash &amp;&amp; exec ros2 launch amr_bringup bringup.launch.py agent:=none rviz:=false'</span>
+</span><span id="__span-27-11"><a href="#__codelineno-27-11" id="__codelineno-27-11" name="__codelineno-27-11"></a><span class="na">Restart</span><span class="o">=</span><span class="s">on-failure</span>
+</span><span id="__span-27-12"><a href="#__codelineno-27-12" id="__codelineno-27-12" name="__codelineno-27-12"></a><span class="na">RestartSec</span><span class="o">=</span><span class="s">3</span>
+</span><span id="__span-27-13"><a href="#__codelineno-27-13" id="__codelineno-27-13" name="__codelineno-27-13"></a><span class="na">KillSignal</span><span class="o">=</span><span class="s">SIGINT</span>
+</span><span id="__span-27-14"><a href="#__codelineno-27-14" id="__codelineno-27-14" name="__codelineno-27-14"></a><span class="na">TimeoutStopSec</span><span class="o">=</span><span class="s">10</span>
+</span><span id="__span-27-15"><a href="#__codelineno-27-15" id="__codelineno-27-15" name="__codelineno-27-15"></a>
+</span><span id="__span-27-16"><a href="#__codelineno-27-16" id="__codelineno-27-16" name="__codelineno-27-16"></a><span class="k">[Install]</span>
+</span><span id="__span-27-17"><a href="#__codelineno-27-17" id="__codelineno-27-17" name="__codelineno-27-17"></a><span class="na">WantedBy</span><span class="o">=</span><span class="s">multi-user.target</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Dòng</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>After</code>, <code>Wants</code></td>
+<td>Đợi mạng lên rồi mới chạy</td>
+</tr>
+<tr>
+<td><code>User</code></td>
+<td>Không chạy bằng <code>root</code></td>
+</tr>
+<tr>
+<td><code>Environment</code></td>
+<td><code>systemd</code> không đọc <code>~/.bashrc</code>, phải khai ở đây</td>
+</tr>
+<tr>
+<td><code>ExecStart</code></td>
+<td>Đường dẫn tuyệt đối. <code>exec</code> thay <code>bash</code> bằng <code>ros2</code>, bớt một tầng tiến trình</td>
+</tr>
+<tr>
+<td><code>Restart=on-failure</code>, <code>RestartSec</code></td>
+<td>Chết vì lỗi thì đợi 3 s rồi chạy lại</td>
+</tr>
+<tr>
+<td><code>KillSignal=SIGINT</code></td>
+<td>Dừng như Ctrl+C. Mặc định <code>systemd</code> gửi cho <strong>mọi</strong> tiến trình của dịch vụ</td>
+</tr>
+<tr>
+<td><code>WantedBy</code></td>
+<td><code>enable</code> sẽ gắn vào mức khởi động bình thường</td>
+</tr>
+</tbody>
+</table>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-28-1"><a href="#__codelineno-28-1" id="__codelineno-28-1" name="__codelineno-28-1"></a>sudo<span class="w"> </span>cp<span class="w"> </span>docs/scripts/amr-bringup.service<span class="w"> </span>/etc/systemd/system/
+</span><span id="__span-28-2"><a href="#__codelineno-28-2" id="__codelineno-28-2" name="__codelineno-28-2"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span>daemon-reload
+</span><span id="__span-28-3"><a href="#__codelineno-28-3" id="__codelineno-28-3" name="__codelineno-28-3"></a>sudo<span class="w"> </span>systemctl<span class="w"> </span><span class="nb">enable</span><span class="w"> </span>--now<span class="w"> </span>amr-bringup
+</span><span id="__span-28-4"><a href="#__codelineno-28-4" id="__codelineno-28-4" name="__codelineno-28-4"></a>systemctl<span class="w"> </span>status<span class="w"> </span>amr-bringup
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th><code>systemctl</code></th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>start</code>, <code>stop</code>, <code>restart</code></td>
+<td>Ngay bây giờ</td>
+</tr>
+<tr>
+<td><code>enable</code>, <code>disable</code></td>
+<td>Khi khởi động máy. <code>--now</code> làm cả hai</td>
+</tr>
+<tr>
+<td><code>status</code>, <code>is-active</code>, <code>is-enabled</code></td>
+<td>Xem</td>
+</tr>
+<tr>
+<td><code>daemon-reload</code></td>
+<td>Đọc lại file <code>.service</code> sau khi sửa</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>journalctl</code></th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-u amr-bringup</code></td>
+<td>Chỉ dịch vụ này</td>
+</tr>
+<tr>
+<td><code>-f</code></td>
+<td>Bám theo, như <code>tail -f</code></td>
+</tr>
+<tr>
+<td><code>-n 20</code>, <code>--since '10 min ago'</code></td>
+<td>20 dòng cuối, từ 10 phút trước</td>
+</tr>
+<tr>
+<td><code>-b</code>, <code>-b -1</code></td>
+<td>Từ lần khởi động này, lần trước</td>
+</tr>
+<tr>
+<td><code>-p warning</code></td>
+<td>Mức <code>systemd</code> từ <code>warning</code> trở lên</td>
+</tr>
+<tr>
+<td><code>-k</code></td>
+<td>Log của kernel, giống <code>dmesg</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-tung-buoc">1.3.4. Ví dụ từng bước</h2>
+<p><strong>Đọc <code>htop</code></strong> khi chạy bringup của repo A với ESP32 giả, máy 4 nhân:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-29-1"><a href="#__codelineno-29-1" id="__codelineno-29-1" name="__codelineno-29-1"></a>    0[                                    0.0%]   Tasks: 21, 46 thr; 1 running
+</span><span id="__span-29-2"><a href="#__codelineno-29-2" id="__codelineno-29-2" name="__codelineno-29-2"></a>    1[                                    0.0%]   Load average: 0.39 0.46 0.27
+</span><span id="__span-29-3"><a href="#__codelineno-29-3" id="__codelineno-29-3" name="__codelineno-29-3"></a>    2[|                                   1.0%]   Uptime: 00:11:07
+</span><span id="__span-29-4"><a href="#__codelineno-29-4" id="__codelineno-29-4" name="__codelineno-29-4"></a>    3[|||                                 5.0%]
+</span><span id="__span-29-5"><a href="#__codelineno-29-5" id="__codelineno-29-5" name="__codelineno-29-5"></a>  Mem[|||||||||||||||||||||||||||535M/15.7G]
+</span><span id="__span-29-6"><a href="#__codelineno-29-6" id="__codelineno-29-6" name="__codelineno-29-6"></a>
+</span><span id="__span-29-7"><a href="#__codelineno-29-7" id="__codelineno-29-7" name="__codelineno-29-7"></a>    PID USER      PRI  NI  VIRT   RES   SHR S CPU%-MEM%   TIME+  Command
+</span><span id="__span-29-8"><a href="#__codelineno-29-8" id="__codelineno-29-8" name="__codelineno-29-8"></a>   2682 robot      20   0  613M 59792 29872 S  4.0  0.4  0:04.62 python3 .../fake_esp32_base.py
+</span><span id="__span-29-9"><a href="#__codelineno-29-9" id="__codelineno-29-9" name="__codelineno-29-9"></a>   2659 robot      20   0  562M 26064 19312 S  1.0  0.2  0:00.85 .../robot_state_publisher
+</span></code></pre></div>
+<ol>
+<li><code>CPU%</code> 4.0 là 4 % của <strong>một</strong> nhân. Cả máy có 4 nhân, tức <span class="arithmatex">\(400\,\%\)</span>, nên node này dùng <span class="arithmatex">\(4/400=1\,\%\)</span> máy.</li>
+<li>Tải trung bình 0.39 trên 4 nhân: còn rất rảnh. Tải lớn hơn số nhân nghĩa là có việc phải xếp hàng.</li>
+<li>RAM thật là 59 792 kB, khoảng 58 MB, dù <code>VIRT</code> là 613 MB.</li>
+<li>Node Python có 12 thread (<code>grep Threads /proc/PID/status</code>), dù code chỉ tạo một. Phần còn lại là của DDS.</li>
+</ol>
+<p><strong>Ai đang giữ cổng?</strong></p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-30-1"><a href="#__codelineno-30-1" id="__codelineno-30-1" name="__codelineno-30-1"></a>$ sudo lsof -iUDP:8889 -n -P
+</span><span id="__span-30-2"><a href="#__codelineno-30-2" id="__codelineno-30-2" name="__codelineno-30-2"></a>COMMAND    PID  USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
+</span><span id="__span-30-3"><a href="#__codelineno-30-3" id="__codelineno-30-3" name="__codelineno-30-3"></a>lidar_bri 2657 robot   15u  IPv4  19040      0t0  UDP *:8889
+</span></code></pre></div>
+<p>Với cổng serial: <code>fuser /dev/ttyUSB0</code>. Repo C kiểm tra đúng cách này trước khi mở cổng: <code>_references/esp32-eye-in-hand-arm-ros2-humble/scripts/robot_real.sh:20</code>.</p>
+<p><strong>Dịch vụ tự hồi phục.</strong> Giết <code>ros2 launch</code> bằng <code>kill -9</code> rồi hỏi <code>systemd</code>:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-31-1"><a href="#__codelineno-31-1" id="__codelineno-31-1" name="__codelineno-31-1"></a>$ systemctl is-active amr-bringup        # sau 1 giây
+</span><span id="__span-31-2"><a href="#__codelineno-31-2" id="__codelineno-31-2" name="__codelineno-31-2"></a>activating
+</span><span id="__span-31-3"><a href="#__codelineno-31-3" id="__codelineno-31-3" name="__codelineno-31-3"></a>$ systemctl is-active amr-bringup        # sau 6 giây
+</span><span id="__span-31-4"><a href="#__codelineno-31-4" id="__codelineno-31-4" name="__codelineno-31-4"></a>active
+</span><span id="__span-31-5"><a href="#__codelineno-31-5" id="__codelineno-31-5" name="__codelineno-31-5"></a>$ systemctl show amr-bringup -p NRestarts
+</span><span id="__span-31-6"><a href="#__codelineno-31-6" id="__codelineno-31-6" name="__codelineno-31-6"></a>NRestarts=1
+</span></code></pre></div>
+<h2 id="loi-va-bay-hay-gap">1.3.5. Lỗi và bẫy hay gặp</h2>
+<p><strong>Bẫy lớn nhất: <code>kill</code> vào <code>ros2 launch</code> để lại node mồ côi.</strong> Đo trên Humble, launch file <code>lidar_bridge.launch.py</code> của repo A:</p>
+<table>
+<thead>
+<tr>
+<th>Gửi gì, cho ai</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ctrl+C trong terminal</td>
+<td>Cha và con cùng thoát</td>
+</tr>
+<tr>
+<td><code>kill -INT PID</code> (cha), chạy ở terminal</td>
+<td><code>launch</code> chuyển <code>SIGINT</code> cho con, hết sau 0.4 s</td>
+</tr>
+<tr>
+<td><code>kill -TERM PID</code> (cha)</td>
+<td>Cha chết, <strong>node con vẫn sống</strong>, <code>PPID</code> thành 1</td>
+</tr>
+<tr>
+<td><code>kill -INT PID</code> (cha), chạy bằng <code>&amp;</code> <strong>trong script</strong></td>
+<td><strong>Không có gì xảy ra</strong>: sau 16 s cả hai vẫn còn</td>
+</tr>
+</tbody>
+</table>
+<p>Hai dòng cuối là hai lỗi khác nhau:</p>
+<ul>
+<li><code>ros2 launch</code> không chuyển <code>SIGTERM</code> cho con. <code>ros2 run</code> cũng vậy. Mà <code>kill</code> và <code>pkill</code> mặc định gửi đúng <code>SIGTERM</code>.</li>
+<li><code>bash</code> không tương tác đặt mọi lệnh chạy bằng <code>&amp;</code> thành <strong>bỏ qua</strong> <code>SIGINT</code>. Nhìn thấy trong <code>/proc/PID/status</code>: dòng <code>SigIgn</code> có bit thứ hai bật.</li>
+</ul>
+<p>Dấu hiệu là <code>ros2 node list</code> in tên trùng kèm cảnh báo:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-32-1"><a href="#__codelineno-32-1" id="__codelineno-32-1" name="__codelineno-32-1"></a>WARNING: Be aware that there are nodes in the graph that share an exact name, which can have unintended side effects.
+</span><span id="__span-32-2"><a href="#__codelineno-32-2" id="__codelineno-32-2" name="__codelineno-32-2"></a>/lidar_bridge
+</span><span id="__span-32-3"><a href="#__codelineno-32-3" id="__codelineno-32-3" name="__codelineno-32-3"></a>/lidar_bridge
+</span></code></pre></div>
+<p>Tìm kẻ mồ côi bằng cột <code>PPID</code>:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-33-1"><a href="#__codelineno-33-1" id="__codelineno-33-1" name="__codelineno-33-1"></a>ps<span class="w"> </span>-eo<span class="w"> </span>pid,ppid,etime,cmd<span class="w"> </span><span class="p">|</span><span class="w"> </span>awk<span class="w"> </span><span class="s1">'$2==1'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">'ros|lidar'</span>
+</span></code></pre></div>
+<p>Cách tránh: Ctrl+C, hoặc dùng <a href="../../bai/shell-script/"><code>run_robot.sh</code></a>, hoặc <code>systemd</code>.</p>
+<ul>
+<li><strong><code>kill -9</code> là lựa chọn đầu tiên</strong>: node không kịp gửi lệnh dừng động cơ. Robot chỉ dừng nhờ watchdog 0.5 s của firmware (<code>CMD_VEL_TIMEOUT_MS</code>). Thử <code>-INT</code>, rồi <code>-TERM</code>, cuối cùng mới <code>-9</code>.</li>
+<li><strong><code>pkill -f mẫu</code> tự bắn vào mình</strong>: dòng lệnh của <code>bash -c "pkill -f talker"</code> cũng chứa chữ <code>talker</code>. Đo được shell chết với mã 143. Viết <code>pkill -f '[t]alker'</code>: mẫu khớp <code>talker</code>, còn dòng lệnh chứa <code>[t]alker</code> thì không.</li>
+<li><strong><code>journalctl</code> in rất ít</strong>: người dùng thường chỉ thấy log của mình. Dùng <code>sudo journalctl</code>, hoặc vào nhóm <code>systemd-journal</code>.</li>
+<li><strong><code>-p warning</code> không lọc được log của ROS</strong>: <code>[WARN]</code> của ROS chỉ là chữ, <code>systemd</code> ghi mọi dòng ở mức <code>info</code>. Lọc bằng <code>journalctl -u ... | grep WARN</code>.</li>
+</ul>
+<h2 id="tu-kiem-tra">1.3.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Container ROS thoát với mã 137. Nghĩ tới điều gì đầu tiên?</summary>
+<p><span class="arithmatex">\(137-128=9\)</span>: <code>SIGKILL</code>. Thường do kernel hết RAM (<code>sudo dmesg | grep -i oom</code>), hoặc <code>docker stop</code> chờ quá hạn.</p>
+</details>
+<details>
+<summary>2. Thực hành: mở <code>tmux</code>, chạy <code>ping 127.0.0.1</code>, rời ra, đóng terminal, mở terminal mới và vào lại.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-34-1"><a href="#__codelineno-34-1" id="__codelineno-34-1" name="__codelineno-34-1"></a>tmux<span class="w"> </span>new<span class="w"> </span>-s<span class="w"> </span>thu
+</span><span id="__span-34-2"><a href="#__codelineno-34-2" id="__codelineno-34-2" name="__codelineno-34-2"></a>ping<span class="w"> </span><span class="m">127</span>.0.0.1
+</span><span id="__span-34-3"><a href="#__codelineno-34-3" id="__codelineno-34-3" name="__codelineno-34-3"></a><span class="c1"># Ctrl+B rồi d, đóng cửa sổ, mở lại</span>
+</span><span id="__span-34-4"><a href="#__codelineno-34-4" id="__codelineno-34-4" name="__codelineno-34-4"></a>tmux<span class="w"> </span>attach<span class="w"> </span>-t<span class="w"> </span>thu
+</span></code></pre></div>
+<p><code>ping</code> vẫn đang đếm. Kết thúc: Ctrl+C rồi <code>exit</code>.</p>
+</details>
+<details>
+<summary>3. Thực hành: tái hiện node mồ côi rồi dọn.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-35-1"><a href="#__codelineno-35-1" id="__codelineno-35-1" name="__codelineno-35-1"></a>ros2<span class="w"> </span>run<span class="w"> </span>demo_nodes_cpp<span class="w"> </span>talker<span class="w"> </span><span class="p">&amp;</span>
+</span><span id="__span-35-2"><a href="#__codelineno-35-2" id="__codelineno-35-2" name="__codelineno-35-2"></a><span class="nb">kill</span><span class="w"> </span>-TERM<span class="w"> </span><span class="nv">$!</span>
+</span><span id="__span-35-3"><a href="#__codelineno-35-3" id="__codelineno-35-3" name="__codelineno-35-3"></a>ps<span class="w"> </span>-eo<span class="w"> </span>pid,ppid,cmd<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span><span class="s1">'[t]alker'</span>
+</span></code></pre></div>
+<p>Dòng còn lại có <code>PPID</code> 1 (hoặc PID của <code>systemd --user</code>). Dọn: <code>pkill -INT -f '[t]alker'</code>.</p>
+</details>
+<details>
+<summary>4. Máy 8 nhân, <code>htop</code> báo node dùng 250 % CPU. Node dùng bao nhiêu phần của máy, và nó có mấy thread đang bận?</summary>
+<p><span class="arithmatex">\(250/800\approx31\,\%\)</span> máy. Ít nhất 3 thread, vì một thread không vượt quá 100 %.</p>
+</details><hr/>
+

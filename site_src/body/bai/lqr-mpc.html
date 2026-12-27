@@ -1,0 +1,772 @@
+<h1>22.3. Từ PID tới LQR, MPC và computed torque</h1>
+<h2 id="tai-sao-can">22.3.1. Tại sao cần</h2>
+<p>Lệnh <span class="arithmatex">\((v,\omega)\)</span> hay quỹ đạo khớp chỉ là mong muốn. Biến mong muốn thành chuyển động phải qua động cơ có giới hạn, thân xe có quán tính, tay máy có các khớp kéo nhau. Bốn công cụ ở đây trả lời bốn câu khác nhau:</p>
+<table>
+<thead>
+<tr>
+<th>Công cụ</th>
+<th>Câu hỏi</th>
+<th>Cần biết trước</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PID có anti-windup</td>
+<td>Một biến, bám giá trị đặt, đầu ra bị chặn</td>
+<td>Gần như không</td>
+</tr>
+<tr>
+<td>LQR</td>
+<td>Nhiều biến, đánh đổi sai số với công sức</td>
+<td>Mô hình tuyến tính</td>
+</tr>
+<tr>
+<td>MPC</td>
+<td>Như LQR nhưng có <strong>ràng buộc</strong></td>
+<td>Mô hình và máy tính đủ nhanh</td>
+</tr>
+<tr>
+<td>Computed torque</td>
+<td>Khử phi tuyến và liên kết giữa các khớp</td>
+<td><span class="arithmatex">\(M,C,\mathbf g\)</span> và động cơ điều khiển được mô-men</td>
+</tr>
+</tbody>
+</table>
+<h2 id="hinh-dung">22.3.2. Hình dung</h2>
+<p>PID nhìn quá khứ và hiện tại. LQR đã tính sẵn mọi tương lai, nhưng tin rằng mình muốn gì được nấy. MPC mỗi chu kỳ lại tính tương lai gần, có kể đến giới hạn. Computed torque đeo kính vào để tay máy cong vẹo trông như hai khối trượt thẳng, rồi mới điều khiển.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph slow["10 Hz: đường và ràng buộc"]
+        direction LR
+        P["path"] --&gt; M["MPC / LQR / RPP"]
+    end
+    subgraph fast["50 đến 1000 Hz: động cơ và khớp"]
+        direction LR
+        F["PID tốc độ&lt;br/&gt;+ feedforward + anti-windup"] --&gt; B["bánh xe"]
+        CT["Computed torque&lt;br/&gt;τ = M(...) + C q̇ + g"] --&gt; A["khớp tay máy"]
+    end
+    slow --&gt;|"v, ω"| F
+    slow --&gt;|"q, q̇, q̈ mong muốn"| CT
+    B --&gt;|encoder| F
+    A --&gt;|"q, q̇"| CT</code></pre>
+<h2 id="giai-phau">22.3.3. Giải phẫu</h2>
+<h3 id="pid-chong-windup-bang-tinh-nguoc-back-calculation">PID: chống windup bằng tính ngược (back-calculation)</h3>
+<p>Đạo hàm trên phép đo, lọc thông thấp và chống windup bằng <strong>kẹp</strong> (ngừng tích phân khi bão hòa) đã có đủ dẫn xuất ở bài <a href="../../bai/pid/">8.4</a> và <a href="../../bai/feedforward-windup/#windup">mục 8.5.1</a>. Ở đây thêm cách còn lại. Gọi <span class="arithmatex">\(u\)</span> là đầu ra chưa kẹp, <span class="arithmatex">\(u_{sat}\)</span> là đầu ra đã kẹp:</p>
+<div class="arithmatex">\[
+\dot I=K_i\,e+\frac{u_{sat}-u}{T_t}
+\]</div>
+<p><span class="arithmatex">\(T_t\)</span> (s) là hằng số thời gian "xả". Khi không bão hòa, số hạng thứ hai bằng 0: đúng PID thường. Khi bão hòa với sai số <span class="arithmatex">\(e\)</span> không đổi, <span class="arithmatex">\(I\)</span> dừng tại <span class="arithmatex">\(\dot I=0\)</span>:</p>
+<div class="arithmatex">\[
+u-u_{sat}=K_i\,e\,T_t
+\]</div>
+<p>Phần tích phân thừa <strong>bị chặn</strong> và tỉ lệ với <span class="arithmatex">\(T_t\)</span>. Kẹp là trường hợp thừa bằng 0. Rời rạc thì phần thừa nhân <span class="arithmatex">\((1-T/T_t)\)</span> mỗi bước, nên cần <span class="arithmatex">\(T_t&gt;T/2\)</span>, và <span class="arithmatex">\(T_t\ge T\)</span> để không dao động.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Kẹp</th>
+<th>Back-calculation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Phần thừa khi thoát bão hòa</td>
+<td>0</td>
+<td><span class="arithmatex">\(K_ieT_t\)</span></td>
+</tr>
+<tr>
+<td>Tham số thêm</td>
+<td>Không</td>
+<td><span class="arithmatex">\(T_t\)</span></td>
+</tr>
+<tr>
+<td>Cần biết <span class="arithmatex">\(u_{sat}\)</span> thật</td>
+<td>Chỉ cần giới hạn</td>
+<td>Cần giá trị thật sau mọi khâu cắt</td>
+</tr>
+<tr>
+<td>Hợp với</td>
+<td>Một vòng, giới hạn rõ</td>
+<td>Nhiều bộ cùng tranh một đầu ra (chuyển tay/tự động, giới hạn xếp tầng)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="lqr">LQR</h3>
+<p>Mô hình <span class="arithmatex">\(\dot{\mathbf x}=A\mathbf x+B\mathbf u\)</span>. Cực tiểu <span class="arithmatex">\(J=\int_0^\infty(\mathbf x^\top Q\mathbf x+\mathbf u^\top R\mathbf u)\,dt\)</span> với <span class="arithmatex">\(Q\succeq0\)</span>, <span class="arithmatex">\(R\succ0\)</span>.</p>
+<p><strong>Bước 1: thử hàm</strong> <span class="arithmatex">\(V=\mathbf x^\top P\mathbf x\)</span> với <span class="arithmatex">\(P=P^\top\)</span>. Đạo hàm theo thời gian: <span class="arithmatex">\(\dot V=\mathbf x^\top(A^\top P+PA)\mathbf x+2\mathbf u^\top B^\top P\mathbf x\)</span>.</p>
+<p><strong>Bước 2: cộng <span class="arithmatex">\(\dot V\)</span> vào hàm dưới dấu tích phân và hoàn thành bình phương.</strong> Đặt <span class="arithmatex">\(K=R^{-1}B^\top P\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf x^\top Q\mathbf x+\mathbf u^\top R\mathbf u+\dot V
+=(\mathbf u+K\mathbf x)^\top R(\mathbf u+K\mathbf x)+\mathbf x^\top\big(\underbrace{A^\top P+PA-PBR^{-1}B^\top P+Q}_{=\,0}\big)\mathbf x
+\]</div>
+<p><strong>Bước 3: chọn <span class="arithmatex">\(P\)</span> để ngoặc cuối bằng 0.</strong> Đó là phương trình đại số Riccati (ARE):</p>
+<div class="arithmatex">\[
+\boxed{A^\top P+PA-PBR^{-1}B^\top P+Q=0},\qquad \mathbf u=-K\mathbf x
+\]</div>
+<p>Tích phân từ 0 đến <span class="arithmatex">\(\infty\)</span> với <span class="arithmatex">\(V(\infty)=0\)</span>: <span class="arithmatex">\(J=\mathbf x_0^\top P\mathbf x_0+\int(\mathbf u+K\mathbf x)^\top R(\mathbf u+K\mathbf x)\,dt\)</span>. Số hạng sau không âm và bằng 0 khi <span class="arithmatex">\(\mathbf u=-K\mathbf x\)</span>. <span class="arithmatex">\(\square\)</span></p>
+<p><strong>Giải tay cho bám đường.</strong> Sai số ngang và góc như bài 16.5, điều khiển là <span class="arithmatex">\(u=\omega-v\kappa\)</span> (<span class="arithmatex">\(v\kappa\)</span> là feedforward theo độ cong đường):</p>
+<div class="arithmatex">\[
+A=\begin{bmatrix}0&amp;v\\0&amp;0\end{bmatrix},\quad B=\begin{bmatrix}0\\1\end{bmatrix},\quad Q=\operatorname{diag}(q_1,q_2),\quad R=r
+\]</div>
+<p>Viết ARE theo từng phần tử:</p>
+<ul>
+<li>(1,1): <span class="arithmatex">\(q_1-p_{12}^2/r=0\Rightarrow p_{12}=\sqrt{q_1r}\)</span>.</li>
+<li>(2,2): <span class="arithmatex">\(2v\,p_{12}+q_2-p_{22}^2/r=0\Rightarrow p_{22}=\sqrt{r\,(q_2+2v\,p_{12})}\)</span>.</li>
+</ul>
+<div class="arithmatex">\[
+K=\frac1r\begin{bmatrix}p_{12}&amp;p_{22}\end{bmatrix}=\begin{bmatrix}k_1&amp;\sqrt{\dfrac{q_2}{r}+2vk_1}\end{bmatrix},\qquad k_1=\sqrt{q_1/r}
+\]</div>
+<p><strong>Liên hệ với Pure Pursuit.</strong> Đặt <span class="arithmatex">\(q_2=0\)</span> và <span class="arithmatex">\(q_1/r=4v^2/L^4\)</span>: <span class="arithmatex">\(k_1=2v/L^2\)</span>, <span class="arithmatex">\(k_2=\sqrt{4v^2/L^2}=2v/L\)</span>. Đó <strong>chính là</strong> Pure Pursuit tuyến tính hóa. Pure Pursuit là LQR không quan tâm sai số góc.</p>
+<p><strong>LQR chịu được trễ bao nhiêu?</strong> Đặt <span class="arithmatex">\(\Phi(s)=(sI-A)^{-1}\)</span> và hàm truyền vòng hở <span class="arithmatex">\(L(s)=K\Phi(s)B\)</span>. Cộng trừ <span class="arithmatex">\(sP\)</span> vào ARE:</p>
+<div class="arithmatex">\[
+(-sI-A^\top)P+P(sI-A)+K^\top RK=Q
+\]</div>
+<p>Nhân trái <span class="arithmatex">\(B^\top\Phi(-s)^\top\)</span>, nhân phải <span class="arithmatex">\(\Phi(s)B\)</span>, dùng <span class="arithmatex">\(B^\top P=RK\)</span>:</p>
+<div class="arithmatex">\[
+\big(I+L(-s)\big)^\top R\,\big(I+L(s)\big)=R+B^\top\Phi(-s)^\top Q\,\Phi(s)B
+\]</div>
+<p>Với một đầu vào và <span class="arithmatex">\(s=j\omega\)</span>, vế phải không nhỏ hơn <span class="arithmatex">\(R\)</span>, nên</p>
+<div class="arithmatex">\[
+\boxed{|1+L(j\omega)|\ge1\quad\forall\omega}
+\]</div>
+<p>Đường Nyquist <strong>không bao giờ vào</strong> đường tròn đơn vị quanh <span class="arithmatex">\(-1\)</span>. Điểm trên đường tròn đơn vị quanh gốc mà cách <span class="arithmatex">\(-1\)</span> ít nhất 1 thì lệch ít nhất 60°. Vậy LQR có dự trữ pha <span class="arithmatex">\(\ge60°\)</span>, và độ lợi được sai từ <span class="arithmatex">\(\frac12\)</span> đến vô cùng lần. ∎</p>
+<p>Bảo đảm này <strong>không</strong> nói về trễ: trễ chịu được là <span class="arithmatex">\(\varphi_m/\omega_c\)</span>, và <span class="arithmatex">\(\omega_c\)</span> tăng khi <span class="arithmatex">\(r\)</span> giảm. Nó cũng mất đi khi lấy mẫu rời rạc hoặc khi trạng thái phải ước lượng bằng bộ lọc.</p>
+<p><strong>Chọn <span class="arithmatex">\(Q\)</span>, <span class="arithmatex">\(R\)</span></strong> (quy tắc Bryson): <span class="arithmatex">\(q_i=1/x_{i,max}^2\)</span> với <span class="arithmatex">\(x_{i,max}\)</span> là sai số lớn nhất chấp nhận được, <span class="arithmatex">\(r=1/u_{max}^2\)</span>. Chỉ tỉ số giữa chúng có ý nghĩa.</p>
+<p><strong>Rời rạc</strong>: <span class="arithmatex">\(\mathbf x_{k+1}=A_d\mathbf x_k+B_d\mathbf u_k\)</span>. Lặp <span class="arithmatex">\(P\leftarrow Q+A_d^\top P(A_d-B_dK)\)</span>, <span class="arithmatex">\(K=(R+B_d^\top PB_d)^{-1}B_d^\top PA_d\)</span> đến khi đứng yên.</p>
+<h3 id="mpc-tuyen-tinh-tu-mo-hinh-thanh-qp">MPC tuyến tính: từ mô hình thành QP</h3>
+<p>Mỗi chu kỳ: dự đoán <span class="arithmatex">\(N\)</span> bước, tìm chuỗi lệnh tốt nhất <strong>thỏa ràng buộc</strong>, gửi lệnh đầu, bỏ phần còn lại, lặp.</p>
+<p><strong>Bước 1: gộp trạng thái.</strong> Lặp mô hình: <span class="arithmatex">\(\mathbf x_1=A\mathbf x_0+B\mathbf u_0\)</span>, <span class="arithmatex">\(\mathbf x_2=A^2\mathbf x_0+AB\mathbf u_0+B\mathbf u_1\)</span>, … Xếp thành cột:</p>
+<div class="arithmatex">\[
+X=\underbrace{\begin{bmatrix}A\\A^2\\\vdots\\A^N\end{bmatrix}}_{\Phi}\mathbf x_0+\underbrace{\begin{bmatrix}B&amp;0&amp;\cdots\\AB&amp;B&amp;\cdots\\\vdots&amp;&amp;\ddots\\A^{N-1}B&amp;\cdots&amp;B\end{bmatrix}}_{\Gamma}U
+\]</div>
+<p><strong>Bước 2: thế vào chi phí.</strong> <span class="arithmatex">\(J=X^\top\bar QX+U^\top\bar RU\)</span> với <span class="arithmatex">\(\bar Q=\operatorname{diag}(Q,\dots,Q,P_f)\)</span>, <span class="arithmatex">\(\bar R=\operatorname{diag}(R,\dots,R)\)</span>. Bỏ hằng số và chia 2:</p>
+<div class="arithmatex">\[
+\boxed{\min_U\ \tfrac12U^\top HU+(F\mathbf x_0)^\top U\quad\text{s.t.}\quad \mathbf l\le GU\le\mathbf h},\qquad
+H=\Gamma^\top\bar Q\Gamma+\bar R,\quad F=\Gamma^\top\bar Q\Phi
+\]</div>
+<p><span class="arithmatex">\(H\succ0\)</span> nên bài toán lồi, nghiệm duy nhất. <span class="arithmatex">\(|u|\le u_{max}\)</span> và <span class="arithmatex">\(|\mathbf x|\le\mathbf x_{max}\)</span> đều thành các hàng của <span class="arithmatex">\(G\)</span>.</p>
+<p><strong>Bước 3: chi phí cuối.</strong> Đặt <span class="arithmatex">\(P_f=P\)</span> (nghiệm Riccati) thì phần sau chân trời được tính đúng. Không có ràng buộc nào chạm tới thì <strong>MPC trùng LQR với mọi <span class="arithmatex">\(N\)</span></strong>. Test dùng tính chất này với <span class="arithmatex">\(N=1,5,25\)</span>.</p>
+<p><strong>Vì sao chi phí cuối làm MPC ổn định.</strong> Gọi <span class="arithmatex">\(\ell(\mathbf x,\mathbf u)=\mathbf x^\top Q\mathbf x+\mathbf u^\top R\mathbf u\)</span>, <span class="arithmatex">\(V_N(\mathbf x)\)</span> là chi phí tối ưu. Giả sử có tập cuối <span class="arithmatex">\(\mathcal X_f\)</span>: từ trong đó, <span class="arithmatex">\(\mathbf u=-K\mathbf x\)</span> thỏa mọi ràng buộc và không ra khỏi tập.</p>
+<ol>
+<li>Tại <span class="arithmatex">\(\mathbf x_0\)</span>, nghiệm tối ưu là <span class="arithmatex">\((\mathbf u_0,\dots,\mathbf u_{N-1})\)</span>, kết thúc ở <span class="arithmatex">\(\mathbf x_N\in\mathcal X_f\)</span>.</li>
+<li>Chu kỳ sau, thử chuỗi <strong>dịch một bước</strong>: <span class="arithmatex">\((\mathbf u_1,\dots,\mathbf u_{N-1},-K\mathbf x_N)\)</span>. Nó hợp lệ, nên bài toán không bao giờ hết nghiệm.</li>
+<li>Chi phí của nó là <span class="arithmatex">\(V_N(\mathbf x_0)-\ell(\mathbf x_0,\mathbf u_0)+\big[\ell(\mathbf x_N,-K\mathbf x_N)+\mathbf x_{N+1}^\top P\mathbf x_{N+1}-\mathbf x_N^\top P\mathbf x_N\big]\)</span>. Riccati làm ngoặc vuông <strong>bằng 0</strong>.</li>
+<li>Nghiệm tối ưu mới không tệ hơn chuỗi thử: <span class="arithmatex">\(V_N(\mathbf x_1)\le V_N(\mathbf x_0)-\ell(\mathbf x_0,\mathbf u_0)\)</span>.</li>
+</ol>
+<p><span class="arithmatex">\(V_N\)</span> giảm mỗi chu kỳ, trừ khi đã ở đích: <span class="arithmatex">\(V_N\)</span> là hàm Lyapunov. ∎ Code trong sách dùng <span class="arithmatex">\(P\)</span> nhưng không ép <span class="arithmatex">\(\mathbf x_N\in\mathcal X_f\)</span>, nên bảo đảm chỉ đúng khi quỹ đạo dự đoán kết thúc trong vùng không chạm giới hạn.</p>
+<p><strong>Ràng buộc mềm.</strong> Ràng buộc trạng thái có thể vô nghiệm (robot <strong>đã</strong> vượt giới hạn). Cho phép vượt <span class="arithmatex">\(s_i\ge0\)</span> và phạt: <span class="arithmatex">\(\min J(U)+\rho\sum_is_i\)</span>, <span class="arithmatex">\(g_i(U)\le s_i\)</span>. Khi nào phạt đủ nặng để không đổi nghiệm của bài cứng? Gọi <span class="arithmatex">\(\lambda_i^*\ge0\)</span> là nhân tử của <span class="arithmatex">\(g_i\)</span> ở bài cứng. Điều kiện KKT theo <span class="arithmatex">\(s_i\)</span> là <span class="arithmatex">\(\rho=\lambda_i+\mu_i\)</span> với <span class="arithmatex">\(\mu_i\ge0\)</span>. Lấy <span class="arithmatex">\(s=0\)</span>, <span class="arithmatex">\(\lambda=\lambda^*\)</span>, <span class="arithmatex">\(\mu=\rho-\lambda^*\)</span>: hợp lệ đúng khi</p>
+<div class="arithmatex">\[
+\boxed{\rho\ge\max_i\lambda_i^*}
+\]</div>
+<p>Bài toán lồi nên KKT là đủ. ∎ Phạt <strong>bậc nhất</strong> mới có tính chất này; phạt <span class="arithmatex">\(s^2\)</span> thì luôn vượt một chút.</p>
+<p><strong>Giải QP bằng ADMM</strong> (cách OSQP làm): tách <span class="arithmatex">\(\mathbf s=GU\)</span>, lặp ba phép: giải hệ tuyến tính (phân tích ma trận một lần, dùng lại), kẹp <span class="arithmatex">\(\mathbf s\)</span> vào <span class="arithmatex">\([\mathbf l,\mathbf h]\)</span>, cập nhật nhân tử.</p>
+<p><strong>MPC phi tuyến.</strong> Mô hình thật <span class="arithmatex">\(\dot e_y=v\sin e_\theta\)</span>. Tuyến tính hóa quanh chuỗi lệnh đang có, giải QP cho <strong>số gia</strong>, cộng vào, lặp vài lần (SQP, Gauss–Newton). Giữ chuỗi lệnh cũ làm điểm đầu cho chu kỳ sau.</p>
+<h3 id="ieu-khien-theo-mo-men-tinh-san-ctc">Điều khiển theo mô-men tính sẵn (CTC)</h3>
+<p>Động lực học tay máy (<a href="../../bai/dong-luc-hoc/">bài 19.7</a>): <span class="arithmatex">\(M(\mathbf q)\ddot{\mathbf q}+C(\mathbf q,\dot{\mathbf q})\dot{\mathbf q}+\mathbf g(\mathbf q)=\boldsymbol\tau\)</span>. Đặt <span class="arithmatex">\(\mathbf e=\mathbf q_d-\mathbf q\)</span> và chọn</p>
+<div class="arithmatex">\[
+\boxed{\boldsymbol\tau=M(\mathbf q)\big(\ddot{\mathbf q}_d+K_d\dot{\mathbf e}+K_p\mathbf e\big)+C\dot{\mathbf q}+\mathbf g}
+\]</div>
+<p>Thế vào, <span class="arithmatex">\(C\dot{\mathbf q}\)</span> và <span class="arithmatex">\(\mathbf g\)</span> triệt tiêu: <span class="arithmatex">\(M(\ddot{\mathbf e}+K_d\dot{\mathbf e}+K_p\mathbf e)=0\)</span>. Vì <span class="arithmatex">\(M\succ0\)</span> khả nghịch:</p>
+<div class="arithmatex">\[
+\ddot{\mathbf e}+K_d\dot{\mathbf e}+K_p\mathbf e=\mathbf 0
+\]</div>
+<p>Các khớp tách rời và tuyến tính. <span class="arithmatex">\(K_p=\omega_n^2\)</span>, <span class="arithmatex">\(K_d=2\omega_n\)</span> cho tắt dần tới hạn ở mọi tư thế.</p>
+<p><strong>Không có <span class="arithmatex">\(M\)</span>, <span class="arithmatex">\(C\)</span> thì sao: PD cộng bù trọng lực.</strong> <span class="arithmatex">\(\boldsymbol\tau=K_p\mathbf e-K_d\dot{\mathbf q}+\mathbf g(\mathbf q)\)</span>, đích <span class="arithmatex">\(\mathbf q_d\)</span> cố định. Lấy năng lượng của tay cộng năng lượng "lò xo ảo":</p>
+<div class="arithmatex">\[
+V=\tfrac12\dot{\mathbf q}^\top M(\mathbf q)\dot{\mathbf q}+\tfrac12\mathbf e^\top K_p\mathbf e
+\]</div>
+<p>Đạo hàm, thay <span class="arithmatex">\(M\ddot{\mathbf q}=K_p\mathbf e-K_d\dot{\mathbf q}-C\dot{\mathbf q}\)</span> và <span class="arithmatex">\(\dot{\mathbf e}=-\dot{\mathbf q}\)</span>:</p>
+<div class="arithmatex">\[
+\dot V=-\dot{\mathbf q}^\top K_d\dot{\mathbf q}+\tfrac12\underbrace{\dot{\mathbf q}^\top(\dot M-2C)\dot{\mathbf q}}_{=\,0}=-\dot{\mathbf q}^\top K_d\dot{\mathbf q}\le0
+\]</div>
+<p>Số hạng giữa bằng 0 vì <span class="arithmatex">\(\dot M-2C\)</span> phản đối xứng (<a href="../../bai/dong-luc-hoc/">bài 19.7</a>). <span class="arithmatex">\(V\)</span> ngừng giảm chỉ khi <span class="arithmatex">\(\dot{\mathbf q}\equiv0\)</span>, lúc đó <span class="arithmatex">\(\ddot{\mathbf q}=0\)</span> kéo theo <span class="arithmatex">\(K_p\mathbf e=0\)</span>: robot chỉ có thể dừng <strong>ở đích</strong> (nguyên lý LaSalle). ∎ Đúng với mọi <span class="arithmatex">\(K_p,K_d\succ0\)</span>, không cần biết khối lượng. Nhưng chỉ cho điểm đứng yên; bám quỹ đạo nhanh vẫn cần CTC. Bỏ <span class="arithmatex">\(\mathbf g\)</span> thì dừng lệch <span class="arithmatex">\(\mathbf e=K_p^{-1}\mathbf g(\mathbf q)\)</span>.</p>
+<p><strong>Khi mô hình sai</strong> (<span class="arithmatex">\(\hat M,\hat C,\hat{\mathbf g}\)</span>): vế phải thành <span class="arithmatex">\(\hat M^{-1}\big(\tilde M\ddot{\mathbf q}+\tilde C\dot{\mathbf q}+\tilde{\mathbf g}\big)\)</span> với <span class="arithmatex">\(\tilde{(\cdot)}\)</span> là sai lệch. Gọi vế phải là nhiễu <span class="arithmatex">\(\mathbf d\)</span> (rad/s²). Mỗi khớp là khâu bậc hai tắt dần tới hạn, đáp ứng xung <span class="arithmatex">\(te^{-\omega_nt}\ge0\)</span>, nên</p>
+<div class="arithmatex">\[
+|e_i(t)|\le\int_0^\infty te^{-\omega_nt}dt\ \max|d_i|=\frac{\max|d_i|}{\omega_n^2}
+\]</div>
+<p>Sai số tĩnh là trường hợp riêng: <span class="arithmatex">\(K_p^{-1}\hat M^{-1}\tilde{\mathbf g}\)</span>. Tăng <span class="arithmatex">\(\omega_n\)</span> thì giảm, cho đến khi gặp trễ và độ đàn hồi của hộp số.</p>
+<h2 id="ma-gia-va-code">22.3.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-27-1"><a href="#__codelineno-27-1" id="__codelineno-27-1" name="__codelineno-27-1"></a>function MPC_STEP(x0):                       function CTC_STEP(q, qd, ref):
+</span><span id="__span-27-2"><a href="#__codelineno-27-2" id="__codelineno-27-2" name="__codelineno-27-2"></a>    q &lt;- F x0;  bounds &lt;- limits - free          a &lt;- qdd_ref + Kd*(qd_ref - qd) + Kp*(q_ref - q)
+</span><span id="__span-27-3"><a href="#__codelineno-27-3" id="__codelineno-27-3" name="__codelineno-27-3"></a>    U &lt;- SOLVE_QP(H, q, G, bounds)               return M(q)*a + C(q,qd)*qd + g(q)
+</span><span id="__span-27-4"><a href="#__codelineno-27-4" id="__codelineno-27-4" name="__codelineno-27-4"></a>    return U[0]
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="5:8"><input checked="checked" id="__tabbed_5_1" name="__tabbed_5" type="radio"/><input id="__tabbed_5_2" name="__tabbed_5" type="radio"/><input id="__tabbed_5_3" name="__tabbed_5" type="radio"/><input id="__tabbed_5_4" name="__tabbed_5" type="radio"/><input id="__tabbed_5_5" name="__tabbed_5" type="radio"/><input id="__tabbed_5_6" name="__tabbed_5" type="radio"/><input id="__tabbed_5_7" name="__tabbed_5" type="radio"/><input id="__tabbed_5_8" name="__tabbed_5" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_5_1">Back-calculation</label><label for="__tabbed_5_2">LQR</label><label for="__tabbed_5_3">Dự trữ ổn định</label><label for="__tabbed_5_4">MPC tuyến tính</label><label for="__tabbed_5_5">Ràng buộc mềm</label><label for="__tabbed_5_6">MPC phi tuyến</label><label for="__tabbed_5_7">Computed torque</label><label for="__tabbed_5_8">PD + trọng lực, cận sai số</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/trajectory_optimal_control.py</span>
+<pre><span></span><code><span id="__span-28-1"><a href="#__codelineno-28-1" id="__codelineno-28-1" name="__codelineno-28-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">BackCalcPid</span><span class="p">(</span><span class="n">c2</span><span class="o">.</span><span class="n">Pid</span><span class="p">):</span>
+</span><span id="__span-28-2"><a href="#__codelineno-28-2" id="__codelineno-28-2" name="__codelineno-28-2"></a><span class="w">    </span><span class="sd">"""PID of chapter 8 with back-calculation: the integrator is pulled back by the clipped amount."""</span>
+</span><span id="__span-28-3"><a href="#__codelineno-28-3" id="__codelineno-28-3" name="__codelineno-28-3"></a>
+</span><span id="__span-28-4"><a href="#__codelineno-28-4" id="__codelineno-28-4" name="__codelineno-28-4"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tt</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">):</span>
+</span><span id="__span-28-5"><a href="#__codelineno-28-5" id="__codelineno-28-5" name="__codelineno-28-5"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="o">**</span><span class="n">kw</span><span class="p">)</span>
+</span><span id="__span-28-6"><a href="#__codelineno-28-6" id="__codelineno-28-6" name="__codelineno-28-6"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">tt</span> <span class="o">=</span> <span class="n">tt</span>                                            <span class="c1"># tracking time constant [s], tt &gt;= dt</span>
+</span><span id="__span-28-7"><a href="#__codelineno-28-7" id="__codelineno-28-7" name="__codelineno-28-7"></a>
+</span><span id="__span-28-8"><a href="#__codelineno-28-8" id="__codelineno-28-8" name="__codelineno-28-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">ff</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">lo</span><span class="o">=-</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">hi</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-28-9"><a href="#__codelineno-28-9" id="__codelineno-28-9" name="__codelineno-28-9"></a>        <span class="n">e</span> <span class="o">=</span> <span class="n">target</span> <span class="o">-</span> <span class="n">meas</span>
+</span><span id="__span-28-10"><a href="#__codelineno-28-10" id="__codelineno-28-10" name="__codelineno-28-10"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">prev</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-28-11"><a href="#__codelineno-28-11" id="__codelineno-28-11" name="__codelineno-28-11"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">d</span> <span class="o">+=</span> <span class="n">dt</span> <span class="o">/</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">d_tau</span> <span class="o">+</span> <span class="n">dt</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="o">-</span><span class="p">(</span><span class="n">meas</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">prev</span><span class="p">)</span> <span class="o">/</span> <span class="n">dt</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span><span class="p">)</span>
+</span><span id="__span-28-12"><a href="#__codelineno-28-12" id="__codelineno-28-12" name="__codelineno-28-12"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">prev</span> <span class="o">=</span> <span class="n">meas</span>
+</span><span id="__span-28-13"><a href="#__codelineno-28-13" id="__codelineno-28-13" name="__codelineno-28-13"></a>        <span class="n">raw</span> <span class="o">=</span> <span class="n">ff</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">kp</span> <span class="o">*</span> <span class="n">e</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">i</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">kd</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span>
+</span><span id="__span-28-14"><a href="#__codelineno-28-14" id="__codelineno-28-14" name="__codelineno-28-14"></a>        <span class="n">out</span> <span class="o">=</span> <span class="n">c2</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+</span><span id="__span-28-15"><a href="#__codelineno-28-15" id="__codelineno-28-15" name="__codelineno-28-15"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">i</span> <span class="o">+=</span> <span class="n">dt</span> <span class="o">*</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ki</span> <span class="o">*</span> <span class="n">e</span> <span class="o">+</span> <span class="p">(</span><span class="n">out</span> <span class="o">-</span> <span class="n">raw</span><span class="p">)</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">tt</span><span class="p">)</span>
+</span><span id="__span-28-16"><a href="#__codelineno-28-16" id="__codelineno-28-16" name="__codelineno-28-16"></a>        <span class="k">return</span> <span class="n">out</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/trajectory_optimal_control.py</span>
+<pre><span></span><code><span id="__span-29-1"><a href="#__codelineno-29-1" id="__codelineno-29-1" name="__codelineno-29-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">care</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">Q</span><span class="p">,</span> <span class="n">R</span><span class="p">):</span>
+</span><span id="__span-29-2"><a href="#__codelineno-29-2" id="__codelineno-29-2" name="__codelineno-29-2"></a><span class="w">    </span><span class="sd">"""Continuous Riccati equation from the stable eigenvectors of the Hamiltonian. Returns K, P."""</span>
+</span><span id="__span-29-3"><a href="#__codelineno-29-3" id="__codelineno-29-3" name="__codelineno-29-3"></a>    <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">A</span><span class="p">)</span>
+</span><span id="__span-29-4"><a href="#__codelineno-29-4" id="__codelineno-29-4" name="__codelineno-29-4"></a>    <span class="n">G</span> <span class="o">=</span> <span class="n">B</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">B</span><span class="o">.</span><span class="n">T</span><span class="p">)</span>
+</span><span id="__span-29-5"><a href="#__codelineno-29-5" id="__codelineno-29-5" name="__codelineno-29-5"></a>    <span class="n">lam</span><span class="p">,</span> <span class="n">V</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eig</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">block</span><span class="p">([[</span><span class="n">A</span><span class="p">,</span> <span class="o">-</span><span class="n">G</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">Q</span><span class="p">,</span> <span class="o">-</span><span class="n">A</span><span class="o">.</span><span class="n">T</span><span class="p">]]))</span>
+</span><span id="__span-29-6"><a href="#__codelineno-29-6" id="__codelineno-29-6" name="__codelineno-29-6"></a>    <span class="n">V</span> <span class="o">=</span> <span class="n">V</span><span class="p">[:,</span> <span class="n">lam</span><span class="o">.</span><span class="n">real</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">]</span>                                      <span class="c1"># n stable eigenvectors [X; Y]</span>
+</span><span id="__span-29-7"><a href="#__codelineno-29-7" id="__codelineno-29-7" name="__codelineno-29-7"></a>    <span class="n">P</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">V</span><span class="p">[</span><span class="n">n</span><span class="p">:]</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">V</span><span class="p">[:</span><span class="n">n</span><span class="p">]))</span>
+</span><span id="__span-29-8"><a href="#__codelineno-29-8" id="__codelineno-29-8" name="__codelineno-29-8"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">R</span><span class="p">,</span> <span class="n">B</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">P</span><span class="p">),</span> <span class="p">(</span><span class="n">P</span> <span class="o">+</span> <span class="n">P</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-29-9"><a href="#__codelineno-29-9" id="__codelineno-29-9" name="__codelineno-29-9"></a>
+</span><span id="__span-29-10"><a href="#__codelineno-29-10" id="__codelineno-29-10" name="__codelineno-29-10"></a>
+</span><span id="__span-29-11"><a href="#__codelineno-29-11" id="__codelineno-29-11" name="__codelineno-29-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">dare</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">Q</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-12</span><span class="p">):</span>
+</span><span id="__span-29-12"><a href="#__codelineno-29-12" id="__codelineno-29-12" name="__codelineno-29-12"></a><span class="w">    </span><span class="sd">"""Discrete Riccati equation by value iteration. Returns K, P, iterations."""</span>
+</span><span id="__span-29-13"><a href="#__codelineno-29-13" id="__codelineno-29-13" name="__codelineno-29-13"></a>    <span class="n">P</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+</span><span id="__span-29-14"><a href="#__codelineno-29-14" id="__codelineno-29-14" name="__codelineno-29-14"></a>    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">100000</span><span class="p">):</span>
+</span><span id="__span-29-15"><a href="#__codelineno-29-15" id="__codelineno-29-15" name="__codelineno-29-15"></a>        <span class="n">K</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">R</span> <span class="o">+</span> <span class="n">B</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">P</span> <span class="o">@</span> <span class="n">B</span><span class="p">,</span> <span class="n">B</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">P</span> <span class="o">@</span> <span class="n">A</span><span class="p">)</span>
+</span><span id="__span-29-16"><a href="#__codelineno-29-16" id="__codelineno-29-16" name="__codelineno-29-16"></a>        <span class="n">P_new</span> <span class="o">=</span> <span class="n">Q</span> <span class="o">+</span> <span class="n">A</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">P</span> <span class="o">@</span> <span class="p">(</span><span class="n">A</span> <span class="o">-</span> <span class="n">B</span> <span class="o">@</span> <span class="n">K</span><span class="p">)</span>
+</span><span id="__span-29-17"><a href="#__codelineno-29-17" id="__codelineno-29-17" name="__codelineno-29-17"></a>        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">P_new</span> <span class="o">-</span> <span class="n">P</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">tol</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">P_new</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">():</span>
+</span><span id="__span-29-18"><a href="#__codelineno-29-18" id="__codelineno-29-18" name="__codelineno-29-18"></a>            <span class="k">return</span> <span class="n">K</span><span class="p">,</span> <span class="n">P_new</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span>
+</span><span id="__span-29-19"><a href="#__codelineno-29-19" id="__codelineno-29-19" name="__codelineno-29-19"></a>        <span class="n">P</span> <span class="o">=</span> <span class="n">P_new</span>
+</span><span id="__span-29-20"><a href="#__codelineno-29-20" id="__codelineno-29-20" name="__codelineno-29-20"></a>    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"no convergence: is (A, B) stabilizable?"</span><span class="p">)</span>
+</span><span id="__span-29-21"><a href="#__codelineno-29-21" id="__codelineno-29-21" name="__codelineno-29-21"></a>
+</span><span id="__span-29-22"><a href="#__codelineno-29-22" id="__codelineno-29-22" name="__codelineno-29-22"></a>
+</span><span id="__span-29-23"><a href="#__codelineno-29-23" id="__codelineno-29-23" name="__codelineno-29-23"></a><span class="k">def</span><span class="w"> </span><span class="nf">lateral_model</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">T</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+</span><span id="__span-29-24"><a href="#__codelineno-29-24" id="__codelineno-29-24" name="__codelineno-29-24"></a><span class="w">    </span><span class="sd">"""Errors (e_y, e_theta) with input u = w - v kappa. Continuous, or exact zero-order hold for period T."""</span>
+</span><span id="__span-29-25"><a href="#__codelineno-29-25" id="__codelineno-29-25" name="__codelineno-29-25"></a>    <span class="n">A</span><span class="p">,</span> <span class="n">B</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">v</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">0.0</span><span class="p">],</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">]])</span>
+</span><span id="__span-29-26"><a href="#__codelineno-29-26" id="__codelineno-29-26" name="__codelineno-29-26"></a>    <span class="k">if</span> <span class="n">T</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-29-27"><a href="#__codelineno-29-27" id="__codelineno-29-27" name="__codelineno-29-27"></a>        <span class="k">return</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span>
+</span><span id="__span-29-28"><a href="#__codelineno-29-28" id="__codelineno-29-28" name="__codelineno-29-28"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">+</span> <span class="n">A</span> <span class="o">*</span> <span class="n">T</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">v</span> <span class="o">*</span> <span class="n">T</span> <span class="o">*</span> <span class="n">T</span> <span class="o">/</span> <span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="n">T</span><span class="p">]])</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/trajectory_optimal_control.py</span>
+<pre><span></span><code><span id="__span-30-1"><a href="#__codelineno-30-1" id="__codelineno-30-1" name="__codelineno-30-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">loop_margins</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">w</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">logspace</span><span class="p">(</span><span class="o">-</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">200001</span><span class="p">)):</span>
+</span><span id="__span-30-2"><a href="#__codelineno-30-2" id="__codelineno-30-2" name="__codelineno-30-2"></a><span class="w">    </span><span class="sd">"""Single input, continuous loop L(s) = K (sI - A)^-1 B: phase margin, delay margin, min |1 + L|, crossover."""</span>
+</span><span id="__span-30-3"><a href="#__codelineno-30-3" id="__codelineno-30-3" name="__codelineno-30-3"></a>    <span class="n">lam</span><span class="p">,</span> <span class="n">V</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eig</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="nb">complex</span><span class="p">)</span> <span class="o">+</span> <span class="mf">1e-9</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">A</span><span class="p">))))</span>
+</span><span id="__span-30-4"><a href="#__codelineno-30-4" id="__codelineno-30-4" name="__codelineno-30-4"></a>    <span class="n">L</span> <span class="o">=</span> <span class="p">((</span><span class="n">K</span> <span class="o">@</span> <span class="n">V</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">V</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="nb">complex</span><span class="p">))[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">w</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">-</span> <span class="n">lam</span><span class="p">))</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-30-5"><a href="#__codelineno-30-5" id="__codelineno-30-5" name="__codelineno-30-5"></a>    <span class="n">k</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">L</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>                 <span class="c1"># last crossing of |L| = 1</span>
+</span><span id="__span-30-6"><a href="#__codelineno-30-6" id="__codelineno-30-6" name="__codelineno-30-6"></a>    <span class="n">phase</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">angle</span><span class="p">(</span><span class="n">L</span><span class="p">[</span><span class="n">k</span><span class="p">])</span>
+</span><span id="__span-30-7"><a href="#__codelineno-30-7" id="__codelineno-30-7" name="__codelineno-30-7"></a>    <span class="n">phase</span> <span class="o">=</span> <span class="n">phase</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="k">if</span> <span class="n">phase</span> <span class="o">&gt;</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="k">else</span> <span class="n">phase</span>
+</span><span id="__span-30-8"><a href="#__codelineno-30-8" id="__codelineno-30-8" name="__codelineno-30-8"></a>    <span class="k">return</span> <span class="n">phase</span><span class="p">,</span> <span class="n">phase</span> <span class="o">/</span> <span class="n">w</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">L</span><span class="p">)</span><span class="o">.</span><span class="n">min</span><span class="p">()),</span> <span class="nb">float</span><span class="p">(</span><span class="n">w</span><span class="p">[</span><span class="n">k</span><span class="p">])</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/trajectory_optimal_control.py</span>
+<pre><span></span><code><span id="__span-31-1"><a href="#__codelineno-31-1" id="__codelineno-31-1" name="__codelineno-31-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">solve_qp</span><span class="p">(</span><span class="n">H</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">,</span> <span class="n">rho</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">4000</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">1e-7</span><span class="p">):</span>
+</span><span id="__span-31-2"><a href="#__codelineno-31-2" id="__codelineno-31-2" name="__codelineno-31-2"></a><span class="w">    </span><span class="sd">"""min 1/2 z^T H z + q^T z subject to lo &lt;= G z &lt;= hi, by ADMM (the splitting that OSQP uses)."""</span>
+</span><span id="__span-31-3"><a href="#__codelineno-31-3" id="__codelineno-31-3" name="__codelineno-31-3"></a>    <span class="n">F</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">H</span> <span class="o">+</span> <span class="n">rho</span> <span class="o">*</span> <span class="n">G</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">G</span><span class="p">)</span>                        <span class="c1"># one factorization, reused in every iteration</span>
+</span><span id="__span-31-4"><a href="#__codelineno-31-4" id="__codelineno-31-4" name="__codelineno-31-4"></a>    <span class="n">y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">lo</span><span class="p">))</span>
+</span><span id="__span-31-5"><a href="#__codelineno-31-5" id="__codelineno-31-5" name="__codelineno-31-5"></a>    <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">lo</span><span class="p">)),</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+</span><span id="__span-31-6"><a href="#__codelineno-31-6" id="__codelineno-31-6" name="__codelineno-31-6"></a>    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">iters</span><span class="p">):</span>
+</span><span id="__span-31-7"><a href="#__codelineno-31-7" id="__codelineno-31-7" name="__codelineno-31-7"></a>        <span class="n">z</span> <span class="o">=</span> <span class="n">F</span> <span class="o">@</span> <span class="p">(</span><span class="n">G</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="p">(</span><span class="n">rho</span> <span class="o">*</span> <span class="n">s</span> <span class="o">-</span> <span class="n">y</span><span class="p">)</span> <span class="o">-</span> <span class="n">q</span><span class="p">)</span>
+</span><span id="__span-31-8"><a href="#__codelineno-31-8" id="__codelineno-31-8" name="__codelineno-31-8"></a>        <span class="n">Gz</span> <span class="o">=</span> <span class="n">G</span> <span class="o">@</span> <span class="n">z</span>
+</span><span id="__span-31-9"><a href="#__codelineno-31-9" id="__codelineno-31-9" name="__codelineno-31-9"></a>        <span class="n">s_old</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">s</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">Gz</span> <span class="o">+</span> <span class="n">y</span> <span class="o">/</span> <span class="n">rho</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+</span><span id="__span-31-10"><a href="#__codelineno-31-10" id="__codelineno-31-10" name="__codelineno-31-10"></a>        <span class="n">y</span> <span class="o">=</span> <span class="n">y</span> <span class="o">+</span> <span class="n">rho</span> <span class="o">*</span> <span class="p">(</span><span class="n">Gz</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span>
+</span><span id="__span-31-11"><a href="#__codelineno-31-11" id="__codelineno-31-11" name="__codelineno-31-11"></a>        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">Gz</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">eps</span> <span class="ow">and</span> <span class="n">rho</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">G</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="p">(</span><span class="n">s</span> <span class="o">-</span> <span class="n">s_old</span><span class="p">))</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">eps</span> <span class="o">*</span> <span class="mi">100</span><span class="p">:</span>
+</span><span id="__span-31-12"><a href="#__codelineno-31-12" id="__codelineno-31-12" name="__codelineno-31-12"></a>            <span class="k">break</span>
+</span><span id="__span-31-13"><a href="#__codelineno-31-13" id="__codelineno-31-13" name="__codelineno-31-13"></a>    <span class="k">return</span> <span class="n">z</span><span class="p">,</span> <span class="n">k</span> <span class="o">+</span> <span class="mi">1</span>
+</span><span id="__span-31-14"><a href="#__codelineno-31-14" id="__codelineno-31-14" name="__codelineno-31-14"></a>
+</span><span id="__span-31-15"><a href="#__codelineno-31-15" id="__codelineno-31-15" name="__codelineno-31-15"></a>
+</span><span id="__span-31-16"><a href="#__codelineno-31-16" id="__codelineno-31-16" name="__codelineno-31-16"></a><span class="k">class</span><span class="w"> </span><span class="nc">LinearMpc</span><span class="p">:</span>
+</span><span id="__span-31-17"><a href="#__codelineno-31-17" id="__codelineno-31-17" name="__codelineno-31-17"></a><span class="w">    </span><span class="sd">"""Condensed MPC: the states are eliminated, only the N inputs stay as unknowns."""</span>
+</span><span id="__span-31-18"><a href="#__codelineno-31-18" id="__codelineno-31-18" name="__codelineno-31-18"></a>
+</span><span id="__span-31-19"><a href="#__codelineno-31-19" id="__codelineno-31-19" name="__codelineno-31-19"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">A</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="n">Q</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">N</span><span class="p">,</span> <span class="n">u_max</span><span class="p">,</span> <span class="n">x_max</span><span class="p">,</span> <span class="n">Pf</span><span class="p">):</span>
+</span><span id="__span-31-20"><a href="#__codelineno-31-20" id="__codelineno-31-20" name="__codelineno-31-20"></a>        <span class="n">n</span><span class="p">,</span> <span class="n">m</span> <span class="o">=</span> <span class="n">B</span><span class="o">.</span><span class="n">shape</span>
+</span><span id="__span-31-21"><a href="#__codelineno-31-21" id="__codelineno-31-21" name="__codelineno-31-21"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">Phi</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">matrix_power</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">N</span><span class="p">)])</span>       <span class="c1"># X = Phi x0 + Gam U</span>
+</span><span id="__span-31-22"><a href="#__codelineno-31-22" id="__codelineno-31-22" name="__codelineno-31-22"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">Gam</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n</span> <span class="o">*</span> <span class="n">N</span><span class="p">,</span> <span class="n">m</span> <span class="o">*</span> <span class="n">N</span><span class="p">))</span>
+</span><span id="__span-31-23"><a href="#__codelineno-31-23" id="__codelineno-31-23" name="__codelineno-31-23"></a>        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">N</span><span class="p">):</span>
+</span><span id="__span-31-24"><a href="#__codelineno-31-24" id="__codelineno-31-24" name="__codelineno-31-24"></a>            <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+</span><span id="__span-31-25"><a href="#__codelineno-31-25" id="__codelineno-31-25" name="__codelineno-31-25"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">Gam</span><span class="p">[</span><span class="n">n</span> <span class="o">*</span> <span class="n">i</span><span class="p">:</span><span class="n">n</span> <span class="o">*</span> <span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="n">m</span> <span class="o">*</span> <span class="n">j</span><span class="p">:</span><span class="n">m</span> <span class="o">*</span> <span class="p">(</span><span class="n">j</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">matrix_power</span><span class="p">(</span><span class="n">A</span><span class="p">,</span> <span class="n">i</span> <span class="o">-</span> <span class="n">j</span><span class="p">)</span> <span class="o">@</span> <span class="n">B</span>
+</span><span id="__span-31-26"><a href="#__codelineno-31-26" id="__codelineno-31-26" name="__codelineno-31-26"></a>        <span class="n">Qb</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">kron</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">N</span><span class="p">),</span> <span class="n">Q</span><span class="p">)</span>
+</span><span id="__span-31-27"><a href="#__codelineno-31-27" id="__codelineno-31-27" name="__codelineno-31-27"></a>        <span class="n">Qb</span><span class="p">[</span><span class="o">-</span><span class="n">n</span><span class="p">:,</span> <span class="o">-</span><span class="n">n</span><span class="p">:]</span> <span class="o">=</span> <span class="n">Pf</span>                                       <span class="c1"># terminal cost</span>
+</span><span id="__span-31-28"><a href="#__codelineno-31-28" id="__codelineno-31-28" name="__codelineno-31-28"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">H</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gam</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">Qb</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gam</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">kron</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">N</span><span class="p">),</span> <span class="n">R</span><span class="p">)</span>
+</span><span id="__span-31-29"><a href="#__codelineno-31-29" id="__codelineno-31-29" name="__codelineno-31-29"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">F</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gam</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">Qb</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">Phi</span>
+</span><span id="__span-31-30"><a href="#__codelineno-31-30" id="__codelineno-31-30" name="__codelineno-31-30"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">u_max</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">x_lim</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">N</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">m</span> <span class="o">=</span> <span class="n">u_max</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">tile</span><span class="p">(</span><span class="n">x_max</span><span class="p">,</span> <span class="n">N</span><span class="p">),</span> <span class="n">N</span><span class="p">,</span> <span class="n">m</span>
+</span><span id="__span-31-31"><a href="#__codelineno-31-31" id="__codelineno-31-31" name="__codelineno-31-31"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">rho</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigvalsh</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">H</span><span class="p">)[[</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]]</span><span class="o">.</span><span class="n">prod</span><span class="p">()))</span>
+</span><span id="__span-31-32"><a href="#__codelineno-31-32" id="__codelineno-31-32" name="__codelineno-31-32"></a>
+</span><span id="__span-31-33"><a href="#__codelineno-31-33" id="__codelineno-31-33" name="__codelineno-31-33"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x0</span><span class="p">):</span>
+</span><span id="__span-31-34"><a href="#__codelineno-31-34" id="__codelineno-31-34" name="__codelineno-31-34"></a>        <span class="n">free</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">Phi</span> <span class="o">@</span> <span class="n">x0</span>                                    <span class="c1"># response with zero input</span>
+</span><span id="__span-31-35"><a href="#__codelineno-31-35" id="__codelineno-31-35" name="__codelineno-31-35"></a>        <span class="n">bounded</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">x_lim</span><span class="p">)</span>
+</span><span id="__span-31-36"><a href="#__codelineno-31-36" id="__codelineno-31-36" name="__codelineno-31-36"></a>        <span class="n">G</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">N</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">m</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">Gam</span><span class="p">[</span><span class="n">bounded</span><span class="p">]])</span>
+</span><span id="__span-31-37"><a href="#__codelineno-31-37" id="__codelineno-31-37" name="__codelineno-31-37"></a>        <span class="n">lim</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">N</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">m</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">u_max</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">x_lim</span><span class="p">[</span><span class="n">bounded</span><span class="p">]]</span>
+</span><span id="__span-31-38"><a href="#__codelineno-31-38" id="__codelineno-31-38" name="__codelineno-31-38"></a>        <span class="n">off</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">N</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">m</span><span class="p">),</span> <span class="n">free</span><span class="p">[</span><span class="n">bounded</span><span class="p">]]</span>
+</span><span id="__span-31-39"><a href="#__codelineno-31-39" id="__codelineno-31-39" name="__codelineno-31-39"></a>        <span class="n">U</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">iterations</span> <span class="o">=</span> <span class="n">solve_qp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">H</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">F</span> <span class="o">@</span> <span class="n">x0</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="o">-</span><span class="n">lim</span> <span class="o">-</span> <span class="n">off</span><span class="p">,</span> <span class="n">lim</span> <span class="o">-</span> <span class="n">off</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">rho</span><span class="p">)</span>
+</span><span id="__span-31-40"><a href="#__codelineno-31-40" id="__codelineno-31-40" name="__codelineno-31-40"></a>        <span class="k">return</span> <span class="n">U</span><span class="p">[:</span><span class="bp">self</span><span class="o">.</span><span class="n">m</span><span class="p">]</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/trajectory_optimal_control.py</span>
+<pre><span></span><code><span id="__span-32-1"><a href="#__codelineno-32-1" id="__codelineno-32-1" name="__codelineno-32-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">state_duals</span><span class="p">(</span><span class="n">mpc</span><span class="p">,</span> <span class="n">x0</span><span class="p">):</span>
+</span><span id="__span-32-2"><a href="#__codelineno-32-2" id="__codelineno-32-2" name="__codelineno-32-2"></a><span class="w">    </span><span class="sd">"""Hard-constrained plan and the multipliers of its active state limits."""</span>
+</span><span id="__span-32-3"><a href="#__codelineno-32-3" id="__codelineno-32-3" name="__codelineno-32-3"></a>    <span class="n">rows</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">mpc</span><span class="o">.</span><span class="n">x_lim</span><span class="p">))</span>
+</span><span id="__span-32-4"><a href="#__codelineno-32-4" id="__codelineno-32-4" name="__codelineno-32-4"></a>    <span class="n">G</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">mpc</span><span class="o">.</span><span class="n">N</span> <span class="o">*</span> <span class="n">mpc</span><span class="o">.</span><span class="n">m</span><span class="p">),</span> <span class="n">mpc</span><span class="o">.</span><span class="n">Gam</span><span class="p">[</span><span class="n">rows</span><span class="p">]])</span>
+</span><span id="__span-32-5"><a href="#__codelineno-32-5" id="__codelineno-32-5" name="__codelineno-32-5"></a>    <span class="n">lim</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">mpc</span><span class="o">.</span><span class="n">N</span> <span class="o">*</span> <span class="n">mpc</span><span class="o">.</span><span class="n">m</span><span class="p">,</span> <span class="n">mpc</span><span class="o">.</span><span class="n">u_max</span><span class="p">),</span> <span class="n">mpc</span><span class="o">.</span><span class="n">x_lim</span><span class="p">[</span><span class="n">rows</span><span class="p">]]</span>
+</span><span id="__span-32-6"><a href="#__codelineno-32-6" id="__codelineno-32-6" name="__codelineno-32-6"></a>    <span class="n">off</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">mpc</span><span class="o">.</span><span class="n">N</span> <span class="o">*</span> <span class="n">mpc</span><span class="o">.</span><span class="n">m</span><span class="p">),</span> <span class="p">(</span><span class="n">mpc</span><span class="o">.</span><span class="n">Phi</span> <span class="o">@</span> <span class="n">x0</span><span class="p">)[</span><span class="n">rows</span><span class="p">]]</span>
+</span><span id="__span-32-7"><a href="#__codelineno-32-7" id="__codelineno-32-7" name="__codelineno-32-7"></a>    <span class="n">U</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">solve_qp</span><span class="p">(</span><span class="n">mpc</span><span class="o">.</span><span class="n">H</span><span class="p">,</span> <span class="n">mpc</span><span class="o">.</span><span class="n">F</span> <span class="o">@</span> <span class="n">x0</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="o">-</span><span class="n">lim</span> <span class="o">-</span> <span class="n">off</span><span class="p">,</span> <span class="n">lim</span> <span class="o">-</span> <span class="n">off</span><span class="p">,</span> <span class="n">mpc</span><span class="o">.</span><span class="n">rho</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">40000</span><span class="p">)</span>
+</span><span id="__span-32-8"><a href="#__codelineno-32-8" id="__codelineno-32-8" name="__codelineno-32-8"></a>    <span class="n">active</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">G</span> <span class="o">@</span> <span class="n">U</span> <span class="o">+</span> <span class="n">off</span><span class="p">)</span> <span class="o">-</span> <span class="n">lim</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-5</span><span class="p">)</span>
+</span><span id="__span-32-9"><a href="#__codelineno-32-9" id="__codelineno-32-9" name="__codelineno-32-9"></a>    <span class="n">dual</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">lim</span><span class="p">))</span>                                   <span class="c1"># stationarity: H U + F x0 + G^T dual = 0</span>
+</span><span id="__span-32-10"><a href="#__codelineno-32-10" id="__codelineno-32-10" name="__codelineno-32-10"></a>    <span class="n">dual</span><span class="p">[</span><span class="n">active</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">G</span><span class="p">[</span><span class="n">active</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="o">-</span><span class="p">(</span><span class="n">mpc</span><span class="o">.</span><span class="n">H</span> <span class="o">@</span> <span class="n">U</span> <span class="o">+</span> <span class="n">mpc</span><span class="o">.</span><span class="n">F</span> <span class="o">@</span> <span class="n">x0</span><span class="p">),</span> <span class="n">rcond</span><span class="o">=</span><span class="kc">None</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-32-11"><a href="#__codelineno-32-11" id="__codelineno-32-11" name="__codelineno-32-11"></a>    <span class="k">return</span> <span class="n">U</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">dual</span><span class="p">[</span><span class="n">mpc</span><span class="o">.</span><span class="n">N</span> <span class="o">*</span> <span class="n">mpc</span><span class="o">.</span><span class="n">m</span><span class="p">:])</span>
+</span><span id="__span-32-12"><a href="#__codelineno-32-12" id="__codelineno-32-12" name="__codelineno-32-12"></a>
+</span><span id="__span-32-13"><a href="#__codelineno-32-13" id="__codelineno-32-13" name="__codelineno-32-13"></a>
+</span><span id="__span-32-14"><a href="#__codelineno-32-14" id="__codelineno-32-14" name="__codelineno-32-14"></a><span class="k">def</span><span class="w"> </span><span class="nf">soft_mpc</span><span class="p">(</span><span class="n">mpc</span><span class="p">,</span> <span class="n">x0</span><span class="p">,</span> <span class="n">weight</span><span class="p">):</span>
+</span><span id="__span-32-15"><a href="#__codelineno-32-15" id="__codelineno-32-15" name="__codelineno-32-15"></a><span class="w">    </span><span class="sd">"""The same MPC with softened state limits: |x| &lt;= x_max + s, s &gt;= 0, cost + weight * s."""</span>
+</span><span id="__span-32-16"><a href="#__codelineno-32-16" id="__codelineno-32-16" name="__codelineno-32-16"></a>    <span class="n">n_u</span><span class="p">,</span> <span class="n">rows</span> <span class="o">=</span> <span class="n">mpc</span><span class="o">.</span><span class="n">N</span> <span class="o">*</span> <span class="n">mpc</span><span class="o">.</span><span class="n">m</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">mpc</span><span class="o">.</span><span class="n">x_lim</span><span class="p">))</span>
+</span><span id="__span-32-17"><a href="#__codelineno-32-17" id="__codelineno-32-17" name="__codelineno-32-17"></a>    <span class="n">n_s</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span>
+</span><span id="__span-32-18"><a href="#__codelineno-32-18" id="__codelineno-32-18" name="__codelineno-32-18"></a>    <span class="n">free</span><span class="p">,</span> <span class="n">lim</span><span class="p">,</span> <span class="n">Gx</span> <span class="o">=</span> <span class="p">(</span><span class="n">mpc</span><span class="o">.</span><span class="n">Phi</span> <span class="o">@</span> <span class="n">x0</span><span class="p">)[</span><span class="n">rows</span><span class="p">],</span> <span class="n">mpc</span><span class="o">.</span><span class="n">x_lim</span><span class="p">[</span><span class="n">rows</span><span class="p">],</span> <span class="n">mpc</span><span class="o">.</span><span class="n">Gam</span><span class="p">[</span><span class="n">rows</span><span class="p">]</span>
+</span><span id="__span-32-19"><a href="#__codelineno-32-19" id="__codelineno-32-19" name="__codelineno-32-19"></a>    <span class="n">H</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">block</span><span class="p">([[</span><span class="n">mpc</span><span class="o">.</span><span class="n">H</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_u</span><span class="p">,</span> <span class="n">n_s</span><span class="p">))],</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_s</span><span class="p">,</span> <span class="n">n_u</span><span class="p">)),</span> <span class="mf">1e-3</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">n_s</span><span class="p">)]])</span>
+</span><span id="__span-32-20"><a href="#__codelineno-32-20" id="__codelineno-32-20" name="__codelineno-32-20"></a>    <span class="n">I</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">big</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">n_s</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">n_s</span><span class="p">,</span> <span class="n">n_u</span><span class="p">)),</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n_s</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">inf</span><span class="p">)</span>
+</span><span id="__span-32-21"><a href="#__codelineno-32-21" id="__codelineno-32-21" name="__codelineno-32-21"></a>    <span class="n">G</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">n_u</span><span class="p">,</span> <span class="n">n_u</span> <span class="o">+</span> <span class="n">n_s</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">Gx</span><span class="p">,</span> <span class="o">-</span><span class="n">I</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">Gx</span><span class="p">,</span> <span class="n">I</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">Z</span><span class="p">,</span> <span class="n">I</span><span class="p">])])</span>
+</span><span id="__span-32-22"><a href="#__codelineno-32-22" id="__codelineno-32-22" name="__codelineno-32-22"></a>    <span class="n">lo</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n_u</span><span class="p">,</span> <span class="o">-</span><span class="n">mpc</span><span class="o">.</span><span class="n">u_max</span><span class="p">),</span> <span class="o">-</span><span class="n">big</span><span class="p">,</span> <span class="o">-</span><span class="n">lim</span> <span class="o">-</span> <span class="n">free</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">n_s</span><span class="p">)]</span>
+</span><span id="__span-32-23"><a href="#__codelineno-32-23" id="__codelineno-32-23" name="__codelineno-32-23"></a>    <span class="n">hi</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n_u</span><span class="p">,</span> <span class="n">mpc</span><span class="o">.</span><span class="n">u_max</span><span class="p">),</span> <span class="n">lim</span> <span class="o">-</span> <span class="n">free</span><span class="p">,</span> <span class="n">big</span><span class="p">,</span> <span class="n">big</span><span class="p">]</span>
+</span><span id="__span-32-24"><a href="#__codelineno-32-24" id="__codelineno-32-24" name="__codelineno-32-24"></a>    <span class="n">z</span><span class="p">,</span> <span class="n">k</span> <span class="o">=</span> <span class="n">solve_qp</span><span class="p">(</span><span class="n">H</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">mpc</span><span class="o">.</span><span class="n">F</span> <span class="o">@</span> <span class="n">x0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">n_s</span><span class="p">,</span> <span class="n">weight</span><span class="p">)],</span> <span class="n">G</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">,</span> <span class="n">mpc</span><span class="o">.</span><span class="n">rho</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">40000</span><span class="p">)</span>
+</span><span id="__span-32-25"><a href="#__codelineno-32-25" id="__codelineno-32-25" name="__codelineno-32-25"></a>    <span class="k">return</span> <span class="n">z</span><span class="p">[:</span><span class="n">n_u</span><span class="p">],</span> <span class="n">z</span><span class="p">[</span><span class="n">n_u</span><span class="p">:],</span> <span class="n">k</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/trajectory_optimal_control.py</span>
+<pre><span></span><code><span id="__span-33-1"><a href="#__codelineno-33-1" id="__codelineno-33-1" name="__codelineno-33-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">NonlinearMpc</span><span class="p">:</span>
+</span><span id="__span-33-2"><a href="#__codelineno-33-2" id="__codelineno-33-2" name="__codelineno-33-2"></a><span class="w">    </span><span class="sd">"""Sequential QP on the unicycle: linearise the rollout, solve a box QP, repeat, keep the plan for the next call."""</span>
+</span><span id="__span-33-3"><a href="#__codelineno-33-3" id="__codelineno-33-3" name="__codelineno-33-3"></a>
+</span><span id="__span-33-4"><a href="#__codelineno-33-4" id="__codelineno-33-4" name="__codelineno-33-4"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="n">N</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">u_max</span><span class="p">,</span> <span class="n">qf</span><span class="p">,</span> <span class="n">sweeps</span><span class="o">=</span><span class="mi">3</span><span class="p">):</span>
+</span><span id="__span-33-5"><a href="#__codelineno-33-5" id="__codelineno-33-5" name="__codelineno-33-5"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">v</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">N</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">u_max</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">sweeps</span> <span class="o">=</span> <span class="n">v</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="n">N</span><span class="p">,</span> <span class="n">u_max</span><span class="p">,</span> <span class="n">sweeps</span>
+</span><span id="__span-33-6"><a href="#__codelineno-33-6" id="__codelineno-33-6" name="__codelineno-33-6"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">tile</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">N</span> <span class="o">-</span> <span class="mi">1</span><span class="p">),</span> <span class="n">qf</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="n">r</span><span class="p">)])</span>
+</span><span id="__span-33-7"><a href="#__codelineno-33-7" id="__codelineno-33-7" name="__codelineno-33-7"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">u</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
+</span><span id="__span-33-8"><a href="#__codelineno-33-8" id="__codelineno-33-8" name="__codelineno-33-8"></a>
+</span><span id="__span-33-9"><a href="#__codelineno-33-9" id="__codelineno-33-9" name="__codelineno-33-9"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">residual</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x0</span><span class="p">,</span> <span class="n">u</span><span class="p">):</span>
+</span><span id="__span-33-10"><a href="#__codelineno-33-10" id="__codelineno-33-10" name="__codelineno-33-10"></a>        <span class="n">y</span><span class="p">,</span> <span class="n">th</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="n">x0</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">x0</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="p">[]</span>
+</span><span id="__span-33-11"><a href="#__codelineno-33-11" id="__codelineno-33-11" name="__codelineno-33-11"></a>        <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">u</span><span class="p">:</span>                                             <span class="c1"># exact arc for a constant yaw rate</span>
+</span><span id="__span-33-12"><a href="#__codelineno-33-12" id="__codelineno-33-12" name="__codelineno-33-12"></a>            <span class="n">half</span> <span class="o">=</span> <span class="n">w</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-33-13"><a href="#__codelineno-33-13" id="__codelineno-33-13" name="__codelineno-33-13"></a>            <span class="n">y</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">v</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">th</span> <span class="o">+</span> <span class="n">half</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sinc</span><span class="p">(</span><span class="n">half</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>
+</span><span id="__span-33-14"><a href="#__codelineno-33-14" id="__codelineno-33-14" name="__codelineno-33-14"></a>            <span class="n">th</span> <span class="o">+=</span> <span class="n">w</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-33-15"><a href="#__codelineno-33-15" id="__codelineno-33-15" name="__codelineno-33-15"></a>            <span class="n">out</span> <span class="o">+=</span> <span class="p">[</span><span class="n">y</span><span class="p">,</span> <span class="n">th</span><span class="p">]</span>
+</span><span id="__span-33-16"><a href="#__codelineno-33-16" id="__codelineno-33-16" name="__codelineno-33-16"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">out</span><span class="p">,</span> <span class="n">u</span><span class="p">]</span>
+</span><span id="__span-33-17"><a href="#__codelineno-33-17" id="__codelineno-33-17" name="__codelineno-33-17"></a>
+</span><span id="__span-33-18"><a href="#__codelineno-33-18" id="__codelineno-33-18" name="__codelineno-33-18"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">x0</span><span class="p">):</span>
+</span><span id="__span-33-19"><a href="#__codelineno-33-19" id="__codelineno-33-19" name="__codelineno-33-19"></a>        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">sweeps</span><span class="p">):</span>
+</span><span id="__span-33-20"><a href="#__codelineno-33-20" id="__codelineno-33-20" name="__codelineno-33-20"></a>            <span class="n">r</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">residual</span><span class="p">(</span><span class="n">x0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">u</span><span class="p">)</span>
+</span><span id="__span-33-21"><a href="#__codelineno-33-21" id="__codelineno-33-21" name="__codelineno-33-21"></a>            <span class="n">J</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([(</span><span class="bp">self</span><span class="o">.</span><span class="n">residual</span><span class="p">(</span><span class="n">x0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">u</span> <span class="o">+</span> <span class="n">h</span><span class="p">)</span> <span class="o">-</span> <span class="n">r</span><span class="p">)</span> <span class="o">/</span> <span class="mf">1e-6</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="mf">1e-6</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">N</span><span class="p">)],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-33-22"><a href="#__codelineno-33-22" id="__codelineno-33-22" name="__codelineno-33-22"></a>            <span class="n">H</span> <span class="o">=</span> <span class="n">J</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">J</span>
+</span><span id="__span-33-23"><a href="#__codelineno-33-23" id="__codelineno-33-23" name="__codelineno-33-23"></a>            <span class="n">rho</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigvalsh</span><span class="p">(</span><span class="n">H</span><span class="p">)[[</span><span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]]</span><span class="o">.</span><span class="n">prod</span><span class="p">()))</span>
+</span><span id="__span-33-24"><a href="#__codelineno-33-24" id="__codelineno-33-24" name="__codelineno-33-24"></a>            <span class="n">step</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">solve_qp</span><span class="p">(</span><span class="n">H</span><span class="p">,</span> <span class="n">J</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">r</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">N</span><span class="p">),</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">u_max</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">u</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">u_max</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">u</span><span class="p">,</span> <span class="n">rho</span><span class="p">)</span>
+</span><span id="__span-33-25"><a href="#__codelineno-33-25" id="__codelineno-33-25" name="__codelineno-33-25"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">u</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">u</span> <span class="o">+</span> <span class="n">step</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">u_max</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">u_max</span><span class="p">)</span>
+</span><span id="__span-33-26"><a href="#__codelineno-33-26" id="__codelineno-33-26" name="__codelineno-33-26"></a>        <span class="n">out</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">u</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-33-27"><a href="#__codelineno-33-27" id="__codelineno-33-27" name="__codelineno-33-27"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">u</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">u</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="bp">self</span><span class="o">.</span><span class="n">u</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]]</span>
+</span><span id="__span-33-28"><a href="#__codelineno-33-28" id="__codelineno-33-28" name="__codelineno-33-28"></a>        <span class="k">return</span> <span class="n">out</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/trajectory_optimal_control.py</span>
+<pre><span></span><code><span id="__span-34-1"><a href="#__codelineno-34-1" id="__codelineno-34-1" name="__codelineno-34-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">computed_torque</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="n">ref</span><span class="p">,</span> <span class="n">wn</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="n">TWO_R</span><span class="p">):</span>
+</span><span id="__span-34-2"><a href="#__codelineno-34-2" id="__codelineno-34-2" name="__codelineno-34-2"></a><span class="w">    </span><span class="sd">"""tau = M (qdd_ref + Kd ed + Kp e) + C qd + g with Kp = wn^2, Kd = 2 wn: every joint critically damped."""</span>
+</span><span id="__span-34-3"><a href="#__codelineno-34-3" id="__codelineno-34-3" name="__codelineno-34-3"></a>    <span class="n">qr</span><span class="p">,</span> <span class="n">qdr</span><span class="p">,</span> <span class="n">qddr</span> <span class="o">=</span> <span class="n">ref</span>
+</span><span id="__span-34-4"><a href="#__codelineno-34-4" id="__codelineno-34-4" name="__codelineno-34-4"></a>    <span class="n">M</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">planar_2r</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="o">**</span><span class="n">model</span><span class="p">)</span>
+</span><span id="__span-34-5"><a href="#__codelineno-34-5" id="__codelineno-34-5" name="__codelineno-34-5"></a>    <span class="k">return</span> <span class="n">M</span> <span class="o">@</span> <span class="p">(</span><span class="n">qddr</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">wn</span> <span class="o">*</span> <span class="p">(</span><span class="n">qdr</span> <span class="o">-</span> <span class="n">qd</span><span class="p">)</span> <span class="o">+</span> <span class="n">wn</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">qr</span> <span class="o">-</span> <span class="n">q</span><span class="p">))</span> <span class="o">+</span> <span class="n">C</span> <span class="o">@</span> <span class="n">qd</span> <span class="o">+</span> <span class="n">g</span>
+</span><span id="__span-34-6"><a href="#__codelineno-34-6" id="__codelineno-34-6" name="__codelineno-34-6"></a>
+</span><span id="__span-34-7"><a href="#__codelineno-34-7" id="__codelineno-34-7" name="__codelineno-34-7"></a>
+</span><span id="__span-34-8"><a href="#__codelineno-34-8" id="__codelineno-34-8" name="__codelineno-34-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">joint_pd</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="n">ref</span><span class="p">,</span> <span class="n">wn</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="n">TWO_R</span><span class="p">,</span> <span class="n">gravity</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+</span><span id="__span-34-9"><a href="#__codelineno-34-9" id="__codelineno-34-9" name="__codelineno-34-9"></a><span class="w">    </span><span class="sd">"""Independent joints: the same gains scaled by the constant inertia diag(M) at q2 = 90 deg."""</span>
+</span><span id="__span-34-10"><a href="#__codelineno-34-10" id="__codelineno-34-10" name="__codelineno-34-10"></a>    <span class="n">qr</span><span class="p">,</span> <span class="n">qdr</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">ref</span>
+</span><span id="__span-34-11"><a href="#__codelineno-34-11" id="__codelineno-34-11" name="__codelineno-34-11"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">planar_2r</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="o">**</span><span class="n">model</span><span class="p">)[</span><span class="mi">0</span><span class="p">])</span>
+</span><span id="__span-34-12"><a href="#__codelineno-34-12" id="__codelineno-34-12" name="__codelineno-34-12"></a>    <span class="n">tau</span> <span class="o">=</span> <span class="n">m</span> <span class="o">*</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">wn</span> <span class="o">*</span> <span class="p">(</span><span class="n">qdr</span> <span class="o">-</span> <span class="n">qd</span><span class="p">)</span> <span class="o">+</span> <span class="n">wn</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">qr</span> <span class="o">-</span> <span class="n">q</span><span class="p">))</span>
+</span><span id="__span-34-13"><a href="#__codelineno-34-13" id="__codelineno-34-13" name="__codelineno-34-13"></a>    <span class="k">return</span> <span class="n">tau</span> <span class="o">+</span> <span class="n">planar_2r</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="o">**</span><span class="n">model</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span> <span class="k">if</span> <span class="n">gravity</span> <span class="k">else</span> <span class="n">tau</span>
+</span><span id="__span-34-14"><a href="#__codelineno-34-14" id="__codelineno-34-14" name="__codelineno-34-14"></a>
+</span><span id="__span-34-15"><a href="#__codelineno-34-15" id="__codelineno-34-15" name="__codelineno-34-15"></a>
+</span><span id="__span-34-16"><a href="#__codelineno-34-16" id="__codelineno-34-16" name="__codelineno-34-16"></a><span class="k">def</span><span class="w"> </span><span class="nf">simulate_arm</span><span class="p">(</span><span class="n">control</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mf">4.0</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">0.002</span><span class="p">,</span> <span class="n">sub</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">plant</span><span class="o">=</span><span class="n">TWO_R</span><span class="p">,</span> <span class="n">period</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-34-17"><a href="#__codelineno-34-17" id="__codelineno-34-17" name="__codelineno-34-17"></a><span class="w">    </span><span class="sd">"""The arm follows a fast sine in both joints. Returns the joint errors [rad]."""</span>
+</span><span id="__span-34-18"><a href="#__codelineno-34-18" id="__codelineno-34-18" name="__codelineno-34-18"></a>    <span class="n">w</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">period</span>
+</span><span id="__span-34-19"><a href="#__codelineno-34-19" id="__codelineno-34-19" name="__codelineno-34-19"></a>    <span class="n">amp</span><span class="p">,</span> <span class="n">mid</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.6</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.8</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.6</span><span class="p">])</span>
+</span><span id="__span-34-20"><a href="#__codelineno-34-20" id="__codelineno-34-20" name="__codelineno-34-20"></a>
+</span><span id="__span-34-21"><a href="#__codelineno-34-21" id="__codelineno-34-21" name="__codelineno-34-21"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">ref</span><span class="p">(</span><span class="n">t</span><span class="p">):</span>
+</span><span id="__span-34-22"><a href="#__codelineno-34-22" id="__codelineno-34-22" name="__codelineno-34-22"></a>        <span class="k">return</span> <span class="n">mid</span> <span class="o">+</span> <span class="n">amp</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">t</span><span class="p">),</span> <span class="n">amp</span> <span class="o">*</span> <span class="n">w</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">t</span><span class="p">),</span> <span class="o">-</span><span class="n">amp</span> <span class="o">*</span> <span class="n">w</span> <span class="o">*</span> <span class="n">w</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">t</span><span class="p">)</span>
+</span><span id="__span-34-23"><a href="#__codelineno-34-23" id="__codelineno-34-23" name="__codelineno-34-23"></a>
+</span><span id="__span-34-24"><a href="#__codelineno-34-24" id="__codelineno-34-24" name="__codelineno-34-24"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">f</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">tau</span><span class="p">):</span>
+</span><span id="__span-34-25"><a href="#__codelineno-34-25" id="__codelineno-34-25" name="__codelineno-34-25"></a>        <span class="n">M</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">planar_2r</span><span class="p">(</span><span class="n">x</span><span class="p">[:</span><span class="mi">2</span><span class="p">],</span> <span class="n">x</span><span class="p">[</span><span class="mi">2</span><span class="p">:],</span> <span class="o">**</span><span class="n">plant</span><span class="p">)</span>
+</span><span id="__span-34-26"><a href="#__codelineno-34-26" id="__codelineno-34-26" name="__codelineno-34-26"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">x</span><span class="p">[</span><span class="mi">2</span><span class="p">:],</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">M</span><span class="p">,</span> <span class="n">tau</span> <span class="o">-</span> <span class="n">C</span> <span class="o">@</span> <span class="n">x</span><span class="p">[</span><span class="mi">2</span><span class="p">:]</span> <span class="o">-</span> <span class="n">g</span><span class="p">)]</span>
+</span><span id="__span-34-27"><a href="#__codelineno-34-27" id="__codelineno-34-27" name="__codelineno-34-27"></a>
+</span><span id="__span-34-28"><a href="#__codelineno-34-28" id="__codelineno-34-28" name="__codelineno-34-28"></a>    <span class="n">x</span><span class="p">,</span> <span class="n">err</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">ref</span><span class="p">(</span><span class="mi">0</span><span class="p">)[</span><span class="mi">0</span><span class="p">],</span> <span class="n">ref</span><span class="p">(</span><span class="mi">0</span><span class="p">)[</span><span class="mi">1</span><span class="p">]],</span> <span class="p">[]</span>
+</span><span id="__span-34-29"><a href="#__codelineno-34-29" id="__codelineno-34-29" name="__codelineno-34-29"></a>    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">seconds</span> <span class="o">/</span> <span class="n">dt</span><span class="p">)):</span>
+</span><span id="__span-34-30"><a href="#__codelineno-34-30" id="__codelineno-34-30" name="__codelineno-34-30"></a>        <span class="n">r</span> <span class="o">=</span> <span class="n">ref</span><span class="p">(</span><span class="n">k</span> <span class="o">*</span> <span class="n">dt</span><span class="p">)</span>
+</span><span id="__span-34-31"><a href="#__codelineno-34-31" id="__codelineno-34-31" name="__codelineno-34-31"></a>        <span class="n">err</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">x</span><span class="p">[:</span><span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-34-32"><a href="#__codelineno-34-32" id="__codelineno-34-32" name="__codelineno-34-32"></a>        <span class="n">tau</span> <span class="o">=</span> <span class="n">control</span><span class="p">(</span><span class="n">x</span><span class="p">[:</span><span class="mi">2</span><span class="p">],</span> <span class="n">x</span><span class="p">[</span><span class="mi">2</span><span class="p">:],</span> <span class="n">r</span><span class="p">)</span>                          <span class="c1"># torque held for one control period</span>
+</span><span id="__span-34-33"><a href="#__codelineno-34-33" id="__codelineno-34-33" name="__codelineno-34-33"></a>        <span class="n">h</span> <span class="o">=</span> <span class="n">dt</span> <span class="o">/</span> <span class="n">sub</span>
+</span><span id="__span-34-34"><a href="#__codelineno-34-34" id="__codelineno-34-34" name="__codelineno-34-34"></a>        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">sub</span><span class="p">):</span>
+</span><span id="__span-34-35"><a href="#__codelineno-34-35" id="__codelineno-34-35" name="__codelineno-34-35"></a>            <span class="n">k1</span> <span class="o">=</span> <span class="n">f</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">tau</span><span class="p">)</span>
+</span><span id="__span-34-36"><a href="#__codelineno-34-36" id="__codelineno-34-36" name="__codelineno-34-36"></a>            <span class="n">k2</span> <span class="o">=</span> <span class="n">f</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">h</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k1</span><span class="p">,</span> <span class="n">tau</span><span class="p">)</span>
+</span><span id="__span-34-37"><a href="#__codelineno-34-37" id="__codelineno-34-37" name="__codelineno-34-37"></a>            <span class="n">k3</span> <span class="o">=</span> <span class="n">f</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">h</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k2</span><span class="p">,</span> <span class="n">tau</span><span class="p">)</span>
+</span><span id="__span-34-38"><a href="#__codelineno-34-38" id="__codelineno-34-38" name="__codelineno-34-38"></a>            <span class="n">x</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="n">h</span> <span class="o">/</span> <span class="mi">6</span> <span class="o">*</span> <span class="p">(</span><span class="n">k1</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k2</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k3</span> <span class="o">+</span> <span class="n">f</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">h</span> <span class="o">*</span> <span class="n">k3</span><span class="p">,</span> <span class="n">tau</span><span class="p">))</span>
+</span><span id="__span-34-39"><a href="#__codelineno-34-39" id="__codelineno-34-39" name="__codelineno-34-39"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">err</span><span class="p">)</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/trajectory_optimal_control.py</span>
+<pre><span></span><code><span id="__span-35-1"><a href="#__codelineno-35-1" id="__codelineno-35-1" name="__codelineno-35-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">regulate</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">wn</span><span class="p">,</span> <span class="n">gravity</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mf">3.0</span><span class="p">,</span> <span class="n">dt</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="n">TWO_R</span><span class="p">):</span>
+</span><span id="__span-35-2"><a href="#__codelineno-35-2" id="__codelineno-35-2" name="__codelineno-35-2"></a><span class="w">    </span><span class="sd">"""PD to a fixed pose, with or without gravity compensation. Returns the final error [rad] and V(t)."""</span>
+</span><span id="__span-35-3"><a href="#__codelineno-35-3" id="__codelineno-35-3" name="__codelineno-35-3"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">planar_2r</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="o">**</span><span class="n">model</span><span class="p">)[</span><span class="mi">0</span><span class="p">])</span>
+</span><span id="__span-35-4"><a href="#__codelineno-35-4" id="__codelineno-35-4" name="__codelineno-35-4"></a>    <span class="n">kp</span><span class="p">,</span> <span class="n">kd</span> <span class="o">=</span> <span class="n">m</span> <span class="o">*</span> <span class="n">wn</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">m</span> <span class="o">*</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">wn</span>
+</span><span id="__span-35-5"><a href="#__codelineno-35-5" id="__codelineno-35-5" name="__codelineno-35-5"></a>    <span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="n">V</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="p">[]</span>
+</span><span id="__span-35-6"><a href="#__codelineno-35-6" id="__codelineno-35-6" name="__codelineno-35-6"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">seconds</span> <span class="o">/</span> <span class="n">dt</span><span class="p">)):</span>
+</span><span id="__span-35-7"><a href="#__codelineno-35-7" id="__codelineno-35-7" name="__codelineno-35-7"></a>        <span class="n">M</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">planar_2r</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="o">**</span><span class="n">model</span><span class="p">)</span>
+</span><span id="__span-35-8"><a href="#__codelineno-35-8" id="__codelineno-35-8" name="__codelineno-35-8"></a>        <span class="n">e</span> <span class="o">=</span> <span class="n">target</span> <span class="o">-</span> <span class="n">q</span>
+</span><span id="__span-35-9"><a href="#__codelineno-35-9" id="__codelineno-35-9" name="__codelineno-35-9"></a>        <span class="n">V</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">qd</span> <span class="o">@</span> <span class="n">M</span> <span class="o">@</span> <span class="n">qd</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">e</span> <span class="o">@</span> <span class="p">(</span><span class="n">kp</span> <span class="o">*</span> <span class="n">e</span><span class="p">))</span>        <span class="c1"># kinetic energy + energy of the virtual springs</span>
+</span><span id="__span-35-10"><a href="#__codelineno-35-10" id="__codelineno-35-10" name="__codelineno-35-10"></a>        <span class="n">tau</span> <span class="o">=</span> <span class="n">kp</span> <span class="o">*</span> <span class="n">e</span> <span class="o">-</span> <span class="n">kd</span> <span class="o">*</span> <span class="n">qd</span> <span class="o">+</span> <span class="p">(</span><span class="n">g</span> <span class="k">if</span> <span class="n">gravity</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-35-11"><a href="#__codelineno-35-11" id="__codelineno-35-11" name="__codelineno-35-11"></a>        <span class="n">qd</span> <span class="o">=</span> <span class="n">qd</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">M</span><span class="p">,</span> <span class="n">tau</span> <span class="o">-</span> <span class="n">C</span> <span class="o">@</span> <span class="n">qd</span> <span class="o">-</span> <span class="n">g</span><span class="p">)</span>
+</span><span id="__span-35-12"><a href="#__codelineno-35-12" id="__codelineno-35-12" name="__codelineno-35-12"></a>        <span class="n">q</span> <span class="o">=</span> <span class="n">q</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">qd</span>
+</span><span id="__span-35-13"><a href="#__codelineno-35-13" id="__codelineno-35-13" name="__codelineno-35-13"></a>    <span class="k">return</span> <span class="n">target</span> <span class="o">-</span> <span class="n">q</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">V</span><span class="p">)</span>
+</span><span id="__span-35-14"><a href="#__codelineno-35-14" id="__codelineno-35-14" name="__codelineno-35-14"></a>
+</span><span id="__span-35-15"><a href="#__codelineno-35-15" id="__codelineno-35-15" name="__codelineno-35-15"></a>
+</span><span id="__span-35-16"><a href="#__codelineno-35-16" id="__codelineno-35-16" name="__codelineno-35-16"></a><span class="k">def</span><span class="w"> </span><span class="nf">model_error_bound</span><span class="p">(</span><span class="n">wn</span><span class="p">,</span> <span class="n">plant</span><span class="p">,</span> <span class="n">model</span><span class="o">=</span><span class="n">TWO_R</span><span class="p">,</span> <span class="n">period</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-35-17"><a href="#__codelineno-35-17" id="__codelineno-35-17" name="__codelineno-35-17"></a><span class="w">    </span><span class="sd">"""Largest |d| along the reference and the bound |e| &lt;= |d| / wn^2 of a critically damped joint."""</span>
+</span><span id="__span-35-18"><a href="#__codelineno-35-18" id="__codelineno-35-18" name="__codelineno-35-18"></a>    <span class="n">w</span><span class="p">,</span> <span class="n">amp</span><span class="p">,</span> <span class="n">mid</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">period</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.6</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.8</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.6</span><span class="p">])</span>
+</span><span id="__span-35-19"><a href="#__codelineno-35-19" id="__codelineno-35-19" name="__codelineno-35-19"></a>    <span class="n">d</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-35-20"><a href="#__codelineno-35-20" id="__codelineno-35-20" name="__codelineno-35-20"></a>    <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">period</span><span class="p">,</span> <span class="mi">400</span><span class="p">,</span> <span class="n">endpoint</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+</span><span id="__span-35-21"><a href="#__codelineno-35-21" id="__codelineno-35-21" name="__codelineno-35-21"></a>        <span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="n">qdd</span> <span class="o">=</span> <span class="n">mid</span> <span class="o">+</span> <span class="n">amp</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">t</span><span class="p">),</span> <span class="n">amp</span> <span class="o">*</span> <span class="n">w</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">t</span><span class="p">),</span> <span class="o">-</span><span class="n">amp</span> <span class="o">*</span> <span class="n">w</span> <span class="o">*</span> <span class="n">w</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">t</span><span class="p">)</span>
+</span><span id="__span-35-22"><a href="#__codelineno-35-22" id="__codelineno-35-22" name="__codelineno-35-22"></a>        <span class="p">(</span><span class="n">M</span><span class="p">,</span> <span class="n">C</span><span class="p">,</span> <span class="n">g</span><span class="p">),</span> <span class="p">(</span><span class="n">Mh</span><span class="p">,</span> <span class="n">Ch</span><span class="p">,</span> <span class="n">gh</span><span class="p">)</span> <span class="o">=</span> <span class="n">planar_2r</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="o">**</span><span class="n">plant</span><span class="p">),</span> <span class="n">planar_2r</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="o">**</span><span class="n">model</span><span class="p">)</span>
+</span><span id="__span-35-23"><a href="#__codelineno-35-23" id="__codelineno-35-23" name="__codelineno-35-23"></a>        <span class="n">d</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">Mh</span><span class="p">,</span> <span class="p">(</span><span class="n">M</span> <span class="o">-</span> <span class="n">Mh</span><span class="p">)</span> <span class="o">@</span> <span class="n">qdd</span> <span class="o">+</span> <span class="p">(</span><span class="n">C</span> <span class="o">-</span> <span class="n">Ch</span><span class="p">)</span> <span class="o">@</span> <span class="n">qd</span> <span class="o">+</span> <span class="n">g</span> <span class="o">-</span> <span class="n">gh</span><span class="p">))</span>
+</span><span id="__span-35-24"><a href="#__codelineno-35-24" id="__codelineno-35-24" name="__codelineno-35-24"></a>    <span class="n">peak</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">d</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-35-25"><a href="#__codelineno-35-25" id="__codelineno-35-25" name="__codelineno-35-25"></a>    <span class="k">return</span> <span class="n">peak</span><span class="p">,</span> <span class="n">peak</span> <span class="o">/</span> <span class="n">wn</span> <span class="o">**</span> <span class="mi">2</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Độ phức tạp</strong> mỗi chu kỳ: PID <span class="arithmatex">\(O(1)\)</span>. LQR <span class="arithmatex">\(O(nm)\)</span>, Riccati giải offline. MPC gộp <span class="arithmatex">\(O((Nm)^2)\)</span> mỗi vòng ADMM. CTC <span class="arithmatex">\(O(n)\)</span> với RNEA.</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Cách chọn</th>
+<th>Nếu tăng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(T_t\)</span></td>
+<td>Giữa <span class="arithmatex">\(T\)</span> và hằng số thời gian tích phân <span class="arithmatex">\(K_p/K_i\)</span></td>
+<td>Xả chậm, vọt lố nhiều hơn</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(q_i/r\)</span></td>
+<td>Bryson</td>
+<td>Gắt hơn, chạm giới hạn sớm hơn</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(N\)</span></td>
+<td>Đủ để quỹ đạo dự đoán thoát khỏi mọi giới hạn; <span class="arithmatex">\(P_f=P\)</span> lo phần còn lại</td>
+<td>QP lớn hơn; lợi ích giảm dần</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\omega_n\)</span> (CTC)</td>
+<td>Dưới 1/10 tần số lấy mẫu góc và dưới 1/2 tần số cộng hưởng</td>
+<td>Bám chặt hơn, dễ rung</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Điều kiện thất bại</strong>: LQR khi <span class="arithmatex">\((A,B)\)</span> không stabilizable, ở đây là <span class="arithmatex">\(v=0\)</span> (đứng yên thì không sửa được lệch ngang). MPC khi ràng buộc trạng thái không thể thỏa (infeasible): biến ràng buộc trạng thái thành mềm. CTC khi động cơ bão hòa hoặc không nhận lệnh mô-men.</p>
+<h2 id="vi-du-so">22.3.5. Ví dụ số</h2>
+<p><strong>Bánh kẹt 0.8 s rồi thả</strong>, motor của <a href="../../chuong/08/">chương 8</a>, đích 3.64 rad/s (0.2 m/s):</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Tốc độ vọt</th>
+<th>Đi thừa</th>
+<th>Xác lập sau khi thả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Không anti-windup</td>
+<td>9.95 rad/s</td>
+<td>164 mm</td>
+<td>0.72 s</td>
+</tr>
+<tr>
+<td>Kẹp</td>
+<td><strong>6.14</strong></td>
+<td><strong>28 mm</strong></td>
+<td><strong>0.28 s</strong></td>
+</tr>
+<tr>
+<td>Back-calculation, <span class="arithmatex">\(T_t=0.02\)</span> s</td>
+<td>6.57</td>
+<td>31 mm</td>
+<td>0.30 s</td>
+</tr>
+<tr>
+<td>Back-calculation, <span class="arithmatex">\(T_t=0.10\)</span> s</td>
+<td>7.51</td>
+<td>43 mm</td>
+<td>0.34 s</td>
+</tr>
+<tr>
+<td>Back-calculation, <span class="arithmatex">\(T_t=0.50\)</span> s</td>
+<td>9.46</td>
+<td>89 mm</td>
+<td>0.48 s</td>
+</tr>
+</tbody>
+</table>
+<p>Với một vòng PID có giới hạn rõ như repo A, kẹp (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_pid.cpp:52-57</code>) tốt hơn và không có tham số để chỉnh sai.</p>
+<p><strong>LQR bằng tay</strong>, <span class="arithmatex">\(v=0.2\)</span> m/s, chấp nhận lệch 5 cm, 0.2 rad, lệnh 0.4 rad/s:</p>
+<ul>
+<li><span class="arithmatex">\(q_1=1/0.05^2=400\)</span>, <span class="arithmatex">\(q_2=1/0.2^2=25\)</span>, <span class="arithmatex">\(r=1/0.4^2=6.25\)</span>.</li>
+<li><span class="arithmatex">\(k_1=\sqrt{400/6.25}=8.0\)</span>. <span class="arithmatex">\(k_2=\sqrt{25/6.25+2\times0.2\times8}=\sqrt{7.2}=2.683\)</span>.</li>
+<li>Vòng kín <span class="arithmatex">\(s^2+k_2s+vk_1=0\)</span>: <span class="arithmatex">\(\omega_n=\sqrt{1.6}=1.265\)</span> rad/s, <span class="arithmatex">\(\zeta=2.683/(2\times1.265)=1.06\)</span>.</li>
+<li>Rời rạc ở 10 Hz: <span class="arithmatex">\(K=(6.997,\ 2.420)\)</span>, nhỏ hơn 10–13 % vì lệnh giữ nguyên suốt 0.1 s.</li>
+<li>Pure Pursuit <span class="arithmatex">\(L=0.3\)</span>: <span class="arithmatex">\(K=(4.44,\ 1.33)\)</span>, mềm hơn.</li>
+</ul>
+<p><strong>LQR nhanh hơn thì chịu trễ kém hơn</strong>, <span class="arithmatex">\(v=0.2\)</span> m/s:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><span class="arithmatex">\(K\)</span></th>
+<th><span class="arithmatex">\(\omega_c\)</span></th>
+<th>Dự trữ pha</th>
+<th>Trễ chịu được</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pure Pursuit, <span class="arithmatex">\(L=0.3\)</span></td>
+<td>(4.4, 1.3)</td>
+<td>1.46 rad/s</td>
+<td>65.5°</td>
+<td><strong>781 ms</strong></td>
+</tr>
+<tr>
+<td>LQR, <span class="arithmatex">\(r=6.25\)</span></td>
+<td>(8.0, 2.7)</td>
+<td>2.75</td>
+<td>77.7°</td>
+<td>494 ms</td>
+</tr>
+<tr>
+<td>LQR, <span class="arithmatex">\(r=0.625\)</span></td>
+<td>(25.3, 7.1)</td>
+<td>7.12</td>
+<td>84.3°</td>
+<td>207 ms</td>
+</tr>
+<tr>
+<td>LQR, <span class="arithmatex">\(r=0.0625\)</span></td>
+<td>(80, 20.8)</td>
+<td>20.8</td>
+<td>87.9°</td>
+<td><strong>74 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Dự trữ pha <strong>tăng</strong> mà trễ chịu được <strong>giảm</strong> 7 lần. Nhìn mỗi con số độ là bị lừa. Qua Wi-Fi, trễ 100 ms là bình thường: dòng cuối sẽ dao động.</p>
+<p><strong>Ràng buộc quan trọng khi nào.</strong> <span class="arithmatex">\(v=0.5\)</span> m/s, <span class="arithmatex">\(|\omega|\le0.4\)</span> rad/s, 10 Hz, <span class="arithmatex">\(N=25\)</span>. MPC tuyến tính có thêm <span class="arithmatex">\(|e_\theta|\le0.6\)</span> rad:</p>
+<table>
+<thead>
+<tr>
+<th>Lệch đầu</th>
+<th>Bộ điều khiển</th>
+<th>Vào 20 mm sau</th>
+<th>Vọt lố</th>
+<th>Góc lớn nhất</th>
+<th><span class="arithmatex">\(\omega\)</span> chạm trần</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.3 m</td>
+<td>LQR + kẹp</td>
+<td>2.4 s</td>
+<td>1 mm</td>
+<td>0.41 rad</td>
+<td>4 %</td>
+</tr>
+<tr>
+<td></td>
+<td>MPC tuyến tính</td>
+<td>2.4 s</td>
+<td>1 mm</td>
+<td>0.41 rad</td>
+<td>4 %</td>
+</tr>
+<tr>
+<td></td>
+<td>MPC phi tuyến</td>
+<td>2.4 s</td>
+<td>1 mm</td>
+<td>0.41 rad</td>
+<td>4 %</td>
+</tr>
+<tr>
+<td>1.0 m</td>
+<td>LQR + kẹp</td>
+<td><strong>6.8 s</strong></td>
+<td><strong>152 mm</strong></td>
+<td>0.98 rad</td>
+<td>26 %</td>
+</tr>
+<tr>
+<td></td>
+<td>MPC tuyến tính</td>
+<td>4.8 s</td>
+<td>1 mm</td>
+<td>0.60 rad</td>
+<td>11 %</td>
+</tr>
+<tr>
+<td></td>
+<td>MPC phi tuyến</td>
+<td><strong>4.2 s</strong></td>
+<td>9 mm</td>
+<td>0.91 rad</td>
+<td>20 %</td>
+</tr>
+</tbody>
+</table>
+<p>Lệch nhỏ: ba cách như một, dùng LQR cho rẻ. Lệch lớn: LQR tưởng mình bẻ lái được bao nhiêu tùy ý nên quay về quá muộn. MPC tuyến tính an toàn nhờ giữ góc trong vùng <span class="arithmatex">\(\sin e_\theta\approx e_\theta\)</span>. MPC phi tuyến dùng được góc lớn hơn nên nhanh hơn. Bài QP có 25 ẩn, số điều kiện của <span class="arithmatex">\(H\)</span> là 163.</p>
+<p><strong>Chi phí cuối thay cho chân trời dài</strong>, cùng mô hình, không ràng buộc. Trị riêng lớn nhất của vòng kín (nhỏ hơn 1 là ổn định, càng nhỏ càng nhanh):</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(N\)</span></th>
+<th><span class="arithmatex">\(P_f=0\)</span></th>
+<th><span class="arithmatex">\(P_f=Q\)</span></th>
+<th><span class="arithmatex">\(P_f=P\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>1.000</strong></td>
+<td>0.980</td>
+<td>0.841</td>
+</tr>
+<tr>
+<td>3</td>
+<td>0.961</td>
+<td>0.943</td>
+<td>0.841</td>
+</tr>
+<tr>
+<td>10</td>
+<td>0.864</td>
+<td>0.858</td>
+<td>0.841</td>
+</tr>
+<tr>
+<td>25</td>
+<td>0.841</td>
+<td>0.841</td>
+<td>0.841</td>
+</tr>
+</tbody>
+</table>
+<p><span class="arithmatex">\(N=1\)</span> không có chi phí cuối thì robot không bao giờ quay về đường. Có <span class="arithmatex">\(P\)</span> thì <span class="arithmatex">\(N=1\)</span> đã bằng <span class="arithmatex">\(N=25\)</span>: trên vi điều khiển nên tính <span class="arithmatex">\(P\)</span> sẵn và giữ <span class="arithmatex">\(N\)</span> nhỏ.</p>
+<p><strong>Ràng buộc mềm.</strong> Xuất phát lệch 1.5 m, <span class="arithmatex">\(-0.5\)</span> rad: nhân tử lớn nhất của <span class="arithmatex">\(|e_\theta|\le0.6\)</span> là 567.</p>
+<ul>
+<li><span class="arithmatex">\(\rho=500\)</span>: vượt giới hạn 0.060 rad. <span class="arithmatex">\(\rho=600\)</span>: vượt 0, trùng nghiệm cứng.</li>
+<li>Xuất phát ở <span class="arithmatex">\(e_\theta=0.9\)</span> rad: mỗi bước chỉ quay được <span class="arithmatex">\(0.4\times0.1=0.04\)</span> rad nên bài cứng <strong>vô nghiệm</strong>. Bộ giải chạy hết 4000 vòng rồi trả về <span class="arithmatex">\(u_0=-0.485\)</span> rad/s, <strong>ngoài cả giới hạn</strong> 0.4. Bài mềm trả <span class="arithmatex">\(-0.400\)</span> và vượt 0.26 rad ở bước đầu, đúng bằng <span class="arithmatex">\(0.9-0.04-0.6\)</span>. Luôn đọc trạng thái của bộ giải trước khi gửi lệnh.</li>
+</ul>
+<p><strong>Computed torque trên tay 2R</strong> của chương 19, bám sin 1 Hz biên độ 34° và 46°, cập nhật mô-men 500 Hz, <span class="arithmatex">\(\omega_n=20\)</span> rad/s:</p>
+<table>
+<thead>
+<tr>
+<th>Bộ điều khiển</th>
+<th>RMS khớp 1</th>
+<th>RMS khớp 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PD độc lập từng khớp</td>
+<td>11.3°</td>
+<td>8.4°</td>
+</tr>
+<tr>
+<td>PD + bù trọng lực</td>
+<td>6.2°</td>
+<td>6.9°</td>
+</tr>
+<tr>
+<td>Computed torque</td>
+<td><strong>0.05°</strong></td>
+<td><strong>0.05°</strong></td>
+</tr>
+<tr>
+<td>Computed torque, link 2 nặng hơn mô hình 30 %</td>
+<td>2.8°</td>
+<td>1.9°</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Cận sai số so với mô phỏng</strong>, link 2 nặng hơn 30 %. Dọc quỹ đạo mong muốn, <span class="arithmatex">\(\max|d|=(29.8,\ 19.6)\)</span> rad/s²:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\omega_n\)</span> (rad/s)</th>
+<th>Cận <span class="arithmatex">\(\max\lvert d\rvert/\omega_n^2\)</span></th>
+<th>Đỉnh đo được</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10</td>
+<td>17.1°, 11.2°</td>
+<td>17.0°, 12.6°</td>
+</tr>
+<tr>
+<td>20</td>
+<td>4.27°, 2.81°</td>
+<td>4.22°, 2.73°</td>
+</tr>
+<tr>
+<td>40</td>
+<td>1.07°, 0.70°</td>
+<td>1.06°, 0.71°</td>
+</tr>
+</tbody>
+</table>
+<p><span class="arithmatex">\(\mathbf d\)</span> tính tại quỹ đạo mong muốn nên cận chỉ đúng bậc nhất; ở <span class="arithmatex">\(\omega_n=10\)</span> robot lệch xa và khớp 2 vượt cận. Tăng <span class="arithmatex">\(\omega_n\)</span> gấp đôi, sai số giảm 4 lần.</p>
+<p><strong>PD + trọng lực</strong> đưa tay tới <span class="arithmatex">\((60°,30°)\)</span>: sai số cuối 0, <span class="arithmatex">\(V\)</span> giảm từ 1.153 J về 0 và không tăng ở bước nào. Bỏ bù trọng lực: dừng lệch <span class="arithmatex">\((4.85°,1.21°)\)</span>, đúng bằng <span class="arithmatex">\(K_p^{-1}\mathbf g\)</span>.</p>
+<p><strong>Một bước bằng tay</strong>: <span class="arithmatex">\(\mathbf q=(30°,45°)\)</span>, <span class="arithmatex">\(\dot{\mathbf q}=(1.0,-0.5)\)</span>; mong muốn <span class="arithmatex">\((32°,44°)\)</span>, <span class="arithmatex">\((1.2,-0.4)\)</span>, <span class="arithmatex">\(\ddot{\mathbf q}_d=(2,1)\)</span>; <span class="arithmatex">\(K_p=400\)</span>, <span class="arithmatex">\(K_d=40\)</span>.</p>
+<ul>
+<li>Gia tốc lệnh: khớp 1: <span class="arithmatex">\(2+40\times0.2+400\times0.0349=23.96\)</span>; khớp 2: <span class="arithmatex">\(1+40\times0.1+400\times(-0.0175)=-1.98\)</span> rad/s².</li>
+<li><span class="arithmatex">\(M=\begin{bmatrix}7.384&amp;3.175\\3.175&amp;1.877\end{bmatrix}\times10^{-3}\)</span> kg·m². <span class="arithmatex">\(M\mathbf a=(0.1706,\ 0.0724)\)</span> N·m.</li>
+<li><span class="arithmatex">\(C\dot{\mathbf q}=(0.0010,\ 0.0013)\)</span>, <span class="arithmatex">\(\mathbf g=(0.2606,\ 0.0388)\)</span> N·m.</li>
+<li><span class="arithmatex">\(\boldsymbol\tau=(0.432,\ 0.113)\)</span> N·m. Trọng lực chiếm 60 % ở khớp 1.</li>
+</ul>
+<p><strong>Áp dụng cho ba repo</strong>: repo A chỉ cần PID với feedforward và kẹp. Tay của repo C dùng servo RC nhận <strong>lệnh vị trí</strong> qua xung PWM (<code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:208-222,236-240</code>): không có cổng mô-men nên <strong>không dùng được</strong> computed torque; việc làm được là gửi quỹ đạo mượt (bài 15.5).</p>
+<h2 id="bay-hay-gap">22.3.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Back-calculation dùng <span class="arithmatex">\(u_{sat}\)</span> của khâu mình trong khi khâu sau còn cắt nữa.</strong> Tích phân vẫn windup. Phải lấy giá trị thật sự tới động cơ.</li>
+<li><strong><span class="arithmatex">\(T_t&lt;T\)</span> khi rời rạc.</strong> Hệ số <span class="arithmatex">\(1-T/T_t\)</span> âm, tích phân nảy qua lại.</li>
+<li><strong>LQR tính ở một <span class="arithmatex">\(v\)</span> rồi dùng cho mọi <span class="arithmatex">\(v\)</span>.</strong> <span class="arithmatex">\(k_2\)</span> phụ thuộc <span class="arithmatex">\(v\)</span>. Tính lại theo <span class="arithmatex">\(v\)</span> (công thức tay ở trên chỉ tốn hai căn bậc hai).</li>
+<li><strong>MPC không có chi phí cuối và <span class="arithmatex">\(N\)</span> ngắn.</strong> Nó thấy đi chậm là rẻ, trì hoãn mãi. Đặt <span class="arithmatex">\(P_f=P\)</span>.</li>
+<li><strong>Ràng buộc trạng thái cứng.</strong> Một nhiễu nhỏ đẩy trạng thái ra ngoài là QP vô nghiệm, robot mất lệnh. Dùng biến mềm (slack).</li>
+<li><strong>CTC thiếu <span class="arithmatex">\(\ddot{\mathbf q}_d\)</span>.</strong> Quên feedforward gia tốc thì sai số bám tỉ lệ gia tốc, tưởng nhầm là mô hình sai.</li>
+<li><strong>Khoe dự trữ pha của LQR.</strong> 60° là bảo đảm trên giấy, với trạng thái đo trực tiếp và không trễ. Tính trễ chịu được bằng ms.</li>
+</ul>
+<h2 id="tu-kiem-tra">22.3.7. Tự kiểm tra</h2>
+<details markdown="1">
+<summary>1. Ki = 0.5, sai số 4 rad/s khi bánh kẹt, Tt = 0.1 s. Tích phân thừa bao nhiêu?</summary>
+<p><span class="arithmatex">\(K_i\,e\,T_t=0.5\times4\times0.1=0.2\)</span>, tức 20 % duty phải xả sau khi thả.
+</p></details>
+<details>
+<summary>2. Nhân cả Q và R với 100 thì K đổi thế nào?</summary>
+<p>Không đổi. <span class="arithmatex">\(P\)</span> cũng nhân 100 và <span class="arithmatex">\(K=R^{-1}B^\top P\)</span> triệt tiêu. Chỉ tỉ số <span class="arithmatex">\(Q/R\)</span> quan trọng.</p>
+</details>
+<details>
+<summary>3. MPC tuyến tính ở bảng trên có hàm chi phí thực tế cao hơn LQR kẹp một chút. Vậy sao vẫn chọn nó?</summary>
+<p>Vì nó bị buộc giữ <span class="arithmatex">\(|e_\theta|\le0.6\)</span>, một ràng buộc LQR không có, đổi lại không vọt lố 152 mm. Trong hành lang, vọt lố là va tường; giá trị của <span class="arithmatex">\(J\)</span> thì không ai nhìn thấy.</p>
+</details>
+<details>
+<summary>4. Tay cầm thêm vật 100 g mà mô hình không biết. CTC sai kiểu gì, sửa thế nào?</summary>
+<p>Võng xuống một lượng gần <span class="arithmatex">\(K_p^{-1}\hat M^{-1}\tilde{\mathbf g}\)</span>, thay đổi theo tư thế. Sửa: cập nhật khối lượng vào mô hình khi kẹp vật, hoặc thêm khâu tích phân có anti-windup.</p>
+</details>
+

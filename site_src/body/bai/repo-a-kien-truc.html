@@ -1,0 +1,81 @@
+<h1>29.1. Kiến trúc hệ thống thực tế</h1>
+<p><strong>Tại sao cần.</strong> Muốn biết một lệnh dừng mất bao lâu tới bánh xe, phải biết nó đi qua bao nhiêu tiến trình. Sơ đồ dưới dựng từ launch và firmware, không lấy từ README.</p>
+<p><strong>Hình dung.</strong> Có hai máy tính nối nhau bằng Wi-Fi. ESP32 giữ mọi việc <strong>không được phép chờ mạng</strong>: PID, đếm encoder, failsafe. Laptop giữ mọi việc <strong>nặng</strong>: SLAM, AMCL, Nav2.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph LAP["Laptop, ROS 2 Humble"]
+      direction TB
+      N2["Nav2: controller_server 10 Hz&lt;br/&gt;planner, behavior, BT"] --&gt;|cmd_vel_nav| VS["velocity_smoother&lt;br/&gt;20 Hz"]
+      LB["lidar_bridge"] --&gt;|/scan 5 Hz| LOC["slam_toolbox&lt;br/&gt;hoặc AMCL"]
+      LB --&gt;|/scan| N2
+      LOC --&gt;|"TF map → odom"| N2
+      AG["micro_ros_agent&lt;br/&gt;UDP 8888"]
+      VS --&gt;|/cmd_vel| AG
+      N2 -.-&gt;|"behavior_server:&lt;br/&gt;/cmd_vel, không qua smoother"| AG
+      AG --&gt;|"/odom, TF odom → base_footprint 30 Hz"| N2
+    end
+    subgraph ESP["ESP32, FreeRTOS"]
+      direction TB
+      MT["microros_task&lt;br/&gt;core 1, ưu tiên 5"] &lt;--&gt;|shared_state| CT["control_task 50 Hz&lt;br/&gt;core 1, ưu tiên 10"]
+      LT["lidar_task&lt;br/&gt;core 0, ưu tiên 4"]
+    end
+    AG &lt;--&gt;|"Wi-Fi, XRCE-DDS"| MT
+    LT --&gt;|"UDP 8889, 1124 byte/vòng"| LB
+    CT --&gt;|PWM 20 kHz| DRV["L298N → 2 động cơ"]
+    ENC["2 encoder, chỉ dùng 1 kênh"] --&gt;|ngắt GPIO| CT
+    LDS["LDS-006"] --&gt;|UART 115200| LT</code></pre>
+<p>Ba nhánh khởi động dùng chung phần phần cứng <code>bringup.launch.py</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Launch</th>
+<th>Thêm gì</th>
+<th>Ai phát <code>map → odom</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/slam.launch.py:71</code></td>
+<td><code>async_slam_toolbox_node</code></td>
+<td>slam_toolbox</td>
+</tr>
+<tr>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/slam.launch.py:86</code></td>
+<td><code>localization_slam_toolbox_node</code></td>
+<td>slam_toolbox</td>
+</tr>
+<tr>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/navigation.launch.py</code></td>
+<td><code>nav2_bringup</code> với <code>use_composition False</code></td>
+<td>AMCL</td>
+</tr>
+<tr>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/explore.launch.py:53</code></td>
+<td>node <code>auto_explore</code></td>
+<td>tùy nhánh đã chạy</td>
+</tr>
+<tr>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/slam_handheld.launch.py:88</code></td>
+<td>TF tĩnh <code>odom → base_footprint</code>, không cần xe</td>
+<td>slam_toolbox</td>
+</tr>
+</tbody>
+</table>
+<p>Cây TF, lấy từ URDF và firmware:</p>
+<pre class="mermaid"><code>flowchart LR
+    map --&gt;|"slam_toolbox / AMCL"| odom
+    odom --&gt;|"ESP32, 30 Hz"| bf["base_footprint"]
+    bf --&gt;|"tĩnh, z = 0.055"| bl["base_link"]
+    bl --&gt;|"/joint_states"| wh["left_wheel_link&lt;br/&gt;right_wheel_link"]
+    bl --&gt;|tĩnh| ls["laser_frame"]
+    bl --&gt;|"tĩnh, khớp fixed"| cw["caster_wheel_link"]</code></pre>
+<p><strong>Chỗ README lệch code.</strong> README ghi khoảng cách bánh 200 mm (<code>_references/esp32-4wd-amr-ros2-humble/README.md:77</code>), firmware dùng 0.223 m (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:4</code>). Sai 10 % ở <span class="arithmatex">\(L\)</span> là sai 10 % ở mọi góc quay odometry, tức 36° mỗi vòng. Firmware tự gọi mình là "ESP32 2WD AMR" (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/main.cpp:111</code>), URDF tên <code>amr_3wd</code> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_description/urdf/amr_3wd.urdf.xacro:2</code>).</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao PID nằm ở ESP32 chứ không ở laptop?</summary>
+<p>Vòng tốc độ có hằng số thời gian 80 ms. Wi-Fi có thể trễ hàng chục ms và đổi liên tục, đủ làm vòng kín mất ổn định.</p>
+</details>
+<details>
+<summary>Rút dây mạng giữa chừng, thành phần nào dừng xe, sau bao lâu?</summary>
+<p><code>control_task</code>: <code>FAILSAFE_TIMEOUT_MS</code> 500 ms (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:37</code>) tính từ lần cuối có dữ liệu micro-ROS, và <code>CMD_VEL_TIMEOUT_MS</code> 500 ms (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:38</code>) tính từ lệnh cuối. Cả hai đều chạy trong ESP32 nên không cần mạng.</p>
+</details>
+

@@ -1,0 +1,280 @@
+<h1>33.4. Giới hạn tốc độ và vì sao dạt ngang bị trôi</h1>
+<h2 id="scaling">33.4.1. Giới hạn tốc độ: co cả vector, đừng cắt từng bánh</h2>
+<p><strong>Mốc</strong>: vượt khóa học.</p>
+<p><strong>Tại sao cần.</strong> Người dùng đẩy cần điều khiển hết cỡ theo cả ba trục. Một bánh cần 14 rad/s, động cơ chỉ có 10. Cắt riêng bánh đó thì xe rẽ sang hướng khác.</p>
+<pre class="mermaid"><code>flowchart LR
+    T["twist muốn"] --&gt; IK["J"] --&gt; P{"bánh nhanh nhất&lt;br/&gt;vượt giới hạn?"}
+    P --&gt;|"không"| OUT["gửi xuống PID"]
+    P --&gt;|"có"| SC["nhân cả bốn với&lt;br/&gt;ω_max / ω_peak"] --&gt; OUT</code></pre>
+<h3 id="dan-xuat_1">33.4.1.1. Dẫn xuất</h3>
+<p><strong>Miền vận tốc cho phép.</strong> Bốn hàng của <span class="arithmatex">\(rJ\)</span> là bốn tổ hợp dấu của <span class="arithmatex">\((v_x,\,v_y,\,k\omega)\)</span>. Cộng thêm dấu ± toàn cục là đủ tám tổ hợp, nên</p>
+<div class="arithmatex">\[
+r\max_i|\omega_i|=|v_x|+|v_y|+k|\omega|\ \le\ r\,\omega_{\max}
+\]</div>
+<p>Đó là một hình <strong>bát diện</strong>, không phải hình hộp <span class="arithmatex">\((v_x^{\max},v_y^{\max},\omega^{\max})\)</span> như Nav2 giả định. Đi thẳng được 0.50 m/s, đi chéo 45° chỉ được 0.354 m/s.</p>
+<p><strong>Co đều.</strong> Chọn <span class="arithmatex">\(s=\min\Bigl(1,\ \dfrac{r\,\omega_{\max}}{|v_x|+|v_y|+k|\omega|}\Bigr)\)</span> và gửi <span class="arithmatex">\(s\,\mathbf t\)</span>.</p>
+<p><em>Định lý.</em> Nếu mọi lệnh <span class="arithmatex">\(\mathbf t(\tau)\)</span> được co bằng <span class="arithmatex">\(s(\tau)&gt;0\)</span> tùy ý, xe đi <strong>đúng đường cũ</strong>, chỉ chậm hơn.</p>
+<p><em>Chứng minh.</em> Pose <span class="arithmatex">\(g\in SE(2)\)</span> thỏa <span class="arithmatex">\(\dot g=g\,\hat{\mathbf t}\)</span>, với <span class="arithmatex">\(\hat{\mathbf t}\)</span> là dạng ma trận của twist. Gọi <span class="arithmatex">\(g^\star(\sigma)\)</span> là nghiệm khi không co, và đặt <span class="arithmatex">\(\sigma(\tau)=\int_0^\tau s\,d\tau'\)</span>. Khi đó <span class="arithmatex">\(g(\tau)=g^\star(\sigma(\tau))\)</span> có <span class="arithmatex">\(\dot g=\frac{dg^\star}{d\sigma}\dot\sigma=g\,\hat{\mathbf t}\,s\)</span>, đúng là phương trình của lệnh đã co. Nghiệm là duy nhất. ∎</p>
+<p><em>Hệ quả.</em> Hướng đi <span class="arithmatex">\(\operatorname{atan2}(v_y,v_x)\)</span> và độ cong <span class="arithmatex">\(\omega/\sqrt{v_x^2+v_y^2}\)</span> không đổi, vì <span class="arithmatex">\(s\)</span> triệt tiêu. Lệnh <span class="arithmatex">\(s\,\mathbf t\)</span> vẫn có <span class="arithmatex">\(e_{null}=0\)</span>.</p>
+<p><strong>Cắt từng bánh</strong> thì khác: vector sau khi cắt không còn tỉ lệ với <span class="arithmatex">\(J\mathbf t\)</span>, và thường rơi ra ngoài không gian cột.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mecanum_lab.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">scale_twist</span><span class="p">(</span><span class="n">twist</span><span class="p">,</span> <span class="n">w_max</span><span class="o">=</span><span class="n">W_MAX</span><span class="p">):</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="w">    </span><span class="sd">"""Direction-preserving scaling: the largest s &lt;= 1 with every wheel of J (s twist) inside +-w_max."""</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>    <span class="n">peak</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">J</span> <span class="o">@</span> <span class="n">twist</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>                        <span class="c1"># = (|vx| + |vy| + k |omega|) / r</span>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">twist</span><span class="p">)</span> <span class="o">*</span> <span class="nb">min</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">w_max</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">peak</span><span class="p">,</span> <span class="mf">1e-9</span><span class="p">))</span>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">scale_keep_yaw</span><span class="p">(</span><span class="n">twist</span><span class="p">,</span> <span class="n">w_max</span><span class="o">=</span><span class="n">W_MAX</span><span class="p">):</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a><span class="w">    </span><span class="sd">"""Keep omega, shrink only the translation: for tasks where heading matters more than speed."""</span>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>    <span class="n">vx</span><span class="p">,</span> <span class="n">vy</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">twist</span>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>    <span class="n">w</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="o">-</span><span class="n">w_max</span> <span class="o">*</span> <span class="n">R</span> <span class="o">/</span> <span class="n">K</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">w_max</span> <span class="o">*</span> <span class="n">R</span> <span class="o">/</span> <span class="n">K</span><span class="p">,</span> <span class="n">w</span><span class="p">))</span>
+</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a>    <span class="n">s</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="p">(</span><span class="n">w_max</span> <span class="o">*</span> <span class="n">R</span> <span class="o">-</span> <span class="n">K</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">w</span><span class="p">))</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">vx</span><span class="p">)</span> <span class="o">+</span> <span class="nb">abs</span><span class="p">(</span><span class="n">vy</span><span class="p">),</span> <span class="mf">1e-9</span><span class="p">))</span>
+</span><span id="__span-4-12"><a href="#__codelineno-4-12" id="__codelineno-4-12" name="__codelineno-4-12"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">s</span> <span class="o">*</span> <span class="n">vx</span><span class="p">,</span> <span class="n">s</span> <span class="o">*</span> <span class="n">vy</span><span class="p">,</span> <span class="n">w</span><span class="p">])</span>
+</span><span id="__span-4-13"><a href="#__codelineno-4-13" id="__codelineno-4-13" name="__codelineno-4-13"></a>
+</span><span id="__span-4-14"><a href="#__codelineno-4-14" id="__codelineno-4-14" name="__codelineno-4-14"></a>
+</span><span id="__span-4-15"><a href="#__codelineno-4-15" id="__codelineno-4-15" name="__codelineno-4-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">clamp_wheels</span><span class="p">(</span><span class="n">twist</span><span class="p">,</span> <span class="n">w_max</span><span class="o">=</span><span class="n">W_MAX</span><span class="p">):</span>
+</span><span id="__span-4-16"><a href="#__codelineno-4-16" id="__codelineno-4-16" name="__codelineno-4-16"></a><span class="w">    </span><span class="sd">"""The naive way: clip each wheel on its own. Returns wheel rates that no rigid motion can satisfy."""</span>
+</span><span id="__span-4-17"><a href="#__codelineno-4-17" id="__codelineno-4-17" name="__codelineno-4-17"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">J</span> <span class="o">@</span> <span class="n">twist</span><span class="p">,</span> <span class="o">-</span><span class="n">w_max</span><span class="p">,</span> <span class="n">w_max</span><span class="p">)</span>
+</span></code></pre></div>
+<h3 id="vi-du-so_1">33.4.1.2. Ví dụ số</h3>
+<p><span class="arithmatex">\(\omega_{\max}=10\)</span> rad/s, lệnh <span class="arithmatex">\((0.3,\ 0.2,\ 1.0)\)</span>:</p>
+<ol>
+<li><span class="arithmatex">\(J\mathbf t=(-2.23,\ 14.23,\ 5.77,\ 6.23)\)</span> rad/s. FR vượt.</li>
+<li>Cắt FR còn 10: <span class="arithmatex">\(e_{null}=\frac12(-2.23+10-5.77-6.23)=-2.12\)</span> rad/s. <span class="arithmatex">\(J^+\)</span> cho <span class="arithmatex">\((0.247,\ 0.147,\ 0.750)\)</span>.</li>
+<li>Co đều: <span class="arithmatex">\(s=10/14.23=0.703\)</span>, twist <span class="arithmatex">\((0.211,\ 0.141,\ 0.703)\)</span>.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Hướng đi</th>
+<th>Độ cong</th>
+<th><span class="arithmatex">\(e_{null}\)</span></th>
+<th>Công suất mất vào trượt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Yêu cầu</td>
+<td>33.69°</td>
+<td>2.774 1/m</td>
+<td>0</td>
+<td></td>
+</tr>
+<tr>
+<td>Cắt từng bánh</td>
+<td>30.77°</td>
+<td>2.608 1/m</td>
+<td>−2.12</td>
+<td><strong>0.43 W</strong></td>
+</tr>
+<tr>
+<td>Co đều</td>
+<td><strong>33.69°</strong></td>
+<td><strong>2.774</strong> 1/m</td>
+<td>0</td>
+<td>0.03 W</td>
+</tr>
+</tbody>
+</table>
+<p>Trường hợp <span class="arithmatex">\((0.45,\ 0.20,\ 0)\)</span>: cắt làm lệch hướng <strong>5.5°</strong> dù <span class="arithmatex">\(e_{null}=0\)</span>. Trường hợp chéo đúng 45°: cắt và co cho cùng kết quả, nên đừng thử nghiệm bằng đường chéo rồi kết luận "cắt cũng được".</p>
+<p><strong>Bám đường hình số 8</strong> ở 0.45 m/s trong khi hướng xe đổi liên tục, pose lý tưởng:</p>
+<table>
+<thead>
+<tr>
+<th>Cách giới hạn</th>
+<th>Lệch RMS</th>
+<th>Lớn nhất</th>
+<th>Sai hướng RMS</th>
+<th>Thời gian</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cắt từng bánh</td>
+<td>15.4 mm</td>
+<td>39.5 mm</td>
+<td>2.29°</td>
+<td>13.8 s</td>
+</tr>
+<tr>
+<td>Co đều</td>
+<td>9.0</td>
+<td>22.4</td>
+<td>0.43°</td>
+<td>15.1 s</td>
+</tr>
+<tr>
+<td>Giữ <span class="arithmatex">\(\omega\)</span>, chỉ co tịnh tiến</td>
+<td>9.5</td>
+<td>23.5</td>
+<td>1.86°</td>
+<td>15.0 s</td>
+</tr>
+<tr>
+<td>NMPC, giới hạn bánh nằm trong bài toán</td>
+<td><strong>2.2</strong></td>
+<td><strong>4.7</strong></td>
+<td><strong>0.18°</strong></td>
+<td>15.2 s</td>
+</tr>
+</tbody>
+</table>
+<p>Repo A đã co đều cho hai bánh (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_diff_drive.cpp:22-33</code>), nên đây chỉ là mở rộng sang bốn bánh. Bản cho ESP32 nằm trong <a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/docs/scripts/mecanum_kinematics.h"><code>mecanum_kinematics.h</code></a>:</p>
+<div class="language-cpp highlight"><span class="filename">docs/scripts/mecanum_kinematics.h</span>
+<pre><span></span><code><span id="__span-5-1"><a href="#__codelineno-5-1" id="__codelineno-5-1" name="__codelineno-5-1"></a><span class="c1">// Wheel rates [rad/s] for a twist, scaled as a whole so that no wheel exceeds w_max. Returns the scale used.</span>
+</span><span id="__span-5-2"><a href="#__codelineno-5-2" id="__codelineno-5-2" name="__codelineno-5-2"></a><span class="kr">inline</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="nf">mecanumInverse</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="n">MecanumGeometry</span><span class="o">&amp;</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Twist2D</span><span class="o">&amp;</span><span class="w"> </span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">w_max</span><span class="p">,</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">w</span><span class="p">[</span><span class="mi">4</span><span class="p">])</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-5-3"><a href="#__codelineno-5-3" id="__codelineno-5-3" name="__codelineno-5-3"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">z</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">g</span><span class="p">.</span><span class="n">k</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">wz</span><span class="p">;</span>
+</span><span id="__span-5-4"><a href="#__codelineno-5-4" id="__codelineno-5-4" name="__codelineno-5-4"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">peak</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">std</span><span class="o">::</span><span class="n">fabs</span><span class="p">(</span><span class="n">t</span><span class="p">.</span><span class="n">vx</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">fabs</span><span class="p">(</span><span class="n">t</span><span class="p">.</span><span class="n">vy</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">fabs</span><span class="p">(</span><span class="n">z</span><span class="p">))</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">g</span><span class="p">.</span><span class="n">r</span><span class="p">;</span>
+</span><span id="__span-5-5"><a href="#__codelineno-5-5" id="__codelineno-5-5" name="__codelineno-5-5"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">peak</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">w_max</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="n">w_max</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">peak</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="mf">1.0f</span><span class="p">;</span>
+</span><span id="__span-5-6"><a href="#__codelineno-5-6" id="__codelineno-5-6" name="__codelineno-5-6"></a><span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="kt">float</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">g</span><span class="p">.</span><span class="n">r</span><span class="p">;</span>
+</span><span id="__span-5-7"><a href="#__codelineno-5-7" id="__codelineno-5-7" name="__codelineno-5-7"></a><span class="w">  </span><span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="p">.</span><span class="n">vx</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">vy</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">z</span><span class="p">);</span>
+</span><span id="__span-5-8"><a href="#__codelineno-5-8" id="__codelineno-5-8" name="__codelineno-5-8"></a><span class="w">  </span><span class="n">w</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="p">.</span><span class="n">vx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">vy</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">z</span><span class="p">);</span>
+</span><span id="__span-5-9"><a href="#__codelineno-5-9" id="__codelineno-5-9" name="__codelineno-5-9"></a><span class="w">  </span><span class="n">w</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="p">.</span><span class="n">vx</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">vy</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">z</span><span class="p">);</span>
+</span><span id="__span-5-10"><a href="#__codelineno-5-10" id="__codelineno-5-10" name="__codelineno-5-10"></a><span class="w">  </span><span class="n">w</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">q</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="p">.</span><span class="n">vx</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">t</span><span class="p">.</span><span class="n">vy</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">z</span><span class="p">);</span>
+</span><span id="__span-5-11"><a href="#__codelineno-5-11" id="__codelineno-5-11" name="__codelineno-5-11"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="n">s</span><span class="p">;</span>
+</span><span id="__span-5-12"><a href="#__codelineno-5-12" id="__codelineno-5-12" name="__codelineno-5-12"></a><span class="p">}</span>
+</span></code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Bẫy</p>
+<ul>
+<li><strong>Giới hạn gia tốc từng trục</strong> cũng bẻ hướng, y như cắt bánh. <code>velocity_smoother</code> có <code>scale_velocities</code>, mặc định <code>False</code> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:313</code>): phải bật.</li>
+<li><strong>Co đều vẫn lệch 1 đến 3°</strong> khi có dạt ngang, vì con lăn mất mát. Phần đó sửa bằng hệ số ở 33.5, không phải ở đây.</li>
+</ul>
+</div>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Khi nào nên dùng <code>scale_keep_yaw</code> thay vì co đều?</summary>
+<p>Khi hướng quan trọng hơn đường đi: camera phải nhìn vào vật, hoặc đang ghép vào trạm sạc. Hàm đó giữ nguyên <span class="arithmatex">\(\omega\)</span> và hướng tịnh tiến trong hệ thân xe, nhưng độ cong đổi (2.77 thành 4.81 1/m), nên đường đi trong thế giới bị bẻ.</p>
+</details>
+<h2 id="load">33.4.2. Vì sao dạt ngang trôi, còn đi thẳng thì không</h2>
+<p><strong>Mốc</strong>: vượt khóa học.</p>
+<p><strong>Tại sao cần.</strong> Lệnh dạt trái 1 m, xe đi 0.97 m và xoay 1.7°. Lặp lại vẫn đúng như vậy. Đó là vật lý, không phải nhiễu.</p>
+<p><strong>Hình dung.</strong> Đi thẳng: con lăn không quay, bánh Mecanum là bánh thường. Dạt ngang: mỗi con lăn quay nhanh hơn cả xe, và mỗi bánh phải kéo lê cản của chính con lăn đó.</p>
+<h3 id="dan-xuat_2">33.4.2.1. Dẫn xuất</h3>
+<p>Vận tốc trượt của vành bánh là <span class="arithmatex">\(\mathbf s_i=\mathbf V_i-r\omega_i\hat{\mathbf x}\)</span>. Đi thẳng: <span class="arithmatex">\(\mathbf V=(v,0)\)</span>, <span class="arithmatex">\(r\omega_i=v\)</span>, nên <span class="arithmatex">\(\mathbf s_i=\mathbf 0\)</span>. Dạt trái tốc độ <span class="arithmatex">\(v\)</span>: <span class="arithmatex">\(r\omega_{fl}=-v\)</span>, nên <span class="arithmatex">\(\mathbf s_{fl}=(v,v)\)</span>, dài <span class="arithmatex">\(\sqrt2v\)</span>, nằm trọn theo hướng tự do <span class="arithmatex">\(\mathbf b_{fl}\)</span>. Con lăn quay với tốc độ mặt <span class="arithmatex">\(\sqrt2v\)</span> và cản lại bằng <span class="arithmatex">\(\mu_rN_i\)</span> (N).</p>
+<p>Lực trên bánh FL gồm cản <span class="arithmatex">\(-\frac{\mu_rN}{\sqrt2}(1,1)\)</span> và lực bám dọc trục phải bù phần <span class="arithmatex">\(y\)</span>, <span class="arithmatex">\(\frac{\mu_rN}{\sqrt2}(-1,1)\)</span>. Cộng lại:</p>
+<div class="arithmatex">\[
+\mathbf F_{fl}=-\sqrt2\,\mu_rN_{fl}\,\hat{\mathbf x},\quad
+\mathbf F_{fr}=+\sqrt2\,\mu_rN_{fr}\,\hat{\mathbf x},\quad
+\mathbf F_{rl}=+\sqrt2\,\mu_rN_{rl}\,\hat{\mathbf x},\quad
+\mathbf F_{rr}=-\sqrt2\,\mu_rN_{rr}\,\hat{\mathbf x}
+\]</div>
+<p>Tổng lực theo từng trục bánh triệt tiêu, nhưng <strong>mô-men</strong> thì không. Hai bánh trước xoay xe sang trái, hai bánh sau xoay sang phải:</p>
+<div class="arithmatex">\[
+M=\sqrt2\,\mu_r\,l_y\bigl[(N_{fl}+N_{fr})-(N_{rl}+N_{rr})\bigr]=\sqrt2\,\mu_r\,W\,\frac{l_y}{l_x}\,c_x
+\]</div>
+<p><span class="arithmatex">\(W\)</span> (N) là trọng lượng, <span class="arithmatex">\(c_x\)</span> (m) là độ lệch trọng tâm về phía trước. Muốn sinh lực bám thì mặt lốp phải trượt nhẹ: <span class="arithmatex">\(f=\mu N\sigma/v_s\)</span> khi <span class="arithmatex">\(\sigma\ll v_s\)</span>. Hai hệ quả, giải từ cân bằng:</p>
+<div class="arithmatex">\[
+\boxed{\ \frac{v_y}{v}=1-\frac{\sqrt2\,\mu_rv_s}{\mu\,v},\qquad
+\omega_{drift}=2\sqrt2\,\frac{\mu_r}{\mu}\,\frac{l_y}{l_x}\,\frac{v_s}{k^2}\,c_x\ }
+\]</div>
+<p><strong>Tải lệch trái phải (<span class="arithmatex">\(c_y\)</span>) không gây xoay</strong>, tải lệch trước sau thì có.</p>
+<h3 id="vi-du-so_2">33.4.2.2. Ví dụ số</h3>
+<p><span class="arithmatex">\(c_x=10\)</span> mm, <span class="arithmatex">\(\frac{\mu_r}\mu=0.1\)</span>, <span class="arithmatex">\(v_s=0.06\)</span> m/s:</p>
+<ol>
+<li><span class="arithmatex">\(v_y/v=1-\frac{1.414\cdot0.1\cdot0.06}{0.3}=0.972\)</span>.</li>
+<li><span class="arithmatex">\(\omega_{drift}=2.83\cdot0.1\cdot1.115\cdot\frac{0.06}{0.0447}\cdot0.01=0.0042\)</span> rad/s, tức 0.83° mỗi mét.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Trọng tâm <span class="arithmatex">\((c_x,c_y)\)</span></th>
+<th>Đi thẳng: xoay</th>
+<th>Dạt ngang: tốc độ</th>
+<th>Dạt ngang: xoay</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(0, 0)</td>
+<td>0</td>
+<td>0.972</td>
+<td>0</td>
+</tr>
+<tr>
+<td>(10, 0) mm</td>
+<td>0</td>
+<td>0.971</td>
+<td><strong>0.86°/m</strong></td>
+</tr>
+<tr>
+<td>(20, 0) mm</td>
+<td>0</td>
+<td>0.970</td>
+<td>1.76°/m</td>
+</tr>
+<tr>
+<td>(40, 0) mm</td>
+<td>0</td>
+<td>0.966</td>
+<td>4.07°/m</td>
+</tr>
+<tr>
+<td>(0, 20) mm</td>
+<td>0</td>
+<td>0.972</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p><em>Kiểm bằng MuJoCo</em>, xe 8 kg, đủ con lăn: không có cản con lăn thì gần như không xoay (−0.06°/m ở 20 mm). Thêm cản lăn 6 %: <strong>+0.78°/m</strong> ở 20 mm, <strong>+1.97°/m</strong> ở 40 mm. Đúng dấu, tỉ lệ thuận với <span class="arithmatex">\(c_x\)</span> và chỉ có khi có cản, như công thức nói.</p>
+<p><strong>Sàn không phẳng.</strong> Bốn chân trên một mặt phẳng là thừa một chân. Một góc cao hơn <span class="arithmatex">\(\delta\)</span> (mm) thì phần không khớp là <span class="arithmatex">\(\frac\delta4(1,-1,-1,1)\)</span>, và tải dồn sang một đường chéo <span class="arithmatex">\(k_s\frac\delta4\)</span>, với <span class="arithmatex">\(k_s\)</span> (N/mm) là độ cứng ở mỗi bánh. Đường chéo kia nhấc lên khi <span class="arithmatex">\(\delta=\frac W{k_s}\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th>Khung</th>
+<th><span class="arithmatex">\(k_s\)</span> (giả định)</th>
+<th>Gờ làm nhấc bánh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khung nhôm, con lăn cứng</td>
+<td>60 N/mm</td>
+<td><strong>0.57 mm</strong></td>
+</tr>
+<tr>
+<td>Con lăn cao su</td>
+<td>15 N/mm</td>
+<td>2.3 mm</td>
+</tr>
+<tr>
+<td>Trục lắc hoặc lò xo</td>
+<td>2 N/mm</td>
+<td>17 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Tải dồn càng lớn, dạt ngang càng tản mát (độ lệch chuẩn trên mỗi mét, cửa sổ 0.5 s):</p>
+<table>
+<thead>
+<tr>
+<th>Tải dồn chéo</th>
+<th>0</th>
+<th>1 N</th>
+<th>1.5 N</th>
+<th>2 N</th>
+<th>3 N</th>
+<th>4 N</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lệch dọc <span class="arithmatex">\(x\)</span> khi dạt ngang</td>
+<td>0.4</td>
+<td>6.6</td>
+<td>10.6</td>
+<td>16</td>
+<td><strong>93</strong></td>
+<td>151 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Từ 3 N, thỉnh thoảng một bánh mất hẳn tải (mỗi bánh chỉ gánh 7.7 đến 9.4 N): sai số nhảy vọt chứ không tăng dần. <strong>Hệ treo quan trọng hơn mọi thuật toán trong chương này.</strong></p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Xe dạt trái thì xoay trái 1°/m. Dạt phải thì xoay hướng nào?</summary>
+<p>Xoay phải. Mọi lực cản và lực bám đổi dấu khi đổi chiều dạt, nên <span class="arithmatex">\(M\)</span> đổi dấu theo. Vì vậy tính theo <strong>mét đã dạt</strong> (có dấu) thì hệ số là hằng số và hiệu chuẩn được. Nếu dạt hai chiều mà cùng xoay một phía thì nguyên nhân khác: bán kính bánh hoặc sàn nghiêng.</p>
+</details>
+

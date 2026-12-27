@@ -1,0 +1,321 @@
+<h1>13.5. Sai số odometry và covariance cho robot_localization</h1>
+<h2 id="tai-sao-can">13.5.1. Tại sao cần</h2>
+<p>Ba câu hỏi thường bị trộn làm một: tích phân bằng RK4 có hết trôi không, sai số đến từ đâu, và phải điền số mấy vào <code>covariance</code>. Trả lời sai câu cuối thì <code>robot_localization</code> tin nhầm cảm biến mà không báo lỗi gì.</p>
+<h2 id="hinh-dung">13.5.2. Hình dung</h2>
+<p>Tính lương bằng bảng tính chính xác đến 10 chữ số không giúp gì nếu bảng chấm công ghi sai giờ. Bộ tích phân là bảng tính; bán kính bánh, khoảng cách bánh và trượt là bảng chấm công.</p>
+<pre class="mermaid"><code>flowchart TB
+    E["Sai số odometry"] --&gt; T["Cắt cụt&lt;br/&gt;do bộ tích phân"]
+    E --&gt; S["Hệ thống&lt;br/&gt;r, L sai, bias"]
+    E --&gt; R["Ngẫu nhiên&lt;br/&gt;trượt nhỏ, lượng tử hóa"]
+    T --&gt; T1["Dùng cung tròn: gần bằng 0"]
+    S --&gt; S1["Hiệu chỉnh hoặc đưa vào trạng thái"]
+    R --&gt; R1["Ma trận covariance"]</code></pre>
+<h2 id="giai-phau">13.5.3. Giải phẫu</h2>
+<p><strong>Bậc của phương pháp.</strong> Giải <span class="arithmatex">\(\dot{\mathbf y}=f(t,\mathbf y)\)</span> với bước <span class="arithmatex">\(h\)</span>. Taylor của nghiệm đúng:</p>
+<div class="arithmatex">\[
+\mathbf y(t+h)=\mathbf y+hf+\tfrac{h^2}{2}\big(f_t+f_{\mathbf y}f\big)+O(h^3)
+\]</div>
+<ul>
+<li><strong>Euler</strong> <span class="arithmatex">\(\mathbf y+hf\)</span>: thiếu từ số hạng <span class="arithmatex">\(h^2\)</span>. Sai mỗi bước <span class="arithmatex">\(O(h^2)\)</span>, có <span class="arithmatex">\(T/h\)</span> bước, sai tổng <span class="arithmatex">\(O(h)\)</span>: <strong>bậc 1</strong>.</li>
+<li><strong>RK2 (midpoint)</strong> <span class="arithmatex">\(\mathbf y+h\,\mathbf k_2\)</span> với <span class="arithmatex">\(\mathbf k_2=f\big(t+\frac h2,\mathbf y+\frac h2f\big)=f+\frac h2(f_t+f_{\mathbf y}f)+O(h^2)\)</span>. Khớp đúng số hạng <span class="arithmatex">\(h^2\)</span>, sai tổng <span class="arithmatex">\(O(h^2)\)</span>: <strong>bậc 2</strong>.</li>
+<li><strong>RK4</strong> trộn 4 độ dốc theo trọng số <span class="arithmatex">\(\frac16(1,2,2,1)\)</span>, khớp đến <span class="arithmatex">\(h^4\)</span>: <strong>bậc 4</strong>. Khi <span class="arithmatex">\(f\)</span> chỉ phụ thuộc <span class="arithmatex">\(t\)</span>, nó chính là quy tắc Simpson.</li>
+</ul>
+<p>Giảm <span class="arithmatex">\(h\)</span> một nửa thì sai số giảm 2, 4 và 16 lần (có test). Công thức riêng cho robot vi sai với <span class="arithmatex">\(\omega\)</span> không đổi đã có ở <a href="../../bai/odometry/#mo-hinh-toan-va-dan-xuat">mục 7.2.2</a>.</p>
+<p><strong>Khi nào RK4 vô ích.</strong> RK4 cần <span class="arithmatex">\(v(t),\omega(t)\)</span> <strong>ở giữa bước</strong>. Encoder không cho giá trị giữa bước, nhưng cho thứ tốt hơn: <strong>tích phân chính xác</strong> <span class="arithmatex">\(\Delta s\)</span>, <span class="arithmatex">\(\Delta\theta\)</span> của cả bước. Công thức cung tròn trên <span class="arithmatex">\(\Delta s,\Delta\theta\)</span> là lựa chọn đúng cho odometry. RK4 dành cho <strong>dự đoán</strong> từ lệnh hoặc mô hình động lực học (MPC, mô phỏng).</p>
+<p><strong>Hệ thống và ngẫu nhiên</strong> khác nhau ở cách lớn lên theo quãng đường <span class="arithmatex">\(D\)</span> khi đi thẳng, <span class="arithmatex">\(\epsilon\)</span> là sai số bán kính tương đối, <span class="arithmatex">\(\epsilon_{lr}\)</span> là độ lệch tương đối giữa hai bánh:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Dọc đường</th>
+<th>Ngang đường</th>
+<th>Cách xử lý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ngẫu nhiên (<span class="arithmatex">\(k\)</span> của bài 7.3)</td>
+<td><span class="arithmatex">\(\sqrt{kD/2}\ \propto D^{1/2}\)</span></td>
+<td><span class="arithmatex">\(\sqrt{\frac{2k}{3L^2}}\,D^{3/2}\)</span></td>
+<td>Covariance</td>
+</tr>
+<tr>
+<td>Hệ thống</td>
+<td><span class="arithmatex">\(\epsilon D\ \propto D\)</span></td>
+<td><span class="arithmatex">\(\frac{\epsilon_{lr}}{2L}D^2\)</span></td>
+<td>Hiệu chỉnh, hoặc đưa vào trạng thái</td>
+</tr>
+</tbody>
+</table>
+<p>Hai cột "ngang" cắt nhau: gần thì ngẫu nhiên lớn hơn, xa thì hệ thống thắng. Chạy lặp 10 lần: <strong>trung bình</strong> của điểm cuối cho phần hệ thống, <strong>độ tản</strong> cho phần ngẫu nhiên.</p>
+<p><strong>Lập covariance cho twist của encoder.</strong> Từ <span class="arithmatex">\(v=\frac{\Delta s_l+\Delta s_r}{2dt}\)</span>, <span class="arithmatex">\(\omega=\frac{\Delta s_r-\Delta s_l}{L\,dt}\)</span>:</p>
+<div class="arithmatex">\[
+\Sigma_{v\omega}=J\begin{bmatrix}k|\Delta s_l|+\frac{q^2}6&amp;0\\0&amp;k|\Delta s_r|+\frac{q^2}6\end{bmatrix}J^\top,\qquad
+J=\frac1{dt}\begin{bmatrix}\frac12&amp;\frac12\\-\frac1L&amp;\frac1L\end{bmatrix}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(k|\Delta s|\)</span>: trượt ngẫu nhiên, <span class="arithmatex">\(k\)</span> (m) đo theo <a href="../../bai/covariance-odometry/">bài 7.3</a>.</li>
+<li><span class="arithmatex">\(q=2\pi r/N\)</span>: quãng đường của một tick (m). Bộ đếm làm tròn xuống ở cả đầu và cuối chu kỳ. Mỗi lần làm tròn có phương sai <span class="arithmatex">\(q^2/12\)</span>, hiệu của hai lần là <span class="arithmatex">\(q^2/6\)</span>.</li>
+</ul>
+<p><strong>Sai số tỉ lệ không phải nhiễu trắng.</strong> <code>robot_localization</code> không có trạng thái cho <span class="arithmatex">\(\epsilon_\omega\)</span>. Sai số <span class="arithmatex">\(\epsilon_\omega\omega\)</span> giữ nguyên dấu suốt cú rẽ dài <span class="arithmatex">\(T\)</span> tạo góc sai <span class="arithmatex">\(\epsilon_\omega\omega T\)</span>. Bộ lọc coi nó là nhiễu trắng <span class="arithmatex">\(\sigma\)</span> mỗi mẫu thì chỉ dự trù <span class="arithmatex">\(\sigma\sqrt{T\,dt}\)</span>. Cho hai vế bằng nhau:</p>
+<div class="arithmatex">\[
+\boxed{\sigma^2=(\epsilon_\omega\,\omega)^2\,\frac{T}{dt}}
+\]</div>
+<p>Phải thổi phồng phương sai lên <span class="arithmatex">\(T/dt\)</span> lần, thường là 50 đến 150.</p>
+<p><strong><code>robot_localization</code> nhận gì.</strong> Trạng thái 15 biến theo thứ tự <span class="arithmatex">\((x,y,z,\phi,\theta,\psi,v_x,v_y,v_z,\omega_x,\omega_y,\omega_z,a_x,a_y,a_z)\)</span>. <strong>Không có bias gyro.</strong> Bảng <code>_config</code> 15 cờ chọn biến lấy từ từng topic; phương sai lấy từ đường chéo <code>covariance</code> trong message.</p>
+<h2 id="ma-gia-va-code">13.5.4. Mã giả và code</h2>
+<div class="tabbed-set tabbed-alternate" data-tabs="3:2"><input checked="checked" id="__tabbed_3_1" name="__tabbed_3" type="radio"/><input id="__tabbed_3_2" name="__tabbed_3" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_3_1">Bộ tích phân</label><label for="__tabbed_3_2">Covariance của twist</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/estimation_ekf2d.py</span>
+<pre><span></span><code><span id="__span-15-1"><a href="#__codelineno-15-1" id="__codelineno-15-1" name="__codelineno-15-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">unicycle</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">):</span>
+</span><span id="__span-15-2"><a href="#__codelineno-15-2" id="__codelineno-15-2" name="__codelineno-15-2"></a><span class="w">    </span><span class="sd">"""d/dt (x, y, theta) for a robot with body twist (v, w)."""</span>
+</span><span id="__span-15-3"><a href="#__codelineno-15-3" id="__codelineno-15-3" name="__codelineno-15-3"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">v</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">v</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">w</span><span class="p">])</span>
+</span><span id="__span-15-4"><a href="#__codelineno-15-4" id="__codelineno-15-4" name="__codelineno-15-4"></a>
+</span><span id="__span-15-5"><a href="#__codelineno-15-5" id="__codelineno-15-5" name="__codelineno-15-5"></a>
+</span><span id="__span-15-6"><a href="#__codelineno-15-6" id="__codelineno-15-6" name="__codelineno-15-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">euler</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">):</span>
+</span><span id="__span-15-7"><a href="#__codelineno-15-7" id="__codelineno-15-7" name="__codelineno-15-7"></a>    <span class="k">return</span> <span class="n">state</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">unicycle</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">v</span><span class="p">(</span><span class="n">t</span><span class="p">),</span> <span class="n">w</span><span class="p">(</span><span class="n">t</span><span class="p">))</span>
+</span><span id="__span-15-8"><a href="#__codelineno-15-8" id="__codelineno-15-8" name="__codelineno-15-8"></a>
+</span><span id="__span-15-9"><a href="#__codelineno-15-9" id="__codelineno-15-9" name="__codelineno-15-9"></a>
+</span><span id="__span-15-10"><a href="#__codelineno-15-10" id="__codelineno-15-10" name="__codelineno-15-10"></a><span class="k">def</span><span class="w"> </span><span class="nf">rk2</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">):</span>
+</span><span id="__span-15-11"><a href="#__codelineno-15-11" id="__codelineno-15-11" name="__codelineno-15-11"></a>    <span class="n">k1</span> <span class="o">=</span> <span class="n">unicycle</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">v</span><span class="p">(</span><span class="n">t</span><span class="p">),</span> <span class="n">w</span><span class="p">(</span><span class="n">t</span><span class="p">))</span>
+</span><span id="__span-15-12"><a href="#__codelineno-15-12" id="__codelineno-15-12" name="__codelineno-15-12"></a>    <span class="k">return</span> <span class="n">state</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">unicycle</span><span class="p">(</span><span class="n">state</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k1</span><span class="p">,</span> <span class="n">v</span><span class="p">(</span><span class="n">t</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">),</span> <span class="n">w</span><span class="p">(</span><span class="n">t</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">))</span>
+</span><span id="__span-15-13"><a href="#__codelineno-15-13" id="__codelineno-15-13" name="__codelineno-15-13"></a>
+</span><span id="__span-15-14"><a href="#__codelineno-15-14" id="__codelineno-15-14" name="__codelineno-15-14"></a>
+</span><span id="__span-15-15"><a href="#__codelineno-15-15" id="__codelineno-15-15" name="__codelineno-15-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">rk4</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">):</span>
+</span><span id="__span-15-16"><a href="#__codelineno-15-16" id="__codelineno-15-16" name="__codelineno-15-16"></a>    <span class="n">k1</span> <span class="o">=</span> <span class="n">unicycle</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">v</span><span class="p">(</span><span class="n">t</span><span class="p">),</span> <span class="n">w</span><span class="p">(</span><span class="n">t</span><span class="p">))</span>
+</span><span id="__span-15-17"><a href="#__codelineno-15-17" id="__codelineno-15-17" name="__codelineno-15-17"></a>    <span class="n">k2</span> <span class="o">=</span> <span class="n">unicycle</span><span class="p">(</span><span class="n">state</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k1</span><span class="p">,</span> <span class="n">v</span><span class="p">(</span><span class="n">t</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">),</span> <span class="n">w</span><span class="p">(</span><span class="n">t</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">))</span>
+</span><span id="__span-15-18"><a href="#__codelineno-15-18" id="__codelineno-15-18" name="__codelineno-15-18"></a>    <span class="n">k3</span> <span class="o">=</span> <span class="n">unicycle</span><span class="p">(</span><span class="n">state</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k2</span><span class="p">,</span> <span class="n">v</span><span class="p">(</span><span class="n">t</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">),</span> <span class="n">w</span><span class="p">(</span><span class="n">t</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">))</span>
+</span><span id="__span-15-19"><a href="#__codelineno-15-19" id="__codelineno-15-19" name="__codelineno-15-19"></a>    <span class="n">k4</span> <span class="o">=</span> <span class="n">unicycle</span><span class="p">(</span><span class="n">state</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">k3</span><span class="p">,</span> <span class="n">v</span><span class="p">(</span><span class="n">t</span> <span class="o">+</span> <span class="n">dt</span><span class="p">),</span> <span class="n">w</span><span class="p">(</span><span class="n">t</span> <span class="o">+</span> <span class="n">dt</span><span class="p">))</span>
+</span><span id="__span-15-20"><a href="#__codelineno-15-20" id="__codelineno-15-20" name="__codelineno-15-20"></a>    <span class="k">return</span> <span class="n">state</span> <span class="o">+</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">6</span> <span class="o">*</span> <span class="p">(</span><span class="n">k1</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k2</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k3</span> <span class="o">+</span> <span class="n">k4</span><span class="p">)</span>
+</span><span id="__span-15-21"><a href="#__codelineno-15-21" id="__codelineno-15-21" name="__codelineno-15-21"></a>
+</span><span id="__span-15-22"><a href="#__codelineno-15-22" id="__codelineno-15-22" name="__codelineno-15-22"></a>
+</span><span id="__span-15-23"><a href="#__codelineno-15-23" id="__codelineno-15-23" name="__codelineno-15-23"></a><span class="k">def</span><span class="w"> </span><span class="nf">integrate</span><span class="p">(</span><span class="n">step</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">duration</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+</span><span id="__span-15-24"><a href="#__codelineno-15-24" id="__codelineno-15-24" name="__codelineno-15-24"></a>    <span class="n">s</span><span class="p">,</span> <span class="n">dt</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">duration</span> <span class="o">/</span> <span class="n">n</span>
+</span><span id="__span-15-25"><a href="#__codelineno-15-25" id="__codelineno-15-25" name="__codelineno-15-25"></a>    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+</span><span id="__span-15-26"><a href="#__codelineno-15-26" id="__codelineno-15-26" name="__codelineno-15-26"></a>        <span class="n">s</span> <span class="o">=</span> <span class="n">step</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">i</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">)</span>
+</span><span id="__span-15-27"><a href="#__codelineno-15-27" id="__codelineno-15-27" name="__codelineno-15-27"></a>    <span class="k">return</span> <span class="n">s</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/estimation_ekf2d.py</span>
+<pre><span></span><code><span id="__span-16-1"><a href="#__codelineno-16-1" id="__codelineno-16-1" name="__codelineno-16-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">twist_covariance</span><span class="p">(</span><span class="n">dl</span><span class="p">,</span> <span class="n">dr</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">tick</span><span class="o">=</span><span class="n">TICK</span><span class="p">,</span> <span class="n">l</span><span class="o">=</span><span class="n">c1</span><span class="o">.</span><span class="n">L</span><span class="p">,</span> <span class="n">eps_v</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">eps_w</span><span class="o">=</span><span class="mf">0.0</span><span class="p">):</span>
+</span><span id="__span-16-2"><a href="#__codelineno-16-2" id="__codelineno-16-2" name="__codelineno-16-2"></a><span class="w">    </span><span class="sd">"""2x2 covariance of the encoder twist (v, w).</span>
+</span><span id="__span-16-3"><a href="#__codelineno-16-3" id="__codelineno-16-3" name="__codelineno-16-3"></a>
+</span><span id="__span-16-4"><a href="#__codelineno-16-4" id="__codelineno-16-4" name="__codelineno-16-4"></a><span class="sd">    k [m]: slip noise, Var(dl) = k |dl| (chapter 7). tick [m]: quantization, tick^2/6 per difference.</span>
+</span><span id="__span-16-5"><a href="#__codelineno-16-5" id="__codelineno-16-5" name="__codelineno-16-5"></a><span class="sd">    eps_v, eps_w: relative scale errors (wheel radius, wheel separation), added as if they were noise.</span>
+</span><span id="__span-16-6"><a href="#__codelineno-16-6" id="__codelineno-16-6" name="__codelineno-16-6"></a><span class="sd">    """</span>
+</span><span id="__span-16-7"><a href="#__codelineno-16-7" id="__codelineno-16-7" name="__codelineno-16-7"></a>    <span class="n">sl</span><span class="p">,</span> <span class="n">sr</span> <span class="o">=</span> <span class="n">k</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">dl</span><span class="p">)</span> <span class="o">+</span> <span class="n">tick</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="mi">6</span><span class="p">,</span> <span class="n">k</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">dr</span><span class="p">)</span> <span class="o">+</span> <span class="n">tick</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="mi">6</span>
+</span><span id="__span-16-8"><a href="#__codelineno-16-8" id="__codelineno-16-8" name="__codelineno-16-8"></a>    <span class="n">J</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mi">1</span> <span class="o">/</span> <span class="n">l</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="n">l</span><span class="p">]])</span> <span class="o">/</span> <span class="n">dt</span>                       <span class="c1"># (dl, dr) -&gt; (v, w)</span>
+</span><span id="__span-16-9"><a href="#__codelineno-16-9" id="__codelineno-16-9" name="__codelineno-16-9"></a>    <span class="n">v</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">J</span> <span class="o">@</span> <span class="p">(</span><span class="n">dl</span><span class="p">,</span> <span class="n">dr</span><span class="p">)</span>
+</span><span id="__span-16-10"><a href="#__codelineno-16-10" id="__codelineno-16-10" name="__codelineno-16-10"></a>    <span class="k">return</span> <span class="n">J</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="n">sl</span><span class="p">,</span> <span class="n">sr</span><span class="p">])</span> <span class="o">@</span> <span class="n">J</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([(</span><span class="n">eps_v</span> <span class="o">*</span> <span class="n">v</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="p">(</span><span class="n">eps_w</span> <span class="o">*</span> <span class="n">w</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">])</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p>Cấu hình cho repo A sau khi thêm IMU, <code>[Đề xuất mới - chưa có trong repo gốc]</code>. File này đã chạy với <code>ekf_node</code> thật bằng message giả lập:</p>
+<div class="language-yaml highlight"><span class="filename">ekf.yaml (đề xuất, đã chạy với ekf_node 3.5.5)</span>
+<pre><span></span><code><span id="__span-17-1"><a href="#__codelineno-17-1" id="__codelineno-17-1" name="__codelineno-17-1"></a><span class="nt">ekf_filter_node</span><span class="p">:</span>
+</span><span id="__span-17-2"><a href="#__codelineno-17-2" id="__codelineno-17-2" name="__codelineno-17-2"></a><span class="w">  </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-17-3"><a href="#__codelineno-17-3" id="__codelineno-17-3" name="__codelineno-17-3"></a><span class="w">    </span><span class="nt">frequency</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">50.0</span>
+</span><span id="__span-17-4"><a href="#__codelineno-17-4" id="__codelineno-17-4" name="__codelineno-17-4"></a><span class="w">    </span><span class="nt">sensor_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1</span>
+</span><span id="__span-17-5"><a href="#__codelineno-17-5" id="__codelineno-17-5" name="__codelineno-17-5"></a><span class="w">    </span><span class="nt">two_d_mode</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">          </span><span class="c1"># flat floor: z, roll, pitch forced to 0</span>
+</span><span id="__span-17-6"><a href="#__codelineno-17-6" id="__codelineno-17-6" name="__codelineno-17-6"></a><span class="w">    </span><span class="nt">publish_tf</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">          </span><span class="c1"># then set PUBLISH_ODOM_TF 0 in the firmware</span>
+</span><span id="__span-17-7"><a href="#__codelineno-17-7" id="__codelineno-17-7" name="__codelineno-17-7"></a><span class="w">    </span><span class="nt">map_frame</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">map</span>
+</span><span id="__span-17-8"><a href="#__codelineno-17-8" id="__codelineno-17-8" name="__codelineno-17-8"></a><span class="w">    </span><span class="nt">odom_frame</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">odom</span>
+</span><span id="__span-17-9"><a href="#__codelineno-17-9" id="__codelineno-17-9" name="__codelineno-17-9"></a><span class="w">    </span><span class="nt">base_link_frame</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">base_footprint</span>
+</span><span id="__span-17-10"><a href="#__codelineno-17-10" id="__codelineno-17-10" name="__codelineno-17-10"></a><span class="w">    </span><span class="nt">world_frame</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">odom</span>
+</span><span id="__span-17-11"><a href="#__codelineno-17-11" id="__codelineno-17-11" name="__codelineno-17-11"></a>
+</span><span id="__span-17-12"><a href="#__codelineno-17-12" id="__codelineno-17-12" name="__codelineno-17-12"></a><span class="w">    </span><span class="nt">odom0</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/odom</span>
+</span><span id="__span-17-13"><a href="#__codelineno-17-13" id="__codelineno-17-13" name="__codelineno-17-13"></a><span class="w">    </span><span class="c1">#              x      y      z      roll   pitch  yaw    vx     vy     vz     wx     wy     wz     ax     ay     az</span>
+</span><span id="__span-17-14"><a href="#__codelineno-17-14" id="__codelineno-17-14" name="__codelineno-17-14"></a><span class="w">    </span><span class="nt">odom0_config</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">,</span><span class="w">  </span><span class="nv">true</span><span class="p p-Indicator">,</span><span class="w">  </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">,</span><span class="w">  </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">]</span>
+</span><span id="__span-17-15"><a href="#__codelineno-17-15" id="__codelineno-17-15" name="__codelineno-17-15"></a><span class="w">    </span><span class="nt">odom0_twist_rejection_threshold</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4.0</span><span class="w">   </span><span class="c1"># Mahalanobis distance, 3 values: sqrt(16.27) = 4.03</span>
+</span><span id="__span-17-16"><a href="#__codelineno-17-16" id="__codelineno-17-16" name="__codelineno-17-16"></a>
+</span><span id="__span-17-17"><a href="#__codelineno-17-17" id="__codelineno-17-17" name="__codelineno-17-17"></a><span class="w">    </span><span class="nt">imu0</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/imu/data</span>
+</span><span id="__span-17-18"><a href="#__codelineno-17-18" id="__codelineno-17-18" name="__codelineno-17-18"></a><span class="w">    </span><span class="nt">imu0_config</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">,</span><span class="w">  </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">false</span><span class="p p-Indicator">]</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Trường</th>
+<th>Điền gì cho repo A</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>odom.twist.covariance[0]</code> (<span class="arithmatex">\(v_x\)</span>)</td>
+<td><span class="arithmatex">\(\Sigma_{v\omega}(1,1)\)</span> theo công thức trên</td>
+</tr>
+<tr>
+<td><code>odom.twist.covariance[7]</code> (<span class="arithmatex">\(v_y\)</span>)</td>
+<td><span class="arithmatex">\(10^{-3}\)</span>: bánh không trượt ngang, <span class="arithmatex">\(v_y=0\)</span> là một <strong>phép đo</strong> thật</td>
+</tr>
+<tr>
+<td><code>odom.twist.covariance[35]</code> (<span class="arithmatex">\(\omega_z\)</span>)</td>
+<td><span class="arithmatex">\(\Sigma_{v\omega}(2,2)\)</span> cộng số hạng thổi phồng của <span class="arithmatex">\(L\)</span></td>
+</tr>
+<tr>
+<td><code>imu.angular_velocity_covariance[8]</code></td>
+<td><span class="arithmatex">\(\sigma_g^2\)</span> đo lúc đứng yên, <strong>sau khi</strong> trừ bias</td>
+</tr>
+<tr>
+<td><code>imu.orientation_covariance[0]</code></td>
+<td><span class="arithmatex">\(-1\)</span>: "không có hướng"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Độ phức tạp</strong>: Euler, RK2, RK4 gọi <span class="arithmatex">\(f\)</span> 1, 2, 4 lần mỗi bước. <code>twist_covariance</code> <span class="arithmatex">\(O(1)\)</span>.</p>
+<h2 id="vi-du-so">13.5.5. Ví dụ số</h2>
+<p><strong>Sai số cắt cụt.</strong> Cột trái: <span class="arithmatex">\(v=0.2\)</span> m/s, <span class="arithmatex">\(\omega=0.5\)</span> rad/s không đổi trong 7 s, sai số điểm cuối. Cột phải: <span class="arithmatex">\(v,\omega\)</span> biến thiên trong 10 s, sai số lớn nhất dọc đường (mm):</p>
+<table>
+<thead>
+<tr>
+<th>Tần số</th>
+<th>Euler</th>
+<th>RK2</th>
+<th>RK4</th>
+<th>Euler</th>
+<th>RK2</th>
+<th>RK4</th>
+<th>Cung tròn trên <span class="arithmatex">\(\Delta s,\Delta\theta\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td><em>không đổi</em></td>
+<td></td>
+<td></td>
+<td><em>biến thiên</em></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>50 Hz</td>
+<td>2.83</td>
+<td>0.0024</td>
+<td><span class="arithmatex">\(2\cdot10^{-9}\)</span></td>
+<td>7.97</td>
+<td>0.069</td>
+<td><span class="arithmatex">\(10^{-6}\)</span></td>
+<td>0.049</td>
+</tr>
+<tr>
+<td>10 Hz</td>
+<td>14.3</td>
+<td>0.061</td>
+<td><span class="arithmatex">\(10^{-6}\)</span></td>
+<td>40.3</td>
+<td>1.74</td>
+<td>0.0007</td>
+<td>1.21</td>
+</tr>
+<tr>
+<td>5 Hz</td>
+<td>27.8</td>
+<td>0.23</td>
+<td><span class="arithmatex">\(2\cdot10^{-5}\)</span></td>
+<td>81.6</td>
+<td>7.02</td>
+<td>0.012</td>
+<td>4.83</td>
+</tr>
+</tbody>
+</table>
+<p>Ở 50 Hz của repo A (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:34</code>), cung tròn sai 0.05 mm, trong khi một tick dài 0.43 mm. Đổi sang RK4 không cải thiện gì thấy được.</p>
+<p><strong>Ngân sách sai số khi đi thẳng</strong>: <span class="arithmatex">\(k=10^{-5}\)</span> m, <span class="arithmatex">\(\epsilon=1\)</span> %, <span class="arithmatex">\(\epsilon_{lr}=0.2\)</span> %, <span class="arithmatex">\(L=0.223\)</span> m:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(D\)</span></th>
+<th>Ngẫu nhiên dọc</th>
+<th>Ngẫu nhiên ngang</th>
+<th>Hệ thống dọc</th>
+<th>Hệ thống ngang</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 m</td>
+<td>2.2 mm</td>
+<td>11.6 mm</td>
+<td>10 mm</td>
+<td>4 mm</td>
+</tr>
+<tr>
+<td>5 m</td>
+<td>5.0 mm</td>
+<td>130 mm</td>
+<td>50 mm</td>
+<td>112 mm</td>
+</tr>
+<tr>
+<td>20 m</td>
+<td>10 mm</td>
+<td>1036 mm</td>
+<td>200 mm</td>
+<td><strong>1789 mm</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Covariance của repo A</strong> tại <span class="arithmatex">\(v=0.2\)</span> m/s, <span class="arithmatex">\(\omega=0.5\)</span> rad/s, 50 Hz:</p>
+<ol>
+<li><span class="arithmatex">\(\Delta s_l=(0.2-0.5\cdot0.1115)\cdot0.02=2.885\)</span> mm; <span class="arithmatex">\(\Delta s_r=5.115\)</span> mm; <span class="arithmatex">\(q=0.432\)</span> mm.</li>
+<li>Trượt: <span class="arithmatex">\(k|\Delta s|=2.89\cdot10^{-8}\)</span> và <span class="arithmatex">\(5.12\cdot10^{-8}\)</span> m². Lượng tử: <span class="arithmatex">\(q^2/6=3.11\cdot10^{-8}\)</span> m², cùng cỡ.</li>
+<li><span class="arithmatex">\(\operatorname{Var}(v)=\frac{(2.885+5.115+2\cdot3.110)\cdot10^{-8}}{4\cdot0.02^2}=8.89\cdot10^{-5}\)</span>, tức <span class="arithmatex">\(\sigma_v=9.4\)</span> mm/s.</li>
+<li><span class="arithmatex">\(\operatorname{Var}(\omega)=\frac{14.22\cdot10^{-8}}{0.223^2\cdot0.02^2}=7.15\cdot10^{-3}\)</span>, tức <span class="arithmatex">\(\sigma_\omega=0.085\)</span> rad/s.</li>
+<li><span class="arithmatex">\(L\)</span> sai 5 %: <span class="arithmatex">\(\epsilon_\omega\omega=0.025\)</span> rad/s. Cú rẽ 180° dài 6.28 s ở tốc độ này nên <span class="arithmatex">\(T/dt=314\)</span> và <span class="arithmatex">\(\sigma^2=0.025^2\cdot314=0.196\)</span>. Riêng số hạng này gấp 27 lần nhiễu ngẫu nhiên.</li>
+</ol>
+<p>Repo A gửi hằng số <span class="arithmatex">\(10^{-3}\)</span> và <span class="arithmatex">\(10^{-2}\)</span> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:59,60</code>, dùng tại <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:102-104</code>): <span class="arithmatex">\(\sigma_v=32\)</span> mm/s là rộng gấp 3, <span class="arithmatex">\(\sigma_\omega=0.1\)</span> rad/s hợp lý cho nhiễu nhưng quá hẹp nếu <span class="arithmatex">\(L\)</span> chưa hiệu chỉnh.</p>
+<p><strong>Bias rò qua <code>robot_localization</code>.</strong> Khi cả hai cùng đo <span class="arithmatex">\(\omega\)</span>, trọng số của gyro là <span class="arithmatex">\(\frac{R_{enc}}{R_{enc}+R_{gyro}}\)</span>. Đứng yên, gyro bias 0.014 rad/s, đã đo trên <code>ekf_node</code> thật:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(R_{enc}\)</span>, <span class="arithmatex">\(R_{gyro}\)</span></th>
+<th>Trọng số gyro</th>
+<th><span class="arithmatex">\(\omega\)</span> bộ lọc phát ra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(10^{-2}\)</span>, <span class="arithmatex">\(10^{-2}\)</span></td>
+<td>0.5</td>
+<td>0.0070 rad/s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(10^{-2}\)</span>, <span class="arithmatex">\(9\cdot10^{-6}\)</span></td>
+<td>0.9991</td>
+<td>0.0140 rad/s, tức 48° mỗi phút</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(10^{-2}\)</span>, <span class="arithmatex">\(0\)</span></td>
+<td>1</td>
+<td>0.0140 rad/s, phương sai báo ra <span class="arithmatex">\(10^{-9}\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Robot <strong>đứng yên</strong> mà yaw trôi 48° mỗi phút. Phải trừ bias gyro <strong>trước khi</strong> publish: lấy trung bình lúc đứng yên, hoặc dùng EKF của bài 13.4.</p>
+<h2 id="bay-hay-gap">13.5.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Để <code>covariance</code> toàn số 0.</strong> <code>robot_localization</code> không hiểu là "không biết": nó thay bằng <span class="arithmatex">\(10^{-9}\)</span>, tức tin tuyệt đối (dòng cuối bảng trên).</li>
+<li><strong>Tin rằng EKF tự hạ trọng số khi bánh trượt.</strong> Bài học 09 của repo D nói việc cân bằng này "happens automatically" (<code>_references/ros2-zero-to-robot/09-odometry-sensor-fusion.html:304-308</code>). Bộ lọc chỉ biết con số trong message, và firmware gửi hằng số. Đã đo trên <code>ekf_node</code>: cho encoder nhảy từ 0.20 lên 0.35 m/s do trượt, không có <code>rejection_threshold</code> thì đầu ra theo tới 0.35 m/s; có ngưỡng thì giữ 0.20 m/s.</li>
+<li><strong>Hai node cùng phát <code>odom → base_footprint</code>.</strong> Firmware repo A đang phát (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:55</code>). Bật <code>publish_tf</code> mà quên tắt nó làm robot nhảy qua lại trong RViz (<a href="../../bai/tf2/">TF2</a>).</li>
+<li><strong>Đưa cả <code>pose</code> và <code>twist</code> của <code>/odom</code>.</strong> Hai cái cùng một nguồn, nên bộ lọc đếm một thông tin hai lần.</li>
+<li><strong>Bật <span class="arithmatex">\(a_x\)</span> của IMU.</strong> Tích phân gia tốc hai lần: nghiêng 1° chưa bù tạo 0.17 m/s², sau 10 s là 8.6 m nếu không có encoder giữ lại.</li>
+</ul>
+<h2 id="tu-kiem-tra">13.5.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Vì sao covariance của pose không được dùng ở đây mà firmware vẫn nên điền?</summary>
+<p>Cấu hình trên chỉ lấy twist, nên bộ lọc bỏ qua <code>pose.covariance</code>. Nhưng AMCL, SLAM và người dùng khác có thể đọc nó. Pose tích lũy nên <span class="arithmatex">\(P\)</span> phải lớn dần (bài 7.3), không phải hằng số như repo A.</p>
+</details>
+<details>
+<summary>2. Đo k thế nào mà không lẫn sai số hệ thống?</summary>
+<p>Chạy cùng quỹ đạo <span class="arithmatex">\(D\)</span> ít nhất 10 lần. Lấy <strong>phương sai của điểm cuối quanh trung bình của chính nó</strong>, không phải quanh điểm lý thuyết. Từ <span class="arithmatex">\(\operatorname{Var}(x)=kD/2\)</span> suy ra <span class="arithmatex">\(k\)</span>. Trung bình của điểm cuối trừ điểm lý thuyết là phần hệ thống, đưa sang mục 7.4.1.</p>
+</details>
+<details>
+<summary>3. Vì sao đưa v_y = 0 vào bộ lọc lại hữu ích?</summary>
+<p>Bánh thường không trượt ngang, nên <span class="arithmatex">\(v_y=0\)</span> là ràng buộc vật lý. Không đưa vào thì <span class="arithmatex">\(v_y\)</span> là biến tự do, phương sai tăng mãi và pose có thể trôi ngang.</p>
+</details>
+

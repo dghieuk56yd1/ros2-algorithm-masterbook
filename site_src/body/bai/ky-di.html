@@ -1,0 +1,118 @@
+<h1>19.3. Điểm kỳ dị, SVD và độ khéo</h1>
+<h2 id="tai-sao-can">19.3.1. Tại sao cần</h2>
+<p>Ở vài tư thế, kẹp không thể chạy theo một hướng nào đó dù khớp quay nhanh đến đâu. Ở <strong>gần</strong> các tư thế đó, một chuyển động nhỏ của kẹp đòi khớp quay rất nhanh, servo không theo kịp và tay văng khỏi đường. Cần một con số báo trước.</p>
+<h2 id="hinh-dung">19.3.2. Hình dung</h2>
+<p>Cho mọi khớp quay với tổng "nỗ lực" bằng 1. Các vận tốc kẹp đạt được tạo thành một <strong>ellipsoid</strong>. Tròn thì hướng nào cũng dễ. Dẹt thì có một hướng khó. Dẹt hẳn thành đĩa là kỳ dị.</p>
+<pre class="mermaid"><code>flowchart LR
+    B["Quả cầu ‖q̇‖ ≤ 1"] --&gt;|"Vᵀ: xoay"| B2["Quả cầu"]
+    B2 --&gt;|"Σ: kéo dài từng trục σ_i"| E["Ellipsoid"]
+    E --&gt;|"U: xoay"| V["Vận tốc kẹp&lt;br/&gt;bán trục σ_i u_i"]</code></pre>
+<h2 id="giai-phau">19.3.3. Giải phẫu</h2>
+<p><strong>SVD.</strong> Với <span class="arithmatex">\(m\)</span> là số chiều của nhiệm vụ, mọi ma trận <span class="arithmatex">\(\mathbf J\in\mathbb R^{m\times n}\)</span> viết được</p>
+<div class="arithmatex">\[
+\mathbf J=\mathbf U\boldsymbol\Sigma\mathbf V^\top=\sum_{i=1}^{m}\sigma_i\,\mathbf u_i\mathbf v_i^\top,\qquad\sigma_1\ge\cdots\ge\sigma_m\ge0
+\]</div>
+<p>Đọc: quay khớp theo mẫu <span class="arithmatex">\(\mathbf v_i\)</span> với độ lớn 1 thì kẹp chạy theo hướng <span class="arithmatex">\(\mathbf u_i\)</span> với tốc độ <span class="arithmatex">\(\sigma_i\)</span>.</p>
+<p><strong>Ellipsoid.</strong> Tập <span class="arithmatex">\(\{\mathbf J\dot{\mathbf q}:\|\dot{\mathbf q}\|\le1\}\)</span>, khi <span class="arithmatex">\(\mathbf J\)</span> đủ hạng, là <span class="arithmatex">\(\mathbf v^\top(\mathbf J\mathbf J^\top)^{-1}\mathbf v\le1\)</span>: ellipsoid có bán trục <span class="arithmatex">\(\sigma_i\mathbf u_i\)</span>. Từ <span class="arithmatex">\(\mathbf J\mathbf J^\top=\mathbf U\boldsymbol\Sigma\boldsymbol\Sigma^\top\mathbf U^\top\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{w=\sqrt{\det(\mathbf J\mathbf J^\top)}=\prod_{i=1}^m\sigma_i}
+\]</div>
+<p><span class="arithmatex">\(w\)</span> tỉ lệ với thể tích ellipsoid (Yoshikawa). <span class="arithmatex">\(w=0\)</span> khi và chỉ khi kỳ dị.</p>
+<p><strong>Tốc độ khớp cần thiết.</strong> Nghiệm có chuẩn nhỏ nhất của <span class="arithmatex">\(\mathbf J\dot{\mathbf q}=\mathbf v\)</span> là <span class="arithmatex">\(\dot{\mathbf q}=\sum_i\frac{\mathbf u_i^\top\mathbf v}{\sigma_i}\mathbf v_i\)</span>. Chuyển động dọc hướng yếu <span class="arithmatex">\(\mathbf u_m\)</span> bị chia cho <span class="arithmatex">\(\sigma_{min}\)</span>: đó là chỗ nổ. Ngược lại, theo hướng đó tay chịu lực tốt nhất, vì <span class="arithmatex">\(\boldsymbol\tau=\mathbf J^\top\mathbf f\)</span> có độ lớn <span class="arithmatex">\(\sigma_{min}\|\mathbf f\|\)</span>.</p>
+<p><strong>Ba con số, ba việc:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Chỉ số</th>
+<th>Trả lời câu hỏi</th>
+<th>Nhược điểm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(w\)</span></td>
+<td>So hai tư thế, tối ưu vị trí đặt robot</td>
+<td>Lớn vẫn có thể đang dẹt; phụ thuộc đơn vị</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\kappa=\sigma_1/\sigma_m\)</span></td>
+<td>Ellipsoid dẹt bao nhiêu</td>
+<td>Không cho biết ellipsoid to hay nhỏ</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\sigma_{min}\)</span></td>
+<td>Khớp phải quay nhanh tối đa bao nhiêu</td>
+<td>Trả lời trực tiếp nhất cho giới hạn tốc độ</td>
+</tr>
+</tbody>
+</table>
+<p>MoveIt Servo của repo C giảm tốc và dừng theo ngưỡng 17 và 30 (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_moveit_config/config/servo.yaml:30-31</code>). Servo tính trên Jacobian riêng của nó, nên không so thẳng với <span class="arithmatex">\(\kappa\)</span> trong bảng dưới.</p>
+<h2 id="vi-du-so">19.3.4. Ví dụ số</h2>
+<p>Jacobian vị trí (<span class="arithmatex">\(m=3\)</span>) với các khớp 1, 2, 3, 5; khớp 4 khóa như khi repo C chạy IBVS (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:4</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Tư thế</th>
+<th><span class="arithmatex">\(\sigma_1,\sigma_2,\sigma_3\)</span> (m/rad)</th>
+<th><span class="arithmatex">\(w\)</span></th>
+<th><span class="arithmatex">\(\kappa\)</span></th>
+<th>Hướng yếu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tìm vật</td>
+<td>0.228, 0.158, 0.124</td>
+<td><span class="arithmatex">\(4.5\cdot10^{-3}\)</span></td>
+<td>1.8</td>
+<td>gần <span class="arithmatex">\(x\)</span></td>
+</tr>
+<tr>
+<td>Gắp ở <span class="arithmatex">\(x=0.22\)</span> m</td>
+<td>0.302, 0.220, 0.112</td>
+<td><span class="arithmatex">\(7.4\cdot10^{-3}\)</span></td>
+<td>2.7</td>
+<td>chéo <span class="arithmatex">\(xz\)</span></td>
+</tr>
+<tr>
+<td>Kẹp cách trục đế 20 mm</td>
+<td>0.275, 0.118, <strong>0.020</strong></td>
+<td><span class="arithmatex">\(6.5\cdot10^{-4}\)</span></td>
+<td>13.7</td>
+<td><span class="arithmatex">\(y\)</span></td>
+</tr>
+<tr>
+<td>Duỗi ngang</td>
+<td>0.431, 0.350, <strong>0</strong></td>
+<td>0</td>
+<td><span class="arithmatex">\(\infty\)</span></td>
+<td><span class="arithmatex">\(x\)</span></td>
+</tr>
+<tr>
+<td>Dựng thẳng</td>
+<td>0.431, <strong>0, 0</strong></td>
+<td>0</td>
+<td><span class="arithmatex">\(\infty\)</span></td>
+<td><span class="arithmatex">\(y\)</span> và <span class="arithmatex">\(z\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Hai loại kỳ dị: <strong>biên tầm với</strong> (duỗi thẳng, không vươn thêm được) và <strong>bên trong</strong> (kẹp nằm trên trục đế, không chạy ngang được). Loại sau nguy hiểm hơn vì nằm giữa vùng làm việc.</p>
+<p>Kiểm dòng thứ ba bằng tay: gần trục đế, chỉ khớp 1 tạo được vận tốc <span class="arithmatex">\(y\)</span>, với cánh tay đòn <span class="arithmatex">\(\rho=0.02\)</span> m. Nên <span class="arithmatex">\(\sigma_{min}=\rho\)</span>, và chạy ngang <span class="arithmatex">\(0.1\)</span> m/s cần <span class="arithmatex">\(\frac{0.1}{0.02}=5\)</span> rad/s, trong khi URDF chỉ cho 1.5 rad/s.</p>
+<h2 id="bay-hay-gap">19.3.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Chỉ nhìn <span class="arithmatex">\(w\)</span></strong>: so <span class="arithmatex">\(w\)</span> của hai robot khác kích thước là vô nghĩa.</li>
+<li><strong>Lấy <span class="arithmatex">\(\kappa\)</span> của Jacobian 6 hàng</strong>: m và rad lẫn nhau. Tách phần vị trí, hoặc chia hàng dài cho một độ dài đặc trưng.</li>
+<li><strong>Tay 5 khớp với <span class="arithmatex">\(\mathbf J\)</span> sáu hàng</strong>: <span class="arithmatex">\(\det(\mathbf J\mathbf J^\top)=0\)</span> ở <strong>mọi</strong> tư thế. Chỉ xét đúng các chiều của nhiệm vụ.</li>
+<li><strong>Tránh kỳ dị bằng cách né một điểm</strong>: vùng xấu là cả lân cận, nơi <span class="arithmatex">\(\sigma_{min}&lt;\frac{\|\mathbf v\|}{\dot q_{max}}\)</span>.</li>
+</ul>
+<h2 id="tu-kiem-tra">19.3.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Muốn chạy 0.05 m/s theo mọi hướng với khớp tối đa 1.5 rad/s, cần <span class="arithmatex">\(\sigma_{min}\)</span> bao nhiêu?</summary>
+<p><span class="arithmatex">\(\sigma_{min}\ge0.05/1.5=0.033\)</span> m/rad là đủ, vì <span class="arithmatex">\(\|\dot{\mathbf q}\|\le\|\mathbf v\|/\sigma_{min}\)</span> và mỗi khớp không vượt quá chuẩn đó.</p>
+</details>
+<details>
+<summary>2. Duỗi thẳng tay là kỳ dị. Vì sao người ta vẫn duỗi thẳng tay khi đẩy vật nặng?</summary>
+<p>Theo hướng yếu <span class="arithmatex">\(\sigma\approx0\)</span>, lực ở kẹp gần như không cần mô-men khớp: <span class="arithmatex">\(\tau=\sigma f\)</span>. Khung xương chịu lực thay cơ.</p>
+</details>
+

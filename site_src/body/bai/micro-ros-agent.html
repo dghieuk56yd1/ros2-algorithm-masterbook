@@ -1,0 +1,108 @@
+<h1>4.7. Chạy micro_ros_agent</h1>
+<h2 id="tai-sao-can">4.7.1. Tại sao cần</h2>
+<p>ESP32 không nói DDS. Agent là người phiên dịch. Không có agent, hoặc agent sai cổng, thì <strong>không</strong> topic nào của robot xuất hiện.</p>
+<h2 id="hinh-dung">4.7.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart LR
+    E["ESP32&lt;br/&gt;XRCE client"] --&gt;|"UDP 8888&lt;br/&gt;hoặc serial"| A["micro_ros_agent"]
+    A --&gt;|"DDS, domain do&lt;br/&gt;ESP32 chọn"| R["các node ROS 2"]</code></pre>
+<p>Agent tạo node, topic trên DDS <strong>thay mặt</strong> ESP32. Domain do firmware quyết định, không phải biến môi trường của agent.</p>
+<h2 id="giai-phau">4.7.3. Giải phẫu</h2>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-38-1"><a href="#__codelineno-38-1" id="__codelineno-38-1" name="__codelineno-38-1"></a>ros2<span class="w"> </span>run<span class="w"> </span>micro_ros_agent<span class="w"> </span>micro_ros_agent<span class="w"> </span>udp4<span class="w"> </span>--port<span class="w"> </span><span class="m">8888</span><span class="w"> </span>-v4
+</span><span id="__span-38-2"><a href="#__codelineno-38-2" id="__codelineno-38-2" name="__codelineno-38-2"></a>ros2<span class="w"> </span>run<span class="w"> </span>micro_ros_agent<span class="w"> </span>micro_ros_agent<span class="w"> </span>serial<span class="w"> </span>--dev<span class="w"> </span>/dev/esp32_base<span class="w"> </span>-b<span class="w"> </span><span class="m">115200</span><span class="w"> </span>-v4
+</span><span id="__span-38-3"><a href="#__codelineno-38-3" id="__codelineno-38-3" name="__codelineno-38-3"></a>docker<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>--init<span class="w"> </span>--net<span class="o">=</span>host<span class="w"> </span>microros/micro-ros-agent:humble<span class="w"> </span>udp4<span class="w"> </span>--port<span class="w"> </span><span class="m">8888</span><span class="w"> </span>-v4
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Phần</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>udp4</code>, <code>serial</code></td>
+<td>Kiểu kết nối. Phải khớp transport đã biên dịch vào firmware</td>
+</tr>
+<tr>
+<td><code>--port 8888</code></td>
+<td>Cổng UDP, khớp <code>AGENT_PORT</code> của firmware</td>
+</tr>
+<tr>
+<td><code>--dev</code>, <code>-b</code></td>
+<td>Cổng serial, tốc độ baud, khớp firmware</td>
+</tr>
+<tr>
+<td><code>-v4</code></td>
+<td>Mức log 0 đến 6. 4 đủ thấy kết nối, 6 in từng gói</td>
+</tr>
+<tr>
+<td><code>--rm</code>, <code>--init</code></td>
+<td>Docker: xóa container khi xong; chuyển Ctrl+C đúng cách</td>
+</tr>
+<tr>
+<td><code>--net=host</code></td>
+<td>Docker: dùng thẳng card mạng của máy, bắt buộc để DDS thấy nhau</td>
+</tr>
+</tbody>
+</table>
+<p>Repo A dùng UDP (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/platformio.ini:14</code>), và launch file tự chọn bản <code>ros</code> hay <code>docker</code> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/bringup.launch.py:67-79</code>). Repo C <strong>không</strong> dùng micro-ROS, nó có giao thức serial riêng.</p>
+<h2 id="vi-du-tung-buoc">4.7.4. Ví dụ từng bước</h2>
+<p>Log đúng, đọc theo thứ tự:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-39-1"><a href="#__codelineno-39-1" id="__codelineno-39-1" name="__codelineno-39-1"></a>info | UDPv4AgentLinux.cpp | init               | running...           | port: 8888
+</span><span id="__span-39-2"><a href="#__codelineno-39-2" id="__codelineno-39-2" name="__codelineno-39-2"></a>info | Root.cpp            | create_client      | create               | client_key: 0x14141414, session_id: 0x81
+</span><span id="__span-39-3"><a href="#__codelineno-39-3" id="__codelineno-39-3" name="__codelineno-39-3"></a>info | SessionManager.hpp  | establish_session  | session established  | client_key: 0x14141414, address: 192.168.50.20:37412
+</span><span id="__span-39-4"><a href="#__codelineno-39-4" id="__codelineno-39-4" name="__codelineno-39-4"></a>info | ProxyClient.cpp     | create_participant | participant created  | ...
+</span><span id="__span-39-5"><a href="#__codelineno-39-5" id="__codelineno-39-5" name="__codelineno-39-5"></a>info | ProxyClient.cpp     | create_topic       | topic created        | ...
+</span><span id="__span-39-6"><a href="#__codelineno-39-6" id="__codelineno-39-6" name="__codelineno-39-6"></a>info | ProxyClient.cpp     | create_datawriter  | datawriter created   | ...
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Dừng ở dòng</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>running...</code></td>
+<td>Agent sống, ESP32 chưa tới: Wi-Fi, IP, <code>ufw</code>, cổng</td>
+</tr>
+<tr>
+<td><code>session established</code></td>
+<td>Tới nơi rồi, nhưng firmware lỗi khi tạo node</td>
+</tr>
+<tr>
+<td><code>datawriter created</code></td>
+<td>Xong phía agent. Không thấy topic thì xem domain</td>
+</tr>
+<tr>
+<td><code>create_client</code> lặp lại nhiều lần</td>
+<td>ESP32 khởi động lại liên tục: nguồn yếu, tràn stack</td>
+</tr>
+</tbody>
+</table>
+<p>Sau đó, với domain của firmware repo A:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-40-1"><a href="#__codelineno-40-1" id="__codelineno-40-1" name="__codelineno-40-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">ROS_DOMAIN_ID</span><span class="o">=</span><span class="m">14</span>
+</span><span id="__span-40-2"><a href="#__codelineno-40-2" id="__codelineno-40-2" name="__codelineno-40-2"></a>ros2<span class="w"> </span>topic<span class="w"> </span>hz<span class="w"> </span>/odom
+</span></code></pre></div>
+<h2 id="loi-va-bay-hay-gap">4.7.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong><code>Serial port not found. | device: /dev/ttyUSB7, error 2, waiting for connection...</code></strong>: sai tên cổng. Agent <strong>không thoát</strong>, nó đợi.</li>
+<li><strong><code>bind error | port: 8888, errno: 98</code></strong>: đã có agent khác. <code>sudo ss -ulpn 'sport = :8888'</code>.</li>
+<li><strong>Agent trong Docker, node ngoài Docker, cùng máy</strong>: topic hiện ra nhưng không có dữ liệu. Fast DDS thấy cùng máy nên chuyển sang shared memory, mà container có <code>/dev/shm</code> riêng. Image chính thức đã tắt shared memory bằng biến <code>MICROROS_DISABLE_SHM=1</code>, đo được dữ liệu tới đủ. Đặt biến đó thành 0 thì lỗi hiện ra đúng như mô tả. Tự đóng image thì dùng file XML ở <a href="../../bai/dds-xml/">bài 4.3</a>.</li>
+<li><strong>Baud lệch</strong>: agent im lặng ở <code>running...</code>. Repo A có hai con số dễ nhầm: <code>monitor_speed</code> 115200 và <code>upload_speed</code> 921600 (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/platformio.ini:9</code>). Baud nạp không liên quan tới agent.</li>
+<li><strong>Laptop đổi IP</strong>: firmware ghi cứng IP của agent. Đặt IP tĩnh cho laptop trên bộ phát Wi-Fi.</li>
+</ul>
+<h2 id="tu-kiem-tra">4.7.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Log có <code>session established</code>, <code>datawriter created</code>. Laptop <code>ros2 topic list</code> chỉ có <code>/parameter_events</code>, <code>/rosout</code>. Nguyên nhân dễ nhất?</summary>
+<p>Khác domain. Firmware repo A dùng 14, terminal đang dùng 0. <code>export ROS_DOMAIN_ID=14</code>.</p>
+</details>
+<details>
+<summary>2. Thực hành không cần ESP32: chạy agent hai lần cùng cổng và đọc thông báo.</summary>
+<p>Bản thứ hai in <code>bind error | port: 8888, errno: 98</code>. <code>errno 98</code> là <code>Address already in use</code>.</p>
+</details><hr/>
+

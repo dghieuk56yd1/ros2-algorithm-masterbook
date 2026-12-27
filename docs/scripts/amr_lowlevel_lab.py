@@ -4,7 +4,7 @@ FreeRTOS response time.
 
     python3 docs/scripts/amr_lowlevel_lab.py            # every table; parts: battery accel coupling rta
 
-The motor is `Wheel` of chapter 2 (first order, 80 ms, Coulomb friction); it was not measured on the robot.
+The motor is `Wheel` of chapter 8 (first order, 80 ms, Coulomb friction); it was not measured on the robot.
 The execution times in the part `rta` are assumptions to be replaced by esp_timer_get_time() readings.
 SI units. Requires numpy.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-import ch02_wheel_pid as c2  # noqa: E402
+import wheel_pid as c2  # noqa: E402
 from bench_metrics import step_metrics  # noqa: E402
 
 R, L, CHI = 0.055, 0.223, 1.44            # repo A geometry; chi identified by amr_upgrades_lab.py
@@ -31,7 +31,7 @@ def sag(v_bat, v_ref=V_FULL, v_drop=V_DROP):
 
 
 def motor(rho, gain=1.0, u0=1.0):
-    """Wheel of chapter 2 on a sagging battery: w_ss = K rho duty - K U0, so gain drops and breakaway duty rises."""
+    """Wheel of chapter 8 on a sagging battery: w_ss = K rho duty - K U0, so gain drops and breakaway duty rises."""
     return c2.Wheel(gain=c2.K * rho * gain, u0=c2.U0 * u0 / rho)
 
 
@@ -42,7 +42,7 @@ def compensate(duty, v_bat):
 
 
 def run(target, control, wheel=None, dt=DT, voltage=lambda t: V_FULL, comp=False, load=None):
-    """target(t) in rad/s; control: an object of chapter 2 with update(target, meas, dt). Returns t, target, speed."""
+    """target(t) in rad/s; control: an object of chapter 8 with update(target, meas, dt). Returns t, target, speed."""
     wheel, speed, out = wheel or motor(1.0), c2.EdgeTimeSpeed(), []
     for k in range(len(target)):
         t = k * dt

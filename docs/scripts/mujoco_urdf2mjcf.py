@@ -243,7 +243,7 @@ def arm_urdf():
 
 
 # rotor inertia seen at the output shaft, viscous and dry friction, servo stiffness: assumed
-# values for hobby servos, to be measured as in chapter 04
+# values for hobby servos, to be measured as in chapter 27
 SERVO = dict(armature=2e-3, damping=0.03, frictionloss=0.03, kp=10.0, kv=0.3)
 ARM_JOINTS = {**{f"joint{k}": dict(SERVO, force=0.9) for k in (1, 2, 3)},
               **{n: dict(SERVO, armature=3e-4, damping=5e-3, frictionloss=0.01, kp=3.0, kv=0.06, force=0.18)

@@ -1,0 +1,343 @@
+<h1>21.5. Từ phát hiện vật đến tư thế 6D ổn định</h1>
+<h2 id="tai-sao-can">21.5.1. Tại sao cần</h2>
+<p>Mạng nhận dạng trả về một hộp hoặc một mask <strong>mỗi khung hình</strong>, độc lập với khung trước. Hộp rung vài px, đôi khi nhảy sang vật khác, đôi khi trục dài đảo 180°, đôi khi mất hẳn. Đưa thẳng vào điều khiển thì tay giật. Cần một chuỗi lọc biến dòng số liệu thô thành một tư thế mượt, và <strong>biết nói "tôi không chắc"</strong>.</p>
+<h2 id="hinh-dung">21.5.2. Hình dung</h2>
+<p>Nghe nhiều nhân chứng kể về một vụ việc. Bước 1: xác định họ đang nói về cùng một người (gán ID). Bước 2: bỏ lời khai vô lý (ngoại lai). Bước 3: trung bình các lời còn lại, tin người mới kể hơn (lọc). Bước 4: nếu tất cả nhân chứng cùng kể khác đi, chính <strong>mình</strong> đã nhớ sai (khởi động lại).</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph one["Mỗi khung hình"]
+        direction LR
+        D["Detection&lt;br/&gt;hộp + lớp"] --&gt; T["Bám ID&lt;br/&gt;ByteTrack"] --&gt; M["Mask"] --&gt; Z["Độ sâu trong mask&lt;br/&gt;trung vị + MAD"] --&gt; P["Tâm + trục chính&lt;br/&gt;(PCA)"]
+    end
+    subgraph many["Qua nhiều khung hình"]
+        direction LR
+        SG["Chọn dấu trục&lt;br/&gt;theo khung trước"] --&gt; G{"χ² gate"}
+        G --&gt;|"trong ngưỡng"| K["Kalman&lt;br/&gt;trên (θ, p)"]
+        G --&gt;|"ngoài ngưỡng"| R["Đếm; quá 8 lần&lt;br/&gt;thì khởi động lại"]
+    end
+    subgraph out["Sang frame đế"]
+        direction LR
+        J["Góc khớp tại&lt;br/&gt;giờ CHỤP ảnh"] --&gt; O["T_bo + covariance"]
+    end
+    one --&gt; many --&gt; out</code></pre>
+<h2 id="giai-phau">21.5.3. Giải phẫu</h2>
+<p><strong>Bước 1: gán ID.</strong> Trước khi lọc phải chắc chắn đang lọc <strong>cùng một vật</strong>. Repo C dùng ByteTrack rồi thêm một lớp giữ khóa: ID đang khóa biến mất thì ID <strong>mới</strong> xuất hiện gần chỗ cũ được kế thừa, còn vật từng xuất hiện <strong>cùng lúc</strong> với vật đang khóa thì chắc chắn là vật khác và không được kế thừa (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/target_selector.py:31-39,67-77</code>). YOLO đổi lớp chai ↔ bình trên cùng một ID thì giữ lớp đầu tiên (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/yolo_tracker_node.py:169-173</code>).</p>
+<p><strong>Bước 2: độ sâu bền vững.</strong> Mask luôn tràn ra ngoài vật một chút, và ở rìa cảm biến độ sâu trộn lẫn vật với nền. Trung bình bị kéo đi rất xa, trung vị thì không. Độ lệch chuẩn cũng phải ước lượng bền vững, bằng MAD:</p>
+<div class="arithmatex">\[
+\text{MAD}=\operatorname{med}_i\lvert z_i-\operatorname{med}z\rvert,\qquad \hat\sigma=1.4826\,\text{MAD}
+\]</div>
+<p>Với phân phối Gauss, một nửa mẫu nằm trong <span class="arithmatex">\(\pm0.6745\sigma\)</span>, nên <span class="arithmatex">\(\text{MAD}=0.6745\sigma\)</span> và hệ số là <span class="arithmatex">\(1/0.6745=1.4826\)</span>. Giữ các điểm lệch dưới <span class="arithmatex">\(3\hat\sigma\)</span>.</p>
+<p>Camera độ sâu kiểu stereo có <span class="arithmatex">\(Z=fB/d\)</span>, <span class="arithmatex">\(B\)</span> là khoảng cách hai mắt (m), <span class="arithmatex">\(d\)</span> là độ lệch hai ảnh (px). Đạo hàm: <span class="arithmatex">\(\delta Z=\frac{Z^2}{fB}\,\delta d\)</span>. Sai số tăng theo <strong>bình phương</strong> khoảng cách.</p>
+<p><strong>Bước 3: tâm và trục.</strong> Đổi mỗi điểm ảnh thành <span class="arithmatex">\(\mathbf P_i=(xZ,yZ,Z)\)</span>. Trọng tâm <span class="arithmatex">\(\bar{\mathbf P}\)</span> là vị trí. Vector riêng của ma trận hiệp phương sai <span class="arithmatex">\(\sum(\mathbf P_i-\bar{\mathbf P})(\mathbf P_i-\bar{\mathbf P})^\top\)</span> là các trục: lớn nhất là trục dài, nhỏ nhất là pháp tuyến của mặt. Bản 2D trên ảnh chỉ cần momen: phương sai dọc hướng <span class="arithmatex">\(\theta\)</span> là</p>
+<div class="arithmatex">\[
+\mu_{20}\cos^2\theta+2\mu_{11}\sin\theta\cos\theta+\mu_{02}\sin^2\theta
+=\frac{\mu_{20}+\mu_{02}}2+\frac{\mu_{20}-\mu_{02}}2\cos2\theta+\mu_{11}\sin2\theta
+\]</div>
+<p>lớn nhất khi</p>
+<div class="arithmatex">\[
+\boxed{\ \theta=\tfrac12\operatorname{atan2}(2\mu_{11},\ \mu_{20}-\mu_{02})\ }
+\]</div>
+<p>Đây đúng là công thức của repo C (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/shape.py:18-23</code>). Tỉ lệ dài/rộng dưới 1.35 thì trả <code>nan</code>: quả cam không có trục dài, và thú nhận điều đó tốt hơn trả một góc ngẫu nhiên.</p>
+<p><strong>Bước 4: trục không có dấu.</strong> <span class="arithmatex">\(\mathbf x\)</span> và <span class="arithmatex">\(-\mathbf x\)</span> là cùng một trục. Trung bình 1° và 179° bằng 90° là sai hoàn toàn. Hai cách:</p>
+<ul>
+<li>3D: chọn dấu sao cho tích vô hướng với trục khung trước dương.</li>
+<li>2D: nhân đôi góc rồi trung bình trên vòng tròn, <span class="arithmatex">\(\bar\theta=\frac12\arg\sum e^{2i\theta_k}\)</span>. <span class="arithmatex">\(\big\lvert\frac1n\sum e^{2i\theta_k}\big\rvert\)</span> gần 1 là các phép đo đồng ý nhau. Repo C làm cách này (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:88-91</code>).</li>
+</ul>
+<p><strong>Bước 5: lọc trên <span class="arithmatex">\(SO(3)\times\mathbb R^3\)</span>.</strong> Vật đứng yên hoặc trôi chậm: mô hình bước ngẫu nhiên. Sai lệch viết bằng 6 số, đúng tinh thần <a href="../../bai/eskf/">ESKF</a>:</p>
+<div class="arithmatex">\[
+\mathbf e=\begin{bmatrix}\log(\mathbf R_{z}\hat{\mathbf R}^\top)\\ \mathbf p_z-\hat{\mathbf p}\end{bmatrix},\quad
+\mathbf P^-=\mathbf P+\mathbf Q\,\Delta t,\quad
+\mathbf S=\mathbf P^-+\mathbf R_n,\quad
+\mathbf G=\mathbf P^-\mathbf S^{-1}
+\]</div>
+<p><span class="arithmatex">\((\mathbf R_z,\mathbf p_z)\)</span> là phép đo, <span class="arithmatex">\((\hat{\mathbf R},\hat{\mathbf p})\)</span> là ước lượng, <span class="arithmatex">\(\mathbf R_n\)</span> là hiệp phương sai nhiễu đo, <span class="arithmatex">\(\mathbf Q\)</span> là phương sai trôi mỗi giây. Cập nhật <span class="arithmatex">\(\hat{\mathbf R}\leftarrow e^{[\mathbf G\mathbf e]_\theta}\hat{\mathbf R}\)</span>, <span class="arithmatex">\(\hat{\mathbf p}\leftarrow\hat{\mathbf p}+[\mathbf G\mathbf e]_p\)</span>, <span class="arithmatex">\(\mathbf P\leftarrow(\mathbf I-\mathbf G)\mathbf P^-\)</span>.</p>
+<p><strong>Bước 6: hệ số lọc ở trạng thái ổn định.</strong> Xét một trục, <span class="arithmatex">\(q=Q\Delta t\)</span>, <span class="arithmatex">\(r\)</span> là phương sai đo, <span class="arithmatex">\(\rho=q/r\)</span>. Ổn định nghĩa là <span class="arithmatex">\(P\)</span> lặp lại sau mỗi bước: <span class="arithmatex">\(P=(1-G)(P+q)\)</span> và <span class="arithmatex">\(G=(P+q)/(P+q+r)\)</span>. Từ hai điều này <span class="arithmatex">\(P=Gr\)</span>, suy ra <span class="arithmatex">\(G^2=\rho(1-G)\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\ G=\frac{-\rho+\sqrt{\rho^2+4\rho}}2\ },\qquad
+\frac{\sigma_{out}}{\sigma_{in}}=\sqrt{\frac{G}{2-G}},\qquad
+T_f\approx\frac{\Delta t}{G}
+\]</div>
+<p><span class="arithmatex">\(\sigma_{in},\sigma_{out}\)</span> là độ lệch chuẩn của nhiễu trước và sau lọc, <span class="arithmatex">\(T_f\)</span> (s) là hằng số thời gian: vật đổi chỗ thì ước lượng đi được 63 % quãng đường sau <span class="arithmatex">\(T_f\)</span>.</p>
+<p>Bộ lọc này chính là low-pass bậc một có hệ số <span class="arithmatex">\(G\)</span>, nhưng <span class="arithmatex">\(G\)</span> được <strong>suy ra</strong> từ nhiễu và tốc độ trôi, và tự lớn lên khi mất vài khung hình.</p>
+<p><strong>Bước 7: gate và khởi động lại.</strong> Khi mô hình đúng, <span class="arithmatex">\(\mathbf e^\top\mathbf S^{-1}\mathbf e\sim\chi^2_6\)</span> (<a href="../../bai/kalman/">bài 13.3</a>), 99 % dưới 16.8. Vượt thì bỏ. Nhưng nếu vật <strong>thật sự</strong> bị đẩy đi, mọi phép đo đúng đều bị bỏ mãi mãi. Vì vậy phải đếm: bỏ liên tiếp <span class="arithmatex">\(m\)</span> lần thì tin phép đo. Độ trễ phát hiện là <span class="arithmatex">\(m\,\Delta t\)</span>.</p>
+<p><strong>Bước 8: vật chuyển động.</strong> Mô hình đứng yên bám theo một vật chạy đều <span class="arithmatex">\(v\)</span> thì trễ bao nhiêu? Trước khi cập nhật, sai lệch bằng sai lệch cũ cộng quãng đường <span class="arithmatex">\(v\Delta t\)</span> vật vừa đi. Cập nhật giữ lại phần <span class="arithmatex">\((1-G)\)</span> của nó. Ở trạng thái ổn định <span class="arithmatex">\(\epsilon=(1-G)(\epsilon+v\Delta t)\)</span>, nên</p>
+<div class="arithmatex">\[
+\boxed{\ \epsilon=\frac{1-G}{G}\,v\,\Delta t\ }
+\]</div>
+<p><span class="arithmatex">\(\epsilon\)</span> (m) là khoảng vật luôn chạy trước ước lượng. Tăng <span class="arithmatex">\(G\)</span> thì hết trễ nhưng mất tác dụng lọc. Cách đúng là thêm vận tốc vào trạng thái, <span class="arithmatex">\(\mathbf x=(p,\dot p)\)</span> cho từng trục, theo <a href="../../bai/kalman/">bộ lọc Kalman ở bài 13.3</a>. Gia tốc là nhiễu trắng có mật độ <span class="arithmatex">\(q\)</span> (m²/s³). Trong khoảng <span class="arithmatex">\(\Delta t\)</span>, một cú giật tại thời điểm cách cuối khoảng <span class="arithmatex">\(s\)</span> giây cộng <span class="arithmatex">\(1\)</span> vào vận tốc và <span class="arithmatex">\(s\)</span> vào vị trí, nên</p>
+<div class="arithmatex">\[
+\mathbf F=\begin{bmatrix}1&amp;\Delta t\\0&amp;1\end{bmatrix},\qquad
+\mathbf Q=q\int_0^{\Delta t}\begin{bmatrix}s\\1\end{bmatrix}\begin{bmatrix}s&amp;1\end{bmatrix}ds=q\begin{bmatrix}\Delta t^3/3&amp;\Delta t^2/2\\ \Delta t^2/2&amp;\Delta t\end{bmatrix}
+\]</div>
+<p>Có vận tốc rồi thì bù luôn được trễ <span class="arithmatex">\(\tau\)</span> của ảnh: vị trí <strong>bây giờ</strong> là <span class="arithmatex">\(p+\tau\dot p\)</span>.</p>
+<p><strong>Bước 9: vật đối xứng.</strong> Hộp xoay 180° quanh trục dài vẫn là hộp đó. Hai pose khác nhau 180° nhưng phải coi là <strong>không</strong> sai lệch. Gọi <span class="arithmatex">\(\mathbf a\)</span> là trục đối xứng trong frame vật, <span class="arithmatex">\(N\)</span> là số lần lặp lại trong một vòng (hộp: 2, marker vuông không mã: 4). Trong <span class="arithmatex">\(N\)</span> cách ghi cùng một pose, lấy cách gần ước lượng nhất:</p>
+<div class="arithmatex">\[
+\mathbf e_\theta=\mathbf e^{(k^*)},\qquad \mathbf e^{(k)}=\log\big(\mathbf R_z\,e^{\frac{2\pi k}{N}[\mathbf a]_\times}\hat{\mathbf R}^\top\big),\qquad k^*=\arg\min_{0\le k&lt;N}\lVert\mathbf e^{(k)}\rVert
+\]</div>
+<p>Chai tròn có <span class="arithmatex">\(N=\infty\)</span>: góc quanh trục không quan sát được. Chỉ còn hướng của trục là có nghĩa. Lấy phép quay <strong>ngắn nhất</strong> đưa <span class="arithmatex">\(\hat{\mathbf p}=\hat{\mathbf R}\mathbf a\)</span> tới <span class="arithmatex">\(\mathbf p_z=\mathbf R_z\mathbf a\)</span>: trục <span class="arithmatex">\(\hat{\mathbf p}\times\mathbf p_z\)</span>, góc <span class="arithmatex">\(\operatorname{atan2}(\lVert\hat{\mathbf p}\times\mathbf p_z\rVert,\hat{\mathbf p}\cdot\mathbf p_z)\)</span>. Vector này luôn vuông góc với <span class="arithmatex">\(\hat{\mathbf p}\)</span> nên bộ lọc không bao giờ bị kéo quanh trục chai. Làm vậy thì khung bị lật được <strong>dùng</strong>, không bị gate vứt đi.</p>
+<p><strong>Bước 10: đúng giờ.</strong> Pose trong frame đế:</p>
+<div class="arithmatex">\[
+\mathbf T_{bo}(t_{img})=\mathbf T_{bg}(\mathbf q(t_{img}))\,\mathbf X\,\mathbf T_{co}(t_{img})
+\]</div>
+<p><span class="arithmatex">\(t_{img}\)</span> là giờ <strong>chụp</strong>. Nếu dùng góc khớp lúc nhận được kết quả, muộn hơn <span class="arithmatex">\(\tau\)</span>, camera quay với <span class="arithmatex">\(\omega\)</span> thì vật bị đặt sai <span class="arithmatex">\(\omega\tau\cdot d\)</span> với <span class="arithmatex">\(d\)</span> là khoảng cách từ trục quay tới vật. Repo C ghi giờ <strong>nhận</strong> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:190</code>) và dùng góc khớp mới nhất (dòng 236), dù header của ảnh đã được giữ nguyên qua node nhận dạng (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/yolo_tracker_node.py:187-192</code>). Với IBVS chạy chậm thì chấp nhận được; với pose 6D dùng để gắp thì nên tra TF tại <code>header.stamp</code> (<a href="../../bai/tf2/">bài 5.2</a>) <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</p>
+<h2 id="ma-gia-va-code">21.5.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-20-1"><a href="#__codelineno-20-1" id="__codelineno-20-1" name="__codelineno-20-1"></a>với mỗi ảnh (giờ chụp t):
+</span><span id="__span-20-2"><a href="#__codelineno-20-2" id="__codelineno-20-2" name="__codelineno-20-2"></a>    vật = detection có ID đang khóa ; không thấy: giữ pose cũ, tăng covariance, quá hạn thì báo mất
+</span><span id="__span-20-3"><a href="#__codelineno-20-3" id="__codelineno-20-3" name="__codelineno-20-3"></a>    mask -&gt; co lại 2 px -&gt; bỏ độ sâu 0 -&gt; lọc 3 sigma quanh trung vị
+</span><span id="__span-20-4"><a href="#__codelineno-20-4" id="__codelineno-20-4" name="__codelineno-20-4"></a>    tâm, trục = trung bình, vector riêng ; dấu trục theo khung trước
+</span><span id="__span-20-5"><a href="#__codelineno-20-5" id="__codelineno-20-5" name="__codelineno-20-5"></a>    e = (log(R_đo R^T), p_đo - p) ; S = P + Q dt + R
+</span><span id="__span-20-6"><a href="#__codelineno-20-6" id="__codelineno-20-6" name="__codelineno-20-6"></a>    e' S^-1 e &gt; 16.8 : bỏ, đếm ; đếm = 8 : khởi động lại từ phép đo
+</span><span id="__span-20-7"><a href="#__codelineno-20-7" id="__codelineno-20-7" name="__codelineno-20-7"></a>    ngược lại : cập nhật Kalman
+</span><span id="__span-20-8"><a href="#__codelineno-20-8" id="__codelineno-20-8" name="__codelineno-20-8"></a>    phát T_bg(q tại t) X T_co kèm covariance và stamp = t
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="4:3"><input checked="checked" id="__tabbed_4_1" name="__tabbed_4" type="radio"/><input id="__tabbed_4_2" name="__tabbed_4" type="radio"/><input id="__tabbed_4_3" name="__tabbed_4" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_4_1">Mask + depth → pose</label><label for="__tabbed_4_2">Bộ lọc pose</label><label for="__tabbed_4_3">Vật chuyển động, vật đối xứng</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/perception_microros.py</span>
+<pre><span></span><code><span id="__span-21-1"><a href="#__codelineno-21-1" id="__codelineno-21-1" name="__codelineno-21-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">depth_pose</span><span class="p">(</span><span class="n">mask</span><span class="p">,</span> <span class="n">depth</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">previous</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">shrink</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
+</span><span id="__span-21-2"><a href="#__codelineno-21-2" id="__codelineno-21-2" name="__codelineno-21-2"></a><span class="w">    </span><span class="sd">"""Mask + depth image -&gt; pose of an elongated object: robust centre and principal axes."""</span>
+</span><span id="__span-21-3"><a href="#__codelineno-21-3" id="__codelineno-21-3" name="__codelineno-21-3"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">mask</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+</span><span id="__span-21-4"><a href="#__codelineno-21-4" id="__codelineno-21-4" name="__codelineno-21-4"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">shrink</span><span class="p">):</span>                                     <span class="c1"># drop the rim: mixed foreground / background depth</span>
+</span><span id="__span-21-5"><a href="#__codelineno-21-5" id="__codelineno-21-5" name="__codelineno-21-5"></a>        <span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&amp;=</span> <span class="n">m</span><span class="p">[:</span><span class="o">-</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&amp;</span> <span class="n">m</span><span class="p">[</span><span class="mi">2</span><span class="p">:,</span> <span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">&amp;</span> <span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="p">:</span><span class="o">-</span><span class="mi">2</span><span class="p">]</span> <span class="o">&amp;</span> <span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">:</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">:]</span>
+</span><span id="__span-21-6"><a href="#__codelineno-21-6" id="__codelineno-21-6" name="__codelineno-21-6"></a>    <span class="n">v</span><span class="p">,</span> <span class="n">u</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">m</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">depth</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">))</span>
+</span><span id="__span-21-7"><a href="#__codelineno-21-7" id="__codelineno-21-7" name="__codelineno-21-7"></a>    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">u</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">30</span><span class="p">:</span>
+</span><span id="__span-21-8"><a href="#__codelineno-21-8" id="__codelineno-21-8" name="__codelineno-21-8"></a>        <span class="k">return</span> <span class="kc">None</span>
+</span><span id="__span-21-9"><a href="#__codelineno-21-9" id="__codelineno-21-9" name="__codelineno-21-9"></a>    <span class="n">z</span> <span class="o">=</span> <span class="n">depth</span><span class="p">[</span><span class="n">v</span><span class="p">,</span> <span class="n">u</span><span class="p">]</span>
+</span><span id="__span-21-10"><a href="#__codelineno-21-10" id="__codelineno-21-10" name="__codelineno-21-10"></a>    <span class="n">med</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">median</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
+</span><span id="__span-21-11"><a href="#__codelineno-21-11" id="__codelineno-21-11" name="__codelineno-21-11"></a>    <span class="n">keep</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">z</span> <span class="o">-</span> <span class="n">med</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">3</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.4826</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">median</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">z</span> <span class="o">-</span> <span class="n">med</span><span class="p">)),</span> <span class="mf">0.002</span><span class="p">)</span>         <span class="c1"># median, MAD</span>
+</span><span id="__span-21-12"><a href="#__codelineno-21-12" id="__codelineno-21-12" name="__codelineno-21-12"></a>    <span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="n">u</span><span class="p">[</span><span class="n">keep</span><span class="p">],</span> <span class="n">v</span><span class="p">[</span><span class="n">keep</span><span class="p">],</span> <span class="n">z</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span>
+</span><span id="__span-21-13"><a href="#__codelineno-21-13" id="__codelineno-21-13" name="__codelineno-21-13"></a>    <span class="n">P</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([(</span><span class="n">u</span> <span class="o">-</span> <span class="n">K</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span> <span class="o">/</span> <span class="n">K</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">z</span><span class="p">,</span> <span class="p">(</span><span class="n">v</span> <span class="o">-</span> <span class="n">K</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">])</span> <span class="o">/</span> <span class="n">K</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">z</span><span class="p">,</span> <span class="n">z</span><span class="p">])</span>
+</span><span id="__span-21-14"><a href="#__codelineno-21-14" id="__codelineno-21-14" name="__codelineno-21-14"></a>    <span class="n">c</span> <span class="o">=</span> <span class="n">P</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-21-15"><a href="#__codelineno-21-15" id="__codelineno-21-15" name="__codelineno-21-15"></a>    <span class="n">axes</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">svd</span><span class="p">(</span><span class="n">P</span> <span class="o">-</span> <span class="n">c</span><span class="p">,</span> <span class="n">full_matrices</span><span class="o">=</span><span class="kc">False</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span>
+</span><span id="__span-21-16"><a href="#__codelineno-21-16" id="__codelineno-21-16" name="__codelineno-21-16"></a>    <span class="n">x</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">axes</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span>
+</span><span id="__span-21-17"><a href="#__codelineno-21-17" id="__codelineno-21-17" name="__codelineno-21-17"></a>    <span class="n">n</span> <span class="o">=</span> <span class="o">-</span><span class="n">n</span> <span class="k">if</span> <span class="n">n</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">n</span>                                   <span class="c1"># normal looks at the camera</span>
+</span><span id="__span-21-18"><a href="#__codelineno-21-18" id="__codelineno-21-18" name="__codelineno-21-18"></a>    <span class="k">if</span> <span class="p">(</span><span class="n">x</span> <span class="o">@</span> <span class="n">previous</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">previous</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-21-19"><a href="#__codelineno-21-19" id="__codelineno-21-19" name="__codelineno-21-19"></a>        <span class="n">x</span> <span class="o">=</span> <span class="o">-</span><span class="n">x</span>                                                  <span class="c1"># the long axis has no sign: keep the last one</span>
+</span><span id="__span-21-20"><a href="#__codelineno-21-20" id="__codelineno-21-20" name="__codelineno-21-20"></a>    <span class="k">return</span> <span class="n">make</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">n</span><span class="p">]),</span> <span class="n">c</span><span class="p">)</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/perception_microros.py</span>
+<pre><span></span><code><span id="__span-22-1"><a href="#__codelineno-22-1" id="__codelineno-22-1" name="__codelineno-22-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">PoseFilter</span><span class="p">:</span>
+</span><span id="__span-22-2"><a href="#__codelineno-22-2" id="__codelineno-22-2" name="__codelineno-22-2"></a><span class="w">    </span><span class="sd">"""Constant-pose Kalman filter on (rotation vector, position) with a chi-square gate and a reset."""</span>
+</span><span id="__span-22-3"><a href="#__codelineno-22-3" id="__codelineno-22-3" name="__codelineno-22-3"></a>
+</span><span id="__span-22-4"><a href="#__codelineno-22-4" id="__codelineno-22-4" name="__codelineno-22-4"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sigma_rot</span><span class="p">,</span> <span class="n">sigma_pos</span><span class="p">,</span> <span class="n">drift_rot</span><span class="o">=</span><span class="mf">0.02</span><span class="p">,</span> <span class="n">drift_pos</span><span class="o">=</span><span class="mf">0.005</span><span class="p">,</span> <span class="n">gate</span><span class="o">=</span><span class="mf">16.8</span><span class="p">,</span> <span class="n">max_reject</span><span class="o">=</span><span class="mi">8</span><span class="p">):</span>
+</span><span id="__span-22-5"><a href="#__codelineno-22-5" id="__codelineno-22-5" name="__codelineno-22-5"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">R</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="n">sigma_rot</span> <span class="o">**</span> <span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span> <span class="o">+</span> <span class="p">[</span><span class="n">sigma_pos</span> <span class="o">**</span> <span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-22-6"><a href="#__codelineno-22-6" id="__codelineno-22-6" name="__codelineno-22-6"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">drift_rot</span> <span class="o">**</span> <span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span> <span class="o">+</span> <span class="p">[</span><span class="n">drift_pos</span> <span class="o">**</span> <span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span><span class="p">)</span>       <span class="c1"># allowed random walk per second</span>
+</span><span id="__span-22-7"><a href="#__codelineno-22-7" id="__codelineno-22-7" name="__codelineno-22-7"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">gate</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_reject</span> <span class="o">=</span> <span class="n">gate</span><span class="p">,</span> <span class="n">max_reject</span>
+</span><span id="__span-22-8"><a href="#__codelineno-22-8" id="__codelineno-22-8" name="__codelineno-22-8"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">rejected</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">0</span>
+</span><span id="__span-22-9"><a href="#__codelineno-22-9" id="__codelineno-22-9" name="__codelineno-22-9"></a>
+</span><span id="__span-22-10"><a href="#__codelineno-22-10" id="__codelineno-22-10" name="__codelineno-22-10"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">T_meas</span><span class="p">,</span> <span class="n">stamp</span><span class="p">):</span>
+</span><span id="__span-22-11"><a href="#__codelineno-22-11" id="__codelineno-22-11" name="__codelineno-22-11"></a><span class="w">        </span><span class="sd">"""stamp: capture time of the image, not the time the result arrived. Returns (pose, accepted)."""</span>
+</span><span id="__span-22-12"><a href="#__codelineno-22-12" id="__codelineno-22-12" name="__codelineno-22-12"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-22-13"><a href="#__codelineno-22-13" id="__codelineno-22-13" name="__codelineno-22-13"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">rejected</span> <span class="o">=</span> <span class="n">T_meas</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="bp">self</span><span class="o">.</span><span class="n">R</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">stamp</span><span class="p">,</span> <span class="mi">0</span>
+</span><span id="__span-22-14"><a href="#__codelineno-22-14" id="__codelineno-22-14" name="__codelineno-22-14"></a>            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="kc">True</span>
+</span><span id="__span-22-15"><a href="#__codelineno-22-15" id="__codelineno-22-15" name="__codelineno-22-15"></a>        <span class="n">P</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">q</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="n">stamp</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span>
+</span><span id="__span-22-16"><a href="#__codelineno-22-16" id="__codelineno-22-16" name="__codelineno-22-16"></a>        <span class="n">e</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">r_</span><span class="p">[</span><span class="n">rot_log</span><span class="p">(</span><span class="n">T_meas</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span><span class="o">.</span><span class="n">T</span><span class="p">),</span> <span class="n">T_meas</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]]</span>
+</span><span id="__span-22-17"><a href="#__codelineno-22-17" id="__codelineno-22-17" name="__codelineno-22-17"></a>        <span class="n">S</span> <span class="o">=</span> <span class="n">P</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">R</span>
+</span><span id="__span-22-18"><a href="#__codelineno-22-18" id="__codelineno-22-18" name="__codelineno-22-18"></a>        <span class="k">if</span> <span class="n">e</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">e</span><span class="p">)</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">gate</span><span class="p">:</span>               <span class="c1"># 16.8: 99 % of chi-square with 6 dof</span>
+</span><span id="__span-22-19"><a href="#__codelineno-22-19" id="__codelineno-22-19" name="__codelineno-22-19"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">rejected</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-22-20"><a href="#__codelineno-22-20" id="__codelineno-22-20" name="__codelineno-22-20"></a>            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">rejected</span> <span class="o">&gt;=</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_reject</span><span class="p">:</span>                <span class="c1"># the object really moved: start again</span>
+</span><span id="__span-22-21"><a href="#__codelineno-22-21" id="__codelineno-22-21" name="__codelineno-22-21"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">T</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="__span-22-22"><a href="#__codelineno-22-22" id="__codelineno-22-22" name="__codelineno-22-22"></a>                <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">T_meas</span><span class="p">,</span> <span class="n">stamp</span><span class="p">)</span>
+</span><span id="__span-22-23"><a href="#__codelineno-22-23" id="__codelineno-22-23" name="__codelineno-22-23"></a>            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="kc">False</span>
+</span><span id="__span-22-24"><a href="#__codelineno-22-24" id="__codelineno-22-24" name="__codelineno-22-24"></a>        <span class="n">G</span> <span class="o">=</span> <span class="n">P</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">S</span><span class="p">)</span>
+</span><span id="__span-22-25"><a href="#__codelineno-22-25" id="__codelineno-22-25" name="__codelineno-22-25"></a>        <span class="n">d</span> <span class="o">=</span> <span class="n">G</span> <span class="o">@</span> <span class="n">e</span>
+</span><span id="__span-22-26"><a href="#__codelineno-22-26" id="__codelineno-22-26" name="__codelineno-22-26"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">T</span> <span class="o">=</span> <span class="n">make</span><span class="p">(</span><span class="n">rot_exp</span><span class="p">(</span><span class="n">d</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">],</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">+</span> <span class="n">d</span><span class="p">[</span><span class="mi">3</span><span class="p">:])</span>
+</span><span id="__span-22-27"><a href="#__codelineno-22-27" id="__codelineno-22-27" name="__codelineno-22-27"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">P</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">rejected</span> <span class="o">=</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span> <span class="o">-</span> <span class="n">G</span><span class="p">)</span> <span class="o">@</span> <span class="n">P</span><span class="p">,</span> <span class="n">stamp</span><span class="p">,</span> <span class="mi">0</span>
+</span><span id="__span-22-28"><a href="#__codelineno-22-28" id="__codelineno-22-28" name="__codelineno-22-28"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="kc">True</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/perception_microros.py</span>
+<pre><span></span><code><span id="__span-23-1"><a href="#__codelineno-23-1" id="__codelineno-23-1" name="__codelineno-23-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">symmetric_residual</span><span class="p">(</span><span class="n">R_meas</span><span class="p">,</span> <span class="n">R_hat</span><span class="p">,</span> <span class="n">axis</span><span class="p">,</span> <span class="n">folds</span><span class="o">=</span><span class="mi">0</span><span class="p">):</span>
+</span><span id="__span-23-2"><a href="#__codelineno-23-2" id="__codelineno-23-2" name="__codelineno-23-2"></a><span class="w">    </span><span class="sd">"""Rotation residual for an object that looks the same after a turn about its own `axis`.</span>
+</span><span id="__span-23-3"><a href="#__codelineno-23-3" id="__codelineno-23-3" name="__codelineno-23-3"></a>
+</span><span id="__span-23-4"><a href="#__codelineno-23-4" id="__codelineno-23-4" name="__codelineno-23-4"></a><span class="sd">    folds = 0: any turn (bottle, orange on a stick); folds = 2: half a turn (box); 4: quarter (square marker without id)."""</span>
+</span><span id="__span-23-5"><a href="#__codelineno-23-5" id="__codelineno-23-5" name="__codelineno-23-5"></a>    <span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">axis</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>
+</span><span id="__span-23-6"><a href="#__codelineno-23-6" id="__codelineno-23-6" name="__codelineno-23-6"></a>    <span class="k">if</span> <span class="n">folds</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>                                              <span class="c1"># shortest rotation that brings the two axes together</span>
+</span><span id="__span-23-7"><a href="#__codelineno-23-7" id="__codelineno-23-7" name="__codelineno-23-7"></a>        <span class="n">p</span><span class="p">,</span> <span class="n">q</span> <span class="o">=</span> <span class="n">R_hat</span> <span class="o">@</span> <span class="n">a</span><span class="p">,</span> <span class="n">R_meas</span> <span class="o">@</span> <span class="n">a</span>
+</span><span id="__span-23-8"><a href="#__codelineno-23-8" id="__codelineno-23-8" name="__codelineno-23-8"></a>        <span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">)</span>
+</span><span id="__span-23-9"><a href="#__codelineno-23-9" id="__codelineno-23-9" name="__codelineno-23-9"></a>        <span class="n">n</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+</span><span id="__span-23-10"><a href="#__codelineno-23-10" id="__codelineno-23-10" name="__codelineno-23-10"></a>        <span class="k">return</span> <span class="n">c</span> <span class="o">*</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">atan2</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">p</span> <span class="o">@</span> <span class="n">q</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span><span class="p">)</span> <span class="k">if</span> <span class="n">n</span> <span class="o">&gt;</span> <span class="mf">1e-12</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-23-11"><a href="#__codelineno-23-11" id="__codelineno-23-11" name="__codelineno-23-11"></a>    <span class="n">all_e</span> <span class="o">=</span> <span class="p">[</span><span class="n">rot_log</span><span class="p">(</span><span class="n">R_meas</span> <span class="o">@</span> <span class="n">rot_exp</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">k</span> <span class="o">/</span> <span class="n">folds</span> <span class="o">*</span> <span class="n">a</span><span class="p">)</span> <span class="o">@</span> <span class="n">R_hat</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">folds</span><span class="p">)]</span>
+</span><span id="__span-23-12"><a href="#__codelineno-23-12" id="__codelineno-23-12" name="__codelineno-23-12"></a>    <span class="k">return</span> <span class="nb">min</span><span class="p">(</span><span class="n">all_e</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">)</span>
+</span><span id="__span-23-13"><a href="#__codelineno-23-13" id="__codelineno-23-13" name="__codelineno-23-13"></a>
+</span><span id="__span-23-14"><a href="#__codelineno-23-14" id="__codelineno-23-14" name="__codelineno-23-14"></a>
+</span><span id="__span-23-15"><a href="#__codelineno-23-15" id="__codelineno-23-15" name="__codelineno-23-15"></a><span class="k">class</span><span class="w"> </span><span class="nc">MovingPoint</span><span class="p">:</span>
+</span><span id="__span-23-16"><a href="#__codelineno-23-16" id="__codelineno-23-16" name="__codelineno-23-16"></a><span class="w">    </span><span class="sd">"""Kalman filter for a moving object: position and velocity, driven by white acceleration of density q."""</span>
+</span><span id="__span-23-17"><a href="#__codelineno-23-17" id="__codelineno-23-17" name="__codelineno-23-17"></a>
+</span><span id="__span-23-18"><a href="#__codelineno-23-18" id="__codelineno-23-18" name="__codelineno-23-18"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sigma</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">p0</span><span class="p">,</span> <span class="n">stamp</span><span class="p">):</span>
+</span><span id="__span-23-19"><a href="#__codelineno-23-19" id="__codelineno-23-19" name="__codelineno-23-19"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">r</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">q</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">=</span> <span class="n">sigma</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">stamp</span>
+</span><span id="__span-23-20"><a href="#__codelineno-23-20" id="__codelineno-23-20" name="__codelineno-23-20"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">p0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">)]),</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="n">sigma</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">])</span>            <span class="c1"># rows: position, velocity</span>
+</span><span id="__span-23-21"><a href="#__codelineno-23-21" id="__codelineno-23-21" name="__codelineno-23-21"></a>
+</span><span id="__span-23-22"><a href="#__codelineno-23-22" id="__codelineno-23-22" name="__codelineno-23-22"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">stamp</span><span class="p">):</span>
+</span><span id="__span-23-23"><a href="#__codelineno-23-23" id="__codelineno-23-23" name="__codelineno-23-23"></a>        <span class="n">dt</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">=</span> <span class="n">stamp</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">t</span><span class="p">,</span> <span class="n">stamp</span>
+</span><span id="__span-23-24"><a href="#__codelineno-23-24" id="__codelineno-23-24" name="__codelineno-23-24"></a>        <span class="n">F</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">1</span><span class="p">,</span> <span class="n">dt</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]])</span>
+</span><span id="__span-23-25"><a href="#__codelineno-23-25" id="__codelineno-23-25" name="__codelineno-23-25"></a>        <span class="n">Q</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">q</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">dt</span> <span class="o">**</span> <span class="mi">3</span> <span class="o">/</span> <span class="mi">3</span><span class="p">,</span> <span class="n">dt</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="n">dt</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">dt</span><span class="p">]])</span>
+</span><span id="__span-23-26"><a href="#__codelineno-23-26" id="__codelineno-23-26" name="__codelineno-23-26"></a>        <span class="n">x</span><span class="p">,</span> <span class="n">P</span> <span class="o">=</span> <span class="n">F</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="n">F</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">@</span> <span class="n">F</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">Q</span>
+</span><span id="__span-23-27"><a href="#__codelineno-23-27" id="__codelineno-23-27" name="__codelineno-23-27"></a>        <span class="n">G</span> <span class="o">=</span> <span class="n">P</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="p">(</span><span class="n">P</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">r</span><span class="p">)</span>                        <span class="c1"># same gain for x, y and z</span>
+</span><span id="__span-23-28"><a href="#__codelineno-23-28" id="__codelineno-23-28" name="__codelineno-23-28"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">p</span> <span class="o">-</span> <span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">P</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">P</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+</span><span id="__span-23-29"><a href="#__codelineno-23-29" id="__codelineno-23-29" name="__codelineno-23-29"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-23-30"><a href="#__codelineno-23-30" id="__codelineno-23-30" name="__codelineno-23-30"></a>
+</span><span id="__span-23-31"><a href="#__codelineno-23-31" id="__codelineno-23-31" name="__codelineno-23-31"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">ahead</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">delay</span><span class="p">):</span>
+</span><span id="__span-23-32"><a href="#__codelineno-23-32" id="__codelineno-23-32" name="__codelineno-23-32"></a><span class="w">        </span><span class="sd">"""Where the object is now, when the image is `delay` seconds old."""</span>
+</span><span id="__span-23-33"><a href="#__codelineno-23-33" id="__codelineno-23-33" name="__codelineno-23-33"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">delay</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">x</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Độ phức tạp.</strong> Mask có <span class="arithmatex">\(n\)</span> px: PCA <span class="arithmatex">\(O(n)\)</span>, trung vị <span class="arithmatex">\(O(n)\)</span> đến <span class="arithmatex">\(O(n\log n)\)</span>. Bộ lọc <span class="arithmatex">\(O(1)\)</span>.</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Giá trị dùng</th>
+<th>Khi tăng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sigma_rot</code>, <code>sigma_pos</code></td>
+<td>2°, 4 mm (đo khi vật đứng yên)</td>
+<td>Mượt hơn, gate rộng hơn</td>
+</tr>
+<tr>
+<td><code>drift_rot</code>, <code>drift_pos</code></td>
+<td>0.02 rad/√s, 5 mm/√s</td>
+<td>Bám nhanh hơn, nhiễu hơn</td>
+</tr>
+<tr>
+<td><code>gate</code></td>
+<td>16.8 (<span class="arithmatex">\(\chi^2_6\)</span>, 99 %)</td>
+<td>Nhận nhiều hơn, cả ngoại lai</td>
+</tr>
+<tr>
+<td><code>max_reject</code></td>
+<td>8 khung</td>
+<td>Chịu được chuỗi sai dài hơn, phản ứng chậm hơn</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Điều kiện thất bại</strong>: vật đối xứng mà vẫn dùng sai lệch thường (dùng <code>symmetric_residual</code> của bước 9); vật chạy nhanh hơn mức trôi đã khai (dùng <code>MovingPoint</code> của bước 8); vật bóng hoặc trong suốt làm mất độ sâu; ngoại lai <strong>nhất quán</strong> hơn <span class="arithmatex">\(m\)</span> khung liền (bám nhầm vật).</p>
+<h2 id="vi-du-so">21.5.5. Ví dụ số</h2>
+<p><strong>Mask + depth</strong>, hộp 100×40 mm ở 0.35 m, nền ở 0.60 m, nhiễu độ sâu 3 mm, trung vị 20 lần:</p>
+<table>
+<thead>
+<tr>
+<th>Cách</th>
+<th>Sai tâm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Trung bình mọi độ sâu trong mask</td>
+<td>23.9 mm</td>
+</tr>
+<tr>
+<td>Trung vị + MAD</td>
+<td><strong>1.4 mm</strong> (pháp tuyến lệch 1.8°)</td>
+</tr>
+</tbody>
+</table>
+<p>Khoảng một phần tám số điểm (ở rìa) bị trộn nền là đủ để trung bình sai 24 mm.</p>
+<p><strong>Tính hệ số lọc</strong> cho vị trí, <span class="arithmatex">\(\Delta t=1/30\)</span> s: <span class="arithmatex">\(q=0.005^2/30=8.33\cdot10^{-7}\)</span>, <span class="arithmatex">\(r=0.004^2=1.6\cdot10^{-5}\)</span>, <span class="arithmatex">\(\rho=0.0521\)</span>.</p>
+<div class="arithmatex">\[
+G=\frac{-0.0521+\sqrt{0.00271+0.2083}}2=0.204,\qquad
+\sqrt{\frac{0.204}{1.796}}=0.337
+\]</div>
+<p>Nhiễu giảm còn 34 %, hằng số thời gian <span class="arithmatex">\(0.033/0.204=0.16\)</span> s.</p>
+<p><strong>Chạy 20 chuỗi 10 s</strong>, nhiễu 2° và 4 mm mỗi trục, 5 % khung bị lật trục 180°, 3 % khung sai hẳn:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Trung vị</th>
+<th>Tệ nhất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thô</td>
+<td>3.27°, 6.24 mm</td>
+<td>180°, 380 mm</td>
+</tr>
+<tr>
+<td>Low-pass hệ số 0.1 (chỉ vị trí)</td>
+<td>2.38 mm</td>
+<td>49.9 mm</td>
+</tr>
+<tr>
+<td>Kalman + gate</td>
+<td>0.73°, 2.09 mm</td>
+<td><strong>2.0°, 6.4 mm</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Tỉ số đo được <span class="arithmatex">\(2.09/6.24=0.335\)</span>, khớp với 0.337 tính ở trên. Low-pass có trung vị tương đương nhưng một khung sai hẳn vẫn kéo nó đi 5 cm: lọc không thay được loại ngoại lai.</p>
+<p><strong>Vật trên băng tải</strong>, 30 Hz, nhiễu 4 mm mỗi trục, 20 chuỗi 10 s, sai số dọc băng tải:</p>
+<table>
+<thead>
+<tr>
+<th>Tốc độ</th>
+<th>Trễ của mô hình đứng yên (công thức)</th>
+<th>Khung bị gate bỏ</th>
+<th>rms, đứng yên</th>
+<th>rms, có vận tốc</th>
+<th>rms so với vị trí bây giờ, ảnh cũ 60 ms: đứng yên / có vận tốc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.02 m/s</td>
+<td>2.6 mm (2.6)</td>
+<td>1 %</td>
+<td>3.0 mm</td>
+<td>1.6 mm</td>
+<td>4.1 / 1.9 mm</td>
+</tr>
+<tr>
+<td>0.10 m/s</td>
+<td>14.8 mm (13.0)</td>
+<td><strong>46 %</strong></td>
+<td>18.6 mm</td>
+<td>1.6 mm</td>
+<td>23.6 / 1.9 mm</td>
+</tr>
+<tr>
+<td>0.30 m/s</td>
+<td>37.0 mm (39.1)</td>
+<td><strong>72 %</strong></td>
+<td>45.6 mm</td>
+<td>1.6 mm</td>
+<td>61.1 / 1.9 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Tính tay dòng 2 với <span class="arithmatex">\(G=0.204\)</span>: <span class="arithmatex">\(\frac{0.796}{0.204}\cdot0.1\cdot0.0333=13.0\)</span> mm. Trễ thật lệch khỏi công thức vì gate bắt đầu loại phép đo đúng rồi khởi động lại liên tục: bộ lọc nói rằng mô hình của nó sai. Tỉ lệ bị bỏ tăng cao mà vật vẫn được nhìn rõ là dấu hiệu cần thêm vận tốc.</p>
+<p><strong>Vật đối xứng</strong>, pose thật lệch 1°: hộp bị lật cho sai lệch thường 180°, sai lệch có đối xứng 1.00°. Marker xoay một phần tư vòng: 90° và 1.00°. Chai xoay 73° quanh trục: 73° và 1.00°.</p>
+<p><strong>Đẩy vật đi 5 cm</strong>: bộ lọc về trong 10 mm sau 0.23 s (trung vị), chậm nhất 0.50 s. Con số 0.23 s chính là 8 khung bị bỏ.</p>
+<p><strong>Giờ chụp.</strong> Khớp quay 0.4 rad/s (<code>max_joint_vel</code> của repo C, <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:10</code>), trễ 0.1 s (giả định), vật cách trục 0.25 m: lệch <span class="arithmatex">\(0.4\cdot0.1\cdot0.25=10\)</span> mm.</p>
+<h2 id="bay-hay-gap">21.5.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Lọc quaternion từng thành phần.</strong> <span class="arithmatex">\(q\)</span> và <span class="arithmatex">\(-q\)</span> là cùng một phép quay, trung bình ra gần 0. Lọc trên vector quay của <strong>sai lệch</strong> như ở đây.</li>
+<li><strong>Lọc hai lần.</strong> Low-pass pose, rồi low-pass lệnh, rồi Servo lọc nữa: trễ cộng dồn và <span class="arithmatex">\(\lambda\)</span> phải hạ theo <a href="../../bai/dieu-khien-theo-anh/">bài 21.4</a>.</li>
+<li><strong>Gate mà không có lối thoát.</strong> Xem bước 7. Luôn đếm số lần bỏ liên tiếp.</li>
+<li><strong>Đưa pose đã lọc cho một bộ lọc khác.</strong> Nhiễu đầu ra tương quan theo thời gian, bộ lọc sau sẽ quá tự tin.</li>
+<li><strong>Xếp hàng ảnh.</strong> Xử lý mọi khung khi máy không kịp thì trễ tăng dần. Repo C chỉ giữ khung mới nhất (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/yolo_tracker_node.py:139-145</code>).</li>
+</ul>
+<h2 id="tu-kiem-tra">21.5.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Hai phép đo góc trục dài: 5° và 175°. Trung bình đúng là bao nhiêu?</summary>
+<p>Nhân đôi: 10° và 350°, trung bình trên vòng tròn là 0°, chia đôi còn 0°. Trung bình thường cho 90°, vuông góc với sự thật.</p>
+</details>
+<details>
+<summary>2. Camera tụt từ 30 xuống 10 Hz. Hệ số Kalman G tăng hay giảm?</summary>
+<p>Tăng: <span class="arithmatex">\(q=Q\Delta t\)</span> lớn gấp 3, <span class="arithmatex">\(\rho=0.156\)</span>, <span class="arithmatex">\(G=0.324\)</span>. Mỗi phép đo được tin nhiều hơn vì thời gian để vật trôi dài hơn. Low-pass hệ số cố định không tự làm được điều này.</p>
+</details>
+<details>
+<summary>3. Vì sao không đặt max_reject = 1 để phản ứng nhanh?</summary>
+<p>Khi đó mỗi khung sai hẳn đều khởi động lại bộ lọc về đúng giá trị sai. Gate mất tác dụng.</p>
+</details>
+

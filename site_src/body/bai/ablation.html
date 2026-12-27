@@ -1,0 +1,232 @@
+<h1>32.7. Thêm từng phần thì được bao nhiêu, và thứ tự làm</h1>
+<h2 id="ablation">32.7.1. Thêm từng phần một thì được bao nhiêu (ablation)</h2>
+<p><strong>Tại sao cần.</strong> Bật tất cả cùng lúc rồi thấy tốt hơn thì không biết cái nào có ích. Ablation cộng từng thứ một.</p>
+<p><strong>Cách đo.</strong> Vòng kín: controller chỉ thấy pose ước lượng, sai odometry thì xe thật đi sai. Không có LiDAR sửa <code>map → odom</code>, để lộ đúng phần odometry. Đường 13.8 m, 6 seed nhiễu cảm biến. Metric theo <a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/docs/scripts/bench_metrics.py"><code>bench_metrics.py</code></a>: ATE, RPE mỗi mét (ước lượng so với thật), RMS lệch đường (thật so với đường đặt), sai số tại đích.</p>
+<p><strong>Nền bình thường:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>ATE (mm)</th>
+<th>RPE 1 m (mm)</th>
+<th>Lệch đường RMS (mm)</th>
+<th>Lớn nhất (mm)</th>
+<th>Tại đích (mm)</th>
+<th>Thời gian (s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline: Euler, <span class="arithmatex">\(L\)</span> hình học, RPP</td>
+<td>2764</td>
+<td>164</td>
+<td>1958</td>
+<td>3764</td>
+<td>3767</td>
+<td>46.0</td>
+</tr>
+<tr>
+<td>Baseline + một hằng số <span class="arithmatex">\(\chi\)</span></td>
+<td>62</td>
+<td>26</td>
+<td>51</td>
+<td>111</td>
+<td>94</td>
+<td>46.0</td>
+</tr>
+<tr>
+<td>+ RK2, gyro</td>
+<td>37 ± 5</td>
+<td>22</td>
+<td>32 ± 2</td>
+<td>86</td>
+<td>90</td>
+<td>50.7</td>
+</tr>
+<tr>
+<td>+ Slip ICR</td>
+<td><strong>12 ± 9</strong></td>
+<td>2</td>
+<td>24 ± 3</td>
+<td>58</td>
+<td>89</td>
+<td>46.8</td>
+</tr>
+<tr>
+<td>+ EKF thích nghi</td>
+<td>11 ± 8</td>
+<td>2</td>
+<td>24 ± 3</td>
+<td>57</td>
+<td>85</td>
+<td>46.8</td>
+</tr>
+<tr>
+<td>+ MPPI</td>
+<td>14 ± 8</td>
+<td>3</td>
+<td>14 ± 4</td>
+<td>42</td>
+<td>83</td>
+<td>48.1</td>
+</tr>
+<tr>
+<td>+ NMPC (thay MPPI)</td>
+<td>13 ± 8</td>
+<td>1</td>
+<td><strong>12 ± 5</strong></td>
+<td>31</td>
+<td>83</td>
+<td>49.6</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ba sự cố trượt</strong> (vướng thảm 1 s, vệt nước 3 s, vướng 2 s):</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>ATE (mm)</th>
+<th>RPE 1 m (mm)</th>
+<th>Lệch đường RMS (mm)</th>
+<th>Lớn nhất (mm)</th>
+<th>Tại đích (mm)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Baseline</td>
+<td>3152</td>
+<td>379</td>
+<td>1800</td>
+<td>4909</td>
+<td>9120</td>
+</tr>
+<tr>
+<td>Baseline + một hằng số <span class="arithmatex">\(\chi\)</span></td>
+<td>3991</td>
+<td>350</td>
+<td>2123</td>
+<td>5021</td>
+<td>9245</td>
+</tr>
+<tr>
+<td>+ RK2, gyro</td>
+<td>228 ± 3</td>
+<td>73</td>
+<td>184 ± 4</td>
+<td>309</td>
+<td>287</td>
+</tr>
+<tr>
+<td>+ Slip ICR</td>
+<td>190 ± 8</td>
+<td>89</td>
+<td>121 ± 5</td>
+<td>248</td>
+<td>233</td>
+</tr>
+<tr>
+<td>+ EKF thích nghi</td>
+<td><strong>62 ± 16</strong></td>
+<td>22</td>
+<td><strong>40 ± 20</strong></td>
+<td>97</td>
+<td>52</td>
+</tr>
+<tr>
+<td>+ MPPI</td>
+<td>55 ± 10</td>
+<td>20</td>
+<td>41 ± 6</td>
+<td>118</td>
+<td>48</td>
+</tr>
+<tr>
+<td>+ NMPC (thay MPPI)</td>
+<td>58 ± 14</td>
+<td>25</td>
+<td>65 ± 8</td>
+<td>359</td>
+<td>96</td>
+</tr>
+</tbody>
+</table>
+<p>± là độ lệch chuẩn giữa 6 seed. Hai hàng đầu không đổi theo seed vì chỉ dùng encoder. Khoảng 80 mm "tại đích" ở bảng đầu là dung sai dừng 80 mm của bài chạy, không phải sai số.</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-13-1"><a href="#__codelineno-13-1" id="__codelineno-13-1" name="__codelineno-13-1"></a>python3<span class="w"> </span>docs/scripts/amr_upgrades_lab.py<span class="w"> </span>ablation
+</span></code></pre></div>
+<p><strong>Đọc bảng thế nào:</strong></p>
+<ol>
+<li><strong>Một hằng số đo trong 10 giây</strong> ăn 98 % sai số nền bình thường. Nhưng gặp trượt thì vô dụng: 3991 mm.</li>
+<li><strong>IMU</strong> là khoản đầu tư quan trọng nhất cho nền xấu: 3991 → 228 mm.</li>
+<li><strong>ICR</strong> thắng trên nền tốt (37 → 12), <strong>EKF</strong> thắng khi có sự cố (190 → 62). Chúng không thay thế nhau.</li>
+<li><strong>MPPI, NMPC</strong> giảm lệch đường, không giảm sai số ước lượng. Làm <strong>sau cùng</strong>.</li>
+</ol>
+<div class="admonition warning">
+<p class="admonition-title">Đừng suy rộng quá mức</p>
+<p>Mô phỏng dùng cùng họ mô hình với bộ lọc (Coulomb, phẳng). Xe thật có rung, độ rơ, lốp mòn. Hãy tin <strong>thứ tự</strong> của các hàng hơn là con số tuyệt đối, rồi đo lại bằng <a href="../../bai/repo-a-do/#benchmark">giao thức mục 29.5.1</a>.</p>
+</div>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Ở bảng trượt, "+ một hằng số <span class="arithmatex">\(\chi\)</span>" tệ hơn cả baseline (3991 so với 3152 mm). Có phải <span class="arithmatex">\(\chi\)</span> gây hại?</summary>
+<p>Không. Cả hai đều đã lạc hoàn toàn: chỉ dùng encoder thì một cú trượt xoay xe sai vài chục độ, sau đó sai số do hình dạng đường quyết định. So hai số cỡ mét như vậy không có ý nghĩa. Đây là lý do phải nhìn cả RPE (379 và 350).</p>
+</details>
+<h2 id="plan">32.7.2. Thứ tự làm trên xe thật</h2>
+<table>
+<thead>
+<tr>
+<th>Bước</th>
+<th>Việc</th>
+<th>File phải sửa trong repo A</th>
+<th>Mua thêm</th>
+<th>Điều kiện qua bước</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Chạy baseline Nav2, ghi rosbag</td>
+<td>không</td>
+<td>không</td>
+<td>đi hết đường, có số ATE</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Giới hạn gia tốc, bù pin</td>
+<td><code>firmware_esp32/src/control_task.cpp</code>, thêm một chân ADC và cầu chia áp</td>
+<td>2 điện trở</td>
+<td>dốc 0.8 m/s² bám dưới 0.1 rad/s</td>
+</tr>
+<tr>
+<td>2</td>
+<td>IMU 6 trục, publisher <code>/imu/data</code></td>
+<td><code>firmware_esp32/src/microros_task.cpp</code></td>
+<td>IMU</td>
+<td>bias đứng yên ổn định 0.05°/s</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Hai động cơ, hai driver nữa; ghép chéo</td>
+<td><code>firmware_esp32/include/pinout.h</code>, <code>control_task.cpp</code></td>
+<td>2 động cơ, 1 driver</td>
+<td><span class="arithmatex">\(\chi\)</span> đo lặp lại trong 2 %</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Nhận diện ICR từ bag, EKF</td>
+<td>node mới trên máy chủ, <code>PUBLISH_ODOM_TF 0</code> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:55</code>)</td>
+<td>không</td>
+<td>RPE dưới 20 mm/m</td>
+</tr>
+<tr>
+<td>5</td>
+<td>MPPI</td>
+<td><code>ros2_ws/src/amr_bringup/config/nav2_params.yaml</code></td>
+<td>không</td>
+<td>CPU controller dưới 50 % chu kỳ</td>
+</tr>
+</tbody>
+</table>
+<p>Bước 0 là chỗ dừng của khóa học. Từ bước 3 trở đi là một robot khác: cân nhắc <a href="../../chuong/33/">nhánh Mecanum</a> <strong>trước khi</strong> mua thêm hai động cơ.</p>
+

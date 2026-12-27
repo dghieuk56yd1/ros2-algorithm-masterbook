@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-import ch01_diff_drive as c1  # noqa: E402
+import diff_drive as c1  # noqa: E402
 import estimation_ekf2d as ekf  # noqa: E402
 import planning_control as pc  # noqa: E402
 from bench_metrics import ate, rpe  # noqa: E402
@@ -563,7 +563,7 @@ COURSE = rounded([(0, 0), (2.4, 0), (2.4, 1.6), (0.6, 1.6), (0.6, 0.6), (-1.0, 0
 LIM = dict(v=0.30, w=1.5, av=0.8, aw=4.0, dv=1.0, dw=4.0)
 RPP = dict(v_max=0.30, l_min=0.25, l_max=0.6, lookahead_time=1.2, r_min=0.4, v_reg_min=0.10, approach_dist=0.3,
            v_approach=0.05)
-TREAD_MAX, TREAD_ACC = R * 10.0, 1.2                        # motor model of chapter 2; m/s, m/s^2
+TREAD_MAX, TREAD_ACC = R * 10.0, 1.2                        # motor model of chapter 8; m/s, m/s^2
 
 
 def closed_loop(job):

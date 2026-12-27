@@ -1,4 +1,4 @@
-"""Tests for docs/book/01_architecture_dds_tf2.md.
+"""Tests for chapters 4 and 5.
 
 The geometry tests need numpy only. The DDS, executor, lifecycle and tf2 tests run the real
 ROS 2 Humble libraries and are skipped where rclpy is not installed.

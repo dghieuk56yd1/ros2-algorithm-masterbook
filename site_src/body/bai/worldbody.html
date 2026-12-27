@@ -1,0 +1,141 @@
+<h1>24.3. worldbody: body, joint, geom, site, camera</h1>
+<h2 id="tai-sao-can">24.3.1. Tại sao cần</h2>
+<p>URDF có link và joint ngang hàng nhau, nối bằng tên. MJCF lồng body trong body: vị trí của một body luôn viết trong frame của cha. Năm phần tử dưới đây đủ mô tả 90 % một robot, và mỗi phần tử có một thuộc tính mà URDF không có chỗ ghi.</p>
+<h2 id="hinh-dung">24.3.2. Hình dung</h2>
+<p>Body là cái <strong>xương</strong> (chỉ có khối lượng và frame), geom là <strong>thịt</strong> (hình dạng, va chạm), joint là <strong>bản lề gắn trên xương con</strong> cho phép nó cử động so với xương cha, site là <strong>chấm mực</strong> đánh dấu một chỗ, camera là con mắt.</p>
+<pre class="mermaid"><code>flowchart TB
+    W["world"] --&gt; A["body agv&lt;br/&gt;freejoint"]
+    A --&gt; G1["geom chassis (va chạm)"]
+    A --&gt; G2["geom vỏ (class visual)"]
+    A --&gt; S1["site imu"]
+    A --&gt; C1["camera qr_cam"]
+    A --&gt; B1["body wheel_l&lt;br/&gt;joint hinge, trục y"]
+    A --&gt; B3["body tray&lt;br/&gt;joint tilt"]
+    B1 --&gt; G3["geom cylinder"]</code></pre>
+<h2 id="giai-phau">24.3.3. Giải phẫu</h2>
+<p><strong><code>joint</code></strong> nằm <strong>bên trong body con</strong>. Không có khớp là hàn cứng. Bốn loại: <code>hinge</code> (1 số), <code>slide</code> (1 số), <code>ball</code> (quaternion), <code>free</code> (chỉ ở con trực tiếp của world, viết tắt <code>&lt;freejoint/&gt;</code>). Phương trình của một khớp quay đơn:</p>
+<div class="arithmatex">\[
+(I+I_a)\,\dot v=\tau_\text{act}-b\,v-\underbrace{f\operatorname{sign}(v)}_{\lvert\cdot\rvert\le f}-k\,(q-q_\text{ref})+\tau_\text{ext}
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Ký hiệu</th>
+<th>Thuộc tính MJCF</th>
+<th>Đơn vị (hinge)</th>
+<th>Bản chất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(I_a\)</span></td>
+<td><code>armature</code></td>
+<td>kg·m²</td>
+<td>quán tính rotor nhìn từ trục ra: <span class="arithmatex">\(J_r N^2\)</span> với hộp số tỉ số <span class="arithmatex">\(N\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(b\)</span></td>
+<td><code>damping</code></td>
+<td>N·m·s/rad</td>
+<td>nhớt, tỉ lệ vận tốc</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(f\)</span></td>
+<td><code>frictionloss</code></td>
+<td>N·m</td>
+<td>ma sát khô, độ lớn không đổi, giữ được khớp đứng yên</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(k\)</span>, <span class="arithmatex">\(q_\text{ref}\)</span></td>
+<td><code>stiffness</code>, <code>springref</code></td>
+<td>N·m/rad, rad</td>
+<td>lò xo</td>
+</tr>
+</tbody>
+</table>
+<p><span class="arithmatex">\(I_a\)</span> được <strong>cộng thẳng vào đường chéo</strong> của <span class="arithmatex">\(\mathbf M\)</span>, đó là lý do nó giúp mô phỏng ổn định. URDF chỉ có <code>&lt;dynamics damping friction&gt;</code>, ứng với <span class="arithmatex">\(b\)</span> và <span class="arithmatex">\(f\)</span>, và <strong>không có chỗ nào ghi <span class="arithmatex">\(I_a\)</span></strong>.</p>
+<p><strong><code>geom</code></strong>: <code>type</code> là <code>plane</code>, <code>sphere</code>, <code>capsule</code>, <code>ellipsoid</code>, <code>cylinder</code>, <code>box</code>, <code>mesh</code>, <code>hfield</code>, <code>sdf</code>. Va chạm chỉ xét khi hai geom hợp nhau: <code>(contype1 &amp; conaffinity2) || (contype2 &amp; conaffinity1)</code> khác 0. Các thuộc tính tiếp xúc ở <a href="../../bai/tiep-xuc-mem/">bài 25.3</a>.</p>
+<p><strong><code>site</code></strong>: điểm không khối lượng, không va chạm. Mọi cảm biến lực, IMU, rangefinder gắn vào site. Link rỗng kiểu <code>tool0</code> của URDF nên thành site.</p>
+<p><strong><code>camera</code></strong> nhìn theo <span class="arithmatex">\(-z\)</span>, trục <span class="arithmatex">\(y\)</span> hướng lên, trục <span class="arithmatex">\(x\)</span> sang phải. Frame quang học của ROS (REP 103) nhìn theo <span class="arithmatex">\(+z\)</span>, trục <span class="arithmatex">\(y\)</span> hướng xuống. Hai frame lệch nhau nửa vòng quanh <span class="arithmatex">\(x\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf R_{w,\text{optical}}=\mathbf R_{w,\text{mj}}\operatorname{diag}(1,-1,-1)
+\]</div>
+<p><code>fovy</code> là góc nhìn <strong>dọc</strong>, tính từ ma trận nội tham: <span class="arithmatex">\(\text{fovy}=2\arctan\dfrac{H}{2f_y}\)</span>, với <span class="arithmatex">\(H\)</span> là chiều cao ảnh (px), <span class="arithmatex">\(f_y\)</span> là tiêu cự (px).</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_urdf2mjcf.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">coast</span><span class="p">(</span><span class="n">speed</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">times</span><span class="o">=</span><span class="p">(</span><span class="mf">0.05</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">),</span> <span class="o">**</span><span class="n">joint</span><span class="p">):</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="w">    </span><span class="sd">"""Speed (rad/s) of a free disc (I = 1e-3 kg.m^2) at some times after a flick."""</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>    <span class="n">attributes</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s1">'</span><span class="si">{</span><span class="n">k</span><span class="si">}</span><span class="s1">="</span><span class="si">{</span><span class="n">v</span><span class="si">}</span><span class="s1">"'</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">joint</span><span class="o">.</span><span class="n">items</span><span class="p">())</span>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjModel</span><span class="o">.</span><span class="n">from_xml_string</span><span class="p">(</span>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a>        <span class="sa">f</span><span class="s1">'&lt;mujoco&gt;&lt;option integrator="implicitfast" timestep="0.0005"/&gt;&lt;worldbody&gt;&lt;body&gt;&lt;joint name="j" axis="0 0 1" </span><span class="si">{</span><span class="n">attributes</span><span class="si">}</span><span class="s1">/&gt;'</span>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a>        <span class="s1">'&lt;inertial pos="0 0 0" mass="0.1" diaginertia="1e-3 1e-3 1e-3"/&gt;&lt;/body&gt;&lt;/worldbody&gt;&lt;/mujoco&gt;'</span><span class="p">)</span>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a>    <span class="n">d</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjData</span><span class="p">(</span><span class="n">m</span><span class="p">),</span> <span class="p">[]</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>    <span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">speed</span>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>    <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">times</span><span class="p">:</span>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>        <span class="k">while</span> <span class="n">d</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="n">t</span> <span class="o">-</span> <span class="mf">1e-9</span><span class="p">:</span>
+</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a>            <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-4-12"><a href="#__codelineno-4-12" id="__codelineno-4-12" name="__codelineno-4-12"></a>        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+</span><span id="__span-4-13"><a href="#__codelineno-4-13" id="__codelineno-4-13" name="__codelineno-4-13"></a>    <span class="k">return</span> <span class="n">out</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">24.3.4. Ví dụ số</h2>
+<p><strong>a) Ba kiểu cản, một cú búng.</strong> Đĩa <span class="arithmatex">\(I=10^{-3}\)</span> kg·m², búng cho quay 10 rad/s rồi thả:</p>
+<table>
+<thead>
+<tr>
+<th>Khớp</th>
+<th>Lời giải tay</th>
+<th>0.05 s</th>
+<th>0.10 s</th>
+<th>0.20 s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>không cản</td>
+<td><span class="arithmatex">\(v=10\)</span></td>
+<td>10.00</td>
+<td>10.00</td>
+<td>10.00</td>
+</tr>
+<tr>
+<td><code>damping</code> 0.01</td>
+<td><span class="arithmatex">\(10e^{-t\,b/I}=10e^{-10t}\)</span></td>
+<td>6.07</td>
+<td>3.69</td>
+<td>1.36</td>
+</tr>
+<tr>
+<td><code>frictionloss</code> 0.05</td>
+<td><span class="arithmatex">\(10-\frac fI t=10-50t\)</span></td>
+<td>7.50</td>
+<td>5.00</td>
+<td>0.19</td>
+</tr>
+<tr>
+<td><code>damping</code> 0.01, <code>armature</code> <span class="arithmatex">\(10^{-3}\)</span></td>
+<td><span class="arithmatex">\(10e^{-5t}\)</span></td>
+<td>7.79</td>
+<td>6.07</td>
+<td>3.68</td>
+</tr>
+</tbody>
+</table>
+<p>Nhớt giảm theo hàm mũ và không bao giờ dừng hẳn. Ma sát khô giảm theo đường thẳng rồi <strong>dừng</strong>. Hình dạng đường cong lúc thả trôi là cách phân biệt hai loại trên robot thật, dùng ở <a href="../../bai/do-khop-banh/">bài 27.2</a>. Lời giải tay cho 0 ở 0.20 s, mô phỏng còn 0.19 vì ma sát khô của MuJoCo là ràng buộc mềm.</p>
+<p><strong>b) <code>armature</code> của một servo.</strong> Rotor <span class="arithmatex">\(J_r=5\cdot10^{-8}\)</span> kg·m², hộp số 1:200: <span class="arithmatex">\(I_a=5\cdot10^{-8}\cdot200^2=2\cdot10^{-3}\)</span> kg·m². Khâu <code>link3</code> của repo C chỉ có quán tính cỡ <span class="arithmatex">\(10^{-5}\)</span>. <strong>Động cơ nặng hơn khâu nó quay 200 lần</strong>, bỏ qua <code>armature</code> là mô phỏng một cánh tay khác.</p>
+<p><strong>c) <code>fovy</code> của camera repo C.</strong> Ảnh cao 480 px. Với <span class="arithmatex">\(f=600\)</span> px tạm trong file (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_bringup/config/wrist_camera.yaml:8</code>): <span class="arithmatex">\(2\arctan\frac{240}{600}=43.6°\)</span>. Với <span class="arithmatex">\(f\approx764\)</span> px đo được (<code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:195</code>): <span class="arithmatex">\(2\arctan\frac{240}{764}=34.9°\)</span>.</p>
+<h2 id="bay-hay-gap">24.3.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong><code>damping</code> của khớp giúp ổn định, <code>kv</code> của actuator cũng là cản</strong> nhưng chỉ được tích phân ẩn với <code>implicitfast</code> trở lên. Đừng tính một lượng cản hai lần.</li>
+<li><strong><code>frictionloss</code> của MuJoCo cùng độ lớn khi đứng và khi trượt</strong>: không có hiện tượng stick-slip do ma sát tĩnh lớn hơn ma sát động.</li>
+<li><strong><code>pos</code> của geom là tâm hình</strong>, không phải đáy. Trụ URDF cũng vậy, nhưng <code>fromto</code> tiện hơn khi vẽ tay.</li>
+<li><strong>Quên <code>freejoint</code></strong> cho đế di động: xe dính vào thế giới, bánh quay tại chỗ, không có lỗi nào.</li>
+</ul>
+<h2 id="tu-kiem-tra">24.3.6. Tự kiểm tra</h2>
+<details>
+<summary>Khớp có <code>frictionloss="0.05"</code> N·m chịu mô-men trọng lực 0.04 N·m, không có động cơ. Nó có rơi không?</summary>
+<p>Về lý thuyết là không, vì <span class="arithmatex">\(0.04&lt;0.05\)</span>. Trong MuJoCo nó <strong>trườn rất chậm</strong>, vì ràng buộc mềm chỉ cản được vận tốc chứ không nhớ vị trí ban đầu. Cơ chế này giải thích ở <a href="../../bai/vat-troi/">bài 25.6</a>.</p>
+</details>
+<details>
+<summary>Vì sao nên để <code>tool0</code> là site thay vì một body rỗng?</summary>
+<p>Body thêm một nút vào cây, làm mỗi bước chậm hơn một chút, và body rỗng nằm cuối một khớp sẽ làm <span class="arithmatex">\(\mathbf M\)</span> suy biến. Site chỉ được tính vị trí, vẫn có <code>site_xpos</code>, <code>site_xmat</code> và Jacobian qua <code>mj_jacSite</code>.</p>
+</details>
+

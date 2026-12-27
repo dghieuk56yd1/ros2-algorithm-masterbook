@@ -1,0 +1,119 @@
+<h1>24.7. tendon, equality, contact</h1>
+<h2 id="tai-sao-can">24.7.1. Tại sao cần</h2>
+<p>Cây động học không vẽ được ba thứ rất phổ biến: vòng kín (xi lanh đẩy khay của repo B), hai ngón kẹp chạy đối xứng (<code>mimic</code> của URDF), và cặp vật <strong>không được</strong> hoặc <strong>phải</strong> va chạm theo cách riêng.</p>
+<h2 id="hinh-dung">24.7.2. Hình dung</h2>
+<ul>
+<li><code>equality</code> là <strong>đinh ốc mềm</strong>: ép hai điểm trùng nhau bằng một lò xo rất cứng có cản, không phải tuyệt đối.</li>
+<li><code>tendon</code> là <strong>sợi cáp</strong> nối nhiều khớp: kéo cáp thì tổng dịch chuyển đổi, còn chia cho khớp nào là việc của tải.</li>
+<li><code>contact/exclude</code> là danh sách miễn va chạm, <code>contact/pair</code> là hợp đồng riêng cho đúng một cặp geom.</li>
+</ul>
+<pre class="mermaid"><code>flowchart LR
+    subgraph Cây["Cây động học"]
+      A["agv"] --&gt; T["tray (tilt)"]
+      A --&gt; B["cyl_barrel (cyl_base)"]
+      B --&gt; R["cyl_rod (cyl)"]
+    end
+    R -. "equality connect&lt;br/&gt;3 phương trình" .- T</code></pre>
+<h2 id="giai-phau">24.7.3. Giải phẫu</h2>
+<p><strong><code>equality</code></strong>: <code>connect</code> ghim một điểm (3 phương trình), <code>weld</code> hàn cả hướng (6), <code>joint</code> ép <span class="arithmatex">\(q_2=c_0+c_1q_1+\dots+c_4q_1^4\)</span> (1), <code>tendon</code> tương tự cho gân. Số bậc tự do còn lại:</p>
+<div class="arithmatex">\[
+n_\text{dof}=n_v-\operatorname{rank}\mathbf J_\text{eq}
+\]</div>
+<p>Khay của repo B chuyển động trong mặt phẳng: 3 khớp (<code>tilt</code>, <code>cyl_base</code>, <code>cyl</code>), <code>connect</code> góp 3 phương trình nhưng phương trình theo trục <span class="arithmatex">\(x\)</span> luôn thỏa, nên hạng là 2 và còn đúng 1 bậc tự do.</p>
+<p><strong>Độ hở của đinh ốc mềm.</strong> Ở trạng thái cân bằng, lực <span class="arithmatex">\(f\)</span> (N) trên một phương trình làm nó lệch</p>
+<div class="arithmatex">\[
+r=\frac{f\,\hat A\,(1-d)\,d_w^2\,\tau^2\zeta^2}{d^2}
+\]</div>
+<p>với <span class="arithmatex">\(\hat A\)</span> (kg⁻¹) là nghịch đảo khối lượng hiệu dụng, <span class="arithmatex">\((\tau,\zeta)\)</span> là <code>solref</code>, <span class="arithmatex">\(d\)</span> và <span class="arithmatex">\(d_w\)</span> là trở kháng trong <code>solimp</code> (chứng minh ở <a href="../../bai/tiep-xuc-mem/">bài 25.3</a>). Điều cần nhớ ở đây: <strong>độ hở tỉ lệ với <span class="arithmatex">\(\tau^2\)</span></strong>.</p>
+<p><strong><code>tendon</code></strong>: <code>fixed</code> là tổ hợp tuyến tính <span class="arithmatex">\(l=\sum_i c_iq_i\)</span>, <code>spatial</code> là cáp thật đi qua các site và quấn quanh geom. Actuator gắn vào gân truyền lực về khớp theo <span class="arithmatex">\(\tau_i=c_i\,p\)</span>.</p>
+<p><strong><code>contact</code></strong>: MuJoCo tự bỏ qua cặp cha–con (trừ khi cha là world) và cặp hàn cứng với nhau. <code>exclude body1 body2</code> bỏ thêm một cặp. <code>pair geom1 geom2</code> bỏ qua mọi bộ lọc, đặt tham số riêng, và là <strong>chỗ duy nhất</strong> nhận ma sát dị hướng 5 số, dùng cho Mecanum ở <a href="../../bai/banh-xe-mujoco/#wheels">mục 25.7.1</a>.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_urdf2mjcf.py</span>
+<pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">squeeze</span><span class="p">(</span><span class="n">coupling</span><span class="p">,</span> <span class="n">push</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-8-2"><a href="#__codelineno-8-2" id="__codelineno-8-2" name="__codelineno-8-2"></a><span class="w">    </span><span class="sd">"""Two-finger gripper, one motor. Push one finger with `push` N; return both finger positions (mm)."""</span>
+</span><span id="__span-8-3"><a href="#__codelineno-8-3" id="__codelineno-8-3" name="__codelineno-8-3"></a>    <span class="n">joint</span> <span class="o">=</span> <span class="p">(</span><span class="s1">'&lt;equality&gt;&lt;joint joint1="left" joint2="right" polycoef="0 1 0 0 0" solref="0.004 1"/&gt;&lt;/equality&gt;'</span>
+</span><span id="__span-8-4"><a href="#__codelineno-8-4" id="__codelineno-8-4" name="__codelineno-8-4"></a>             <span class="k">if</span> <span class="n">coupling</span> <span class="o">==</span> <span class="s2">"equality"</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+</span><span id="__span-8-5"><a href="#__codelineno-8-5" id="__codelineno-8-5" name="__codelineno-8-5"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjModel</span><span class="o">.</span><span class="n">from_xml_string</span><span class="p">(</span><span class="sa">f</span><span class="s2">"""&lt;mujoco&gt;&lt;option integrator="implicitfast"/&gt;</span>
+</span><span id="__span-8-6"><a href="#__codelineno-8-6" id="__codelineno-8-6" name="__codelineno-8-6"></a><span class="s2">      &lt;default&gt;&lt;joint type="slide" range="0 0.04" damping="5" armature="0.05"/&gt;</span>
+</span><span id="__span-8-7"><a href="#__codelineno-8-7" id="__codelineno-8-7" name="__codelineno-8-7"></a><span class="s2">        &lt;geom type="box" size="0.005 0.01 0.02" mass="0.02" contype="0" conaffinity="0"/&gt;&lt;/default&gt;</span>
+</span><span id="__span-8-8"><a href="#__codelineno-8-8" id="__codelineno-8-8" name="__codelineno-8-8"></a><span class="s2">      &lt;worldbody&gt;&lt;body name="left" pos="0.045 0 0"&gt;&lt;joint name="left" axis="-1 0 0"/&gt;&lt;geom/&gt;&lt;/body&gt;</span>
+</span><span id="__span-8-9"><a href="#__codelineno-8-9" id="__codelineno-8-9" name="__codelineno-8-9"></a><span class="s2">                 &lt;body name="right" pos="-0.045 0 0"&gt;&lt;joint name="right" axis="1 0 0"/&gt;&lt;geom/&gt;&lt;/body&gt;&lt;/worldbody&gt;</span>
+</span><span id="__span-8-10"><a href="#__codelineno-8-10" id="__codelineno-8-10" name="__codelineno-8-10"></a><span class="s2">      &lt;tendon&gt;&lt;fixed name="grip"&gt;&lt;joint joint="left" coef="0.5"/&gt;&lt;joint joint="right" coef="0.5"/&gt;&lt;/fixed&gt;&lt;/tendon&gt;</span>
+</span><span id="__span-8-11"><a href="#__codelineno-8-11" id="__codelineno-8-11" name="__codelineno-8-11"></a><span class="s2">      </span><span class="si">{</span><span class="n">joint</span><span class="si">}</span><span class="s2">&lt;actuator&gt;&lt;position tendon="grip" kp="400" dampratio="1" ctrlrange="0 0.04"/&gt;&lt;/actuator&gt;&lt;/mujoco&gt;"""</span><span class="p">)</span>
+</span><span id="__span-8-12"><a href="#__codelineno-8-12" id="__codelineno-8-12" name="__codelineno-8-12"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjData</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+</span><span id="__span-8-13"><a href="#__codelineno-8-13" id="__codelineno-8-13" name="__codelineno-8-13"></a>    <span class="n">d</span><span class="o">.</span><span class="n">ctrl</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.02</span>
+</span><span id="__span-8-14"><a href="#__codelineno-8-14" id="__codelineno-8-14" name="__codelineno-8-14"></a>    <span class="n">d</span><span class="o">.</span><span class="n">xfrc_applied</span><span class="p">[</span><span class="n">m</span><span class="o">.</span><span class="n">body</span><span class="p">(</span><span class="s2">"left"</span><span class="p">)</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">push</span>              <span class="c1"># against the closing direction of "left"</span>
+</span><span id="__span-8-15"><a href="#__codelineno-8-15" id="__codelineno-8-15" name="__codelineno-8-15"></a>    <span class="k">while</span> <span class="n">d</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="n">seconds</span><span class="p">:</span>
+</span><span id="__span-8-16"><a href="#__codelineno-8-16" id="__codelineno-8-16" name="__codelineno-8-16"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-8-17"><a href="#__codelineno-8-17" id="__codelineno-8-17" name="__codelineno-8-17"></a>    <span class="k">return</span> <span class="p">[</span><span class="mf">1e3</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">joint</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"left"</span><span class="p">,</span> <span class="s2">"right"</span><span class="p">)]</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">24.7.4. Ví dụ số</h2>
+<p><strong>a) Kẹp hai ngón, một động cơ.</strong> Lệnh đóng 20 mm, đẩy ngón trái ngược lại bằng 2 N:</p>
+<table>
+<thead>
+<tr>
+<th>Cách ghép</th>
+<th>Trái</th>
+<th>Phải</th>
+<th>Nhận xét</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>chỉ <code>tendon fixed</code></td>
+<td><span class="arithmatex">\(-1.85\)</span> mm</td>
+<td>40.31 mm</td>
+<td>gân chỉ giữ <strong>trung bình</strong>, ngón phải chạy hết hành trình</td>
+</tr>
+<tr>
+<td>thêm <code>equality joint</code></td>
+<td>14.91 mm</td>
+<td>15.09 mm</td>
+<td>đối xứng, cả bộ lùi 5 mm vì <span class="arithmatex">\(k_p\)</span> hữu hạn</td>
+</tr>
+</tbody>
+</table>
+<p>Kiểu thứ nhất là kẹp tự lựa (underactuated), kiểu thứ hai là kẹp có bánh răng ăn khớp. Chọn theo cơ khí thật, không theo cái nào chạy êm hơn.</p>
+<p><strong>b) Vòng kín của khay.</strong> Bản sao thu gọn của khay repo B, xi lanh đẩy 300 N tới khi khay chạm cữ 40°:</p>
+<table>
+<thead>
+<tr>
+<th><code>solref</code></th>
+<th>Độ hở lúc yên</th>
+<th>Độ hở lớn nhất</th>
+<th>Lực trên chốt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0.02 1</code> (mặc định)</td>
+<td>11.64 mm</td>
+<td>17.63 mm</td>
+<td>229 N</td>
+</tr>
+<tr>
+<td><code>0.004 1</code></td>
+<td>0.65 mm</td>
+<td>1.93 mm</td>
+<td>299 N</td>
+</tr>
+</tbody>
+</table>
+<p>Kiểm tra tỉ lệ: <span class="arithmatex">\(\left(\frac{0.004}{0.02}\right)^2\cdot\frac{299}{229}=0.052\)</span>, và <span class="arithmatex">\(\frac{0.65}{11.64}=0.056\)</span>. Dòng đầu, chốt hở tới mức cần xi lanh chạm cữ hành trình của chính nó và gánh hộ 71 N.</p>
+<p>Trên <strong>file gốc</strong> của repo B, áp suất 600 kPa: độ hở lúc yên là 11.7 mm, vì <code>connect</code> ở <code>_references/sorting-robot-sim/models/robot/robot.xml:97</code> không đặt <code>solref</code>. Thêm <code>solref="0.008 1"</code> còn 2.4 mm. <code>[Đề xuất mới - chưa có trong repo gốc]</code></p>
+<h2 id="bay-hay-gap">24.7.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Hai đầu của <code>connect</code> chưa trùng nhau ở tư thế gốc</strong>: bộ giải kéo chúng lại ngay bước đầu bằng lực rất lớn. Tính <code>anchor</code> ở <code>qpos0</code> trước.</li>
+<li><strong><code>solref</code> nhỏ hơn hai lần <code>timestep</code></strong> bị âm thầm nâng lên (cờ <code>refsafe</code>). Với <code>timestep</code> 0.004 của repo B (<code>_references/sorting-robot-sim/sim/scene.py:15</code>), dưới 0.008 là vô ích.</li>
+<li><strong><code>exclude</code> che lỗi</strong>: hai khâu chồng nhau vì đặt sai gốc cũng hết rung khi <code>exclude</code>. Vẽ tiếp xúc lên xem trước.</li>
+<li><strong><code>mimic</code> của URDF</strong> được MuJoCo tự đổi thành <code>equality joint</code> (đã thử trên 3.17.0 và 4.2.0). Bản cũ hơn có thể bỏ qua: in <code>model.neq</code> ra kiểm tra.</li>
+</ul>
+<h2 id="tu-kiem-tra">24.7.6. Tự kiểm tra</h2>
+<details>
+<summary>Cánh tay repo C có cần <code>exclude</code> cặp nào không?</summary>
+<p>Không. Lấy ngẫu nhiên 5000 tư thế trong giới hạn khớp, các hình va chạm của URDF không chạm nhau lần nào, còn các cặp cha–con đã được lọc sẵn. Phải kiểm tra lại nếu thay trụ đơn giản bằng mesh thật.</p>
+</details>
+<details>
+<summary>Có thể bỏ xi lanh, lái thẳng khớp <code>tilt</code> bằng một <code>position</code> không?</summary>
+<p>Được, và nhanh hơn. Mất đi là lực nâng thay đổi theo góc, giới hạn hành trình và áp suất. Nếu câu hỏi là "khay nghiêng 40° thì kiện có trượt không" thì bỏ được, nếu là "xi lanh 25 mm có nâng nổi 5 kg không" thì phải giữ.</p>
+</details>
+

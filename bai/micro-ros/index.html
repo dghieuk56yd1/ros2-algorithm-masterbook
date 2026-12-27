@@ -1,0 +1,4445 @@
+
+<!doctype html>
+<html lang="vi" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Giáo trình thuật toán robotics và điều khiển trên ROS 2 Humble (Ubuntu 22.04)">
+      
+      
+      
+        <link rel="canonical" href="https://dghieuk56yd1.github.io/ros2-algorithm-masterbook/bai/micro-ros/">
+      
+      
+        <link rel="prev" href="../../chuong/10/">
+      
+      
+        <link rel="next" href="../dong-bo-gio/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>10.1. Kiến trúc micro-ROS trên ESP32 - ROS 2 Algorithm Masterbook</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#tai-sao-can" class="md-skip">
+          Bỏ qua
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Đầu trang">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-header__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROS 2 Algorithm Masterbook
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              10.1. Kiến trúc micro-ROS trên ESP32
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền tối"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền tối" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền sáng"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền sáng" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Tìm kiếm" placeholder="Tìm kiếm" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Tìm kiếm">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Xoá" aria-label="Xoá" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Thanh điều hướng" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-nav__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ROS 2 Algorithm Masterbook
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../.." class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bắt đầu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Bắt đầu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../loi-noi-dau/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lời nói đầu
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cách học
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 1. Công cụ
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 1. Công cụ
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/01/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1. Linux cho robot
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/02/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2. Dùng ROS 2 từ dòng lệnh
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/03/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    3. Tự viết node ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/04/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    4. Bên trong ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 2. Chiếc xe đầu tiên
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 2. Chiếc xe đầu tiên
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/05/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    5. Hình học và khung tọa độ
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/06/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    6. Dựng thân robot và cho nó sống trong mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/07/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7. Xe lăn thế nào: động học và odometry
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/08/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    8. Bánh quay đúng tốc độ: PID
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/09/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    9. LiDAR: từ byte đến vòng quét đúng
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../chuong/10/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    10. ESP32: đưa phần cứng lên ROS 2
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_6" id="__nav_3_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    10. ESP32: đưa phần cứng lên ROS 2
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    10.1. Kiến trúc micro-ROS trên ESP32
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    10.1. Kiến trúc micro-ROS trên ESP32
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ma-gia-va-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.4. Mã giả và code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.5. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.6. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.7. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dong-bo-gio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    10.2. Đồng bộ giờ, encoder và PWM đều nhịp
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 3. Biết mình ở đâu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 3. Biết mình ở đâu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/11/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    11. Bản đồ lưới và khoảng cách trên đó
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/12/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    12. Định vị trên bản đồ có sẵn
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/13/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    13. Gộp cảm biến: họ bộ lọc Kalman
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/14/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    14. SLAM: vừa vẽ bản đồ vừa định vị
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 4. Tự đi tới đích
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 4. Tự đi tới đích
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/15/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    15. Tìm đường và lên lịch chạy
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/16/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    16. Né vật và bám đường
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/17/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    17. Nav2 từ đầu đến cuối
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/18/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    18. Robot tự làm trọn một việc
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 5. Tay máy và camera
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 5. Tay máy và camera
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/19/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    19. Tay máy: động học và động lực học
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/20/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    20. MoveIt 2: tay máy tự tìm đường
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/21/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21. Thị giác cho robot
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 6. Điều khiển nâng cao và nhiều robot
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 6. Điều khiển nâng cao và nhiều robot
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/22/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    22. Điều khiển nâng cao
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/23/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    23. Nhiều robot và người đi lại
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 7. Mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 7. Mô phỏng
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/24/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    24. MuJoCo: mô hình robot
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/25/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    25. MuJoCo: vật lý và tiếp xúc
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/26/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    26. Nối MuJoCo với ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/27/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    27. Từ mô phỏng ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 8. Ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 8. Ra robot thật
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/28/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    28. Đưa lên xe thật và vận hành
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/29/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    29. Repo A: xe AMR dùng ESP32
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/30/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    30. Repo B: đội AGV phân loại hàng
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/31/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    31. Repo C: tay máy có camera ở cổ tay
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 9. Nâng cấp và nghiên cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 9. Nâng cấp và nghiên cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/32/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    32. Nâng cấp thuật toán cho xe 4WD
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/33/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    33. Chuyển sang bánh Mecanum
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tra cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tra cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../algorithm_ladder/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bậc thang thuật toán
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../chon-thuat-toan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chọn thuật toán
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../thuat-ngu/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thuật ngữ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code chạy kèm sách
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../nguon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kiểm chứng và nguồn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../00_audit_inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bản kiểm kê ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/yaml_parameters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tham số YAML của ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.1. Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.2. Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#giai-phau" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.3. Giải phẫu
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ma-gia-va-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.4. Mã giả và code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#vi-du-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.5. Ví dụ số
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.6. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10.1.7. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1>10.1. Kiến trúc micro-ROS trên ESP32</h1><div class="lesson" data-slug="micro-ros"><p class="lesson__line"><a href="../../chuong/10/">Chương 10. ESP32: đưa phần cứng lên ROS 2</a> <span class="stars" title="Độ khó 3 trên 5">★★★☆☆</span></p><dl><dt>Cần có trước</dt><dd><a href="../../bai/micro-ros-agent/">4.7. Chạy micro_ros_agent</a>, <a href="../../bai/executor/">4.4. Executor và callback group</a>, <a href="../../bai/tach-khung-lidar/">9.1. Tách khung LDS-006 và đồng bộ lại</a></dd><dt>Học xong</dt><dd>Viết firmware không rớt message trong im lặng</dd></dl></div>
+<h2 id="tai-sao-can">10.1.1. Tại sao cần<a class="headerlink" href="#tai-sao-can" title="Permanent link">&para;</a></h2>
+<p>Một participant DDS cần discovery, luồng nền và bộ nhớ động: quá lớn cho vi điều khiển. micro-ROS giữ API của ROS 2 (<code>rcl</code>) nhưng thay DDS bằng một <strong>client gầy</strong>, phần nặng chuyển sang một <strong>agent</strong> chạy trên máy tính. Đổi lại, mọi giới hạn (số publisher, kích thước message, số gói chờ) bị đóng cứng <strong>lúc biên dịch</strong>. Không hiểu các giới hạn này thì lỗi hiện ra rất khó đoán: <code>rcl_publish</code> trả lỗi trong im lặng, hoặc thiết bị treo sau vài giờ.</p>
+<h2 id="hinh-dung">10.1.2. Hình dung<a class="headerlink" href="#hinh-dung" title="Permanent link">&para;</a></h2>
+<p>Client giống khách gọi điện cho thư ký (agent): "mở giúp tôi một hộp thư tên <code>/odom</code>", "gửi lá này", "có thư cho tôi không?". Thư ký là người thật sự có mặt trong văn phòng DDS. Cúp máy thì thư ký dọn hết hộp thư. Gọi lại thì phải mở lại từ đầu.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph mcu["ESP32"]
+        direction LR
+        A["task điều khiển&lt;br/&gt;PID 50 Hz"] &lt;--&gt;|"struct +&lt;br/&gt;critical section"| B["task&lt;br/&gt;micro-ROS"] --&gt; C["rclc&lt;br/&gt;rcl"] --&gt; E["rmw_microxrcedds&lt;br/&gt;pool tĩnh"] --&gt; F["XRCE client&lt;br/&gt;MTU 512"]
+    end
+    subgraph pc["Máy tính"]
+        direction LR
+        G["micro_ros_agent"] &lt;--&gt; H["Fast DDS&lt;br/&gt;participant thật"] &lt;--&gt; N["Nav2, RViz, ..."]
+    end
+    mcu &lt;--&gt;|"UDP, hoặc UART có khung"| pc</code></pre>
+<h2 id="giai-phau">10.1.3. Giải phẫu<a class="headerlink" href="#giai-phau" title="Permanent link">&para;</a></h2>
+<p><strong>Bước 1: session và entity.</strong> Client mở session bằng một <strong>client key</strong> 32 bit. Rồi nhờ agent tạo participant, topic, publisher, datawriter. Agent nhận hai client cùng key thì coi là một. Repo A suy key từ địa chỉ MAC nên mỗi chip một key, và giữ nguyên sau khi khởi động lại (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:400-402</code>).</p>
+<p><strong>Bước 2: hai loại stream.</strong> Mọi submessage đi trong stream, có số thứ tự:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Best effort</th>
+<th>Reliable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bộ đệm</td>
+<td>1 gói MTU</td>
+<td>MTU × history</td>
+</tr>
+<tr>
+<td>Message lớn hơn MTU</td>
+<td><strong>Không gửi được</strong>, trả lỗi</td>
+<td>Cắt thành nhiều mảnh</td>
+</tr>
+<tr>
+<td><code>rcl_publish</code></td>
+<td>Gửi rồi về ngay</td>
+<td><strong>Chặn</strong> tới khi agent xác nhận hoặc hết giờ</td>
+</tr>
+</tbody>
+</table>
+<p>Hành vi này đọc trực tiếp từ <code>rmw_publish.c</code> và <code>write_access.c</code>. Thời gian chờ mặc định là 1000 ms; repo A hạ xuống 30 ms cho <code>/odom</code> và <code>/tf</code> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:36,212-217</code>).</p>
+<p><em>Giá của reliable.</em> <code>rcl_publish</code> chờ xác nhận từng message, nên mỗi lần tốn ít nhất một RTT và tốc độ dữ liệu trần là (kích thước message)/RTT, không phải băng thông của đường truyền. Khi mất gói thì tệ hơn. Client chỉ gửi lại sau khi agent báo thiếu, và agent chỉ biết mình thiếu khi có gì đó đến <strong>sau</strong> chỗ thiếu: mảnh kế tiếp, message kế tiếp, hoặc một gói <em>heartbeat</em>. Mất đúng gói cuối của message, hoặc mất gói xác nhận của nó, thì cả hai bên im lặng tới heartbeat. Mã nguồn đặt heartbeat đầu tiên sau <code>UCLIENT_MIN_HEARTBEAT_TIME_INTERVAL</code>, mặc định <strong>100 ms</strong> (<code>output_reliable_stream.c</code>, hàm <code>uxr_update_output_stream_heartbeat_timestamp</code>). Với xác suất mất gói <span class="arithmatex">\(p\)</span> mỗi chiều, <span class="arithmatex">\(T_{out}\)</span> là timeout và <span class="arithmatex">\(T_{hb}\)</span> là chu kỳ heartbeat, xác suất <span class="arithmatex">\(P_{stall}\)</span> để một lần publish bị kẹt và thời gian kẹt <span class="arithmatex">\(t_{stall}\)</span> là</p>
+<div class="arithmatex">\[
+\boxed{\ P_{stall}\approx1-(1-p)^2,\qquad t_{stall}=\min(T_{out},\ T_{hb}+\text{RTT})\ }
+\]</div>
+<p>Repo A chờ 30 ms, ngắn hơn 100 ms, nên khi kẹt thì <code>rcl_publish</code> luôn trả lỗi trước lúc heartbeat đi. Lỗi đó <strong>không</strong> có nghĩa là mất message: gói vẫn nằm trong bộ đệm, và lần publish sau làm agent phát hiện chỗ thiếu. Phép đo ở ví dụ số xác nhận điều này.</p>
+<p><strong>Bước 3: số gói của một message.</strong> Đầu gói 4 byte (session, stream, số thứ tự), submessage thêm 4 byte, WRITE_DATA thêm 4 byte ID. Message <span class="arithmatex">\(S\)</span> byte (CDR, đã bỏ 4 byte encapsulation không truyền) vừa một gói khi <span class="arithmatex">\(S+12\le\text{MTU}\)</span>, tức <span class="arithmatex">\(S\le500\)</span>. Lớn hơn thì mỗi mảnh mang <span class="arithmatex">\(\text{MTU}-8=504\)</span> byte:</p>
+<div class="arithmatex">\[
+m=\Big\lceil\frac{S+8}{\text{MTU}-8}\Big\rceil
+\]</div>
+<p><strong>Bước 4: khung cho UART.</strong> UDP giữ ranh giới gói, UART thì không. Khung của XRCE:</p>
+<div class="arithmatex">\[
+\underbrace{\texttt{7E}}_{1}\ \underbrace{\text{src}\ \ \text{dst}}_{2}\ \underbrace{\text{len}_L\ \ \text{len}_H}_{2}\ \underbrace{\text{payload}}_{n}\ \underbrace{\text{crc}_L\ \ \text{crc}_H}_{2}
+\]</div>
+<p>Số bên dưới là số byte: cờ mở khung, địa chỉ nguồn và đích, độ dài, dữ liệu <span class="arithmatex">\(n\)</span> byte, CRC của dữ liệu. Chỉ số <span class="arithmatex">\(L\)</span> là byte thấp, đi trước.</p>
+<ul>
+<li><strong>Byte stuffing</strong>: trừ cờ đầu tiên, mọi byte <code>7E</code> hoặc <code>7D</code> được thay bằng <code>7D</code> rồi byte đó XOR <code>20</code>. Nhờ vậy <code>7E</code> <strong>chỉ</strong> xuất hiện ở đầu khung: mất đồng bộ thì chờ <code>7E</code> kế tiếp, thiệt hại tối đa một khung. So với <a href="../tach-khung-lidar/#framing">LDS-006</a>, nơi byte đầu khung có thể xuất hiện trong dữ liệu và phải dò lại.</li>
+<li><strong>Chi phí</strong>: mỗi byte ngẫu nhiên có xác suất <span class="arithmatex">\(2/256\)</span> phải nhân đôi, tức thêm 0.8 %. Tệ nhất là gấp đôi.</li>
+<li>
+<p><strong>CRC-16</strong>: coi payload là đa thức nhị phân, CRC là phần dư khi chia cho <span class="arithmatex">\(x^{16}+x^{15}+x^2+1\)</span>. Lỗi bit là cộng thêm một đa thức <span class="arithmatex">\(e(x)\)</span>, và lỗi lọt qua khi và chỉ khi <span class="arithmatex">\(g(x)\)</span> chia hết <span class="arithmatex">\(e(x)\)</span>. Ba loại lỗi <strong>chắc chắn</strong> bị bắt:</p>
+<ul>
+<li><em>Lỗi dồn cục tới 16 bit</em>: <span class="arithmatex">\(e=x^i\,b(x)\)</span> với <span class="arithmatex">\(b\)</span> có bậc dưới 16. <span class="arithmatex">\(g(0)=1\)</span> nên <span class="arithmatex">\(g\)</span> không có nhân tử <span class="arithmatex">\(x\)</span>, còn <span class="arithmatex">\(b\)</span> có bậc nhỏ hơn <span class="arithmatex">\(g\)</span> nên không chia hết.</li>
+<li><em>Số bit sai là số lẻ</em>: <span class="arithmatex">\(g(1)=1+1+1+1=0\)</span> trong số học nhị phân, nên <span class="arithmatex">\((x+1)\)</span> là nhân tử của <span class="arithmatex">\(g\)</span>. Số lẻ số hạng cho <span class="arithmatex">\(e(1)=1\)</span>, không chia hết cho <span class="arithmatex">\((x+1)\)</span>.</li>
+<li><em>Hai bit sai bất kỳ</em>: <span class="arithmatex">\(e=x^i(1+x^k)\)</span>. Số <span class="arithmatex">\(k\)</span> nhỏ nhất để <span class="arithmatex">\(g\)</span> chia hết <span class="arithmatex">\(1+x^k\)</span> là 32 767 (<code>crc_period</code> tính ra), trong khi payload dài nhất chỉ có <span class="arithmatex">\(512\cdot8=4096\)</span> bit. ∎</li>
+</ul>
+<p>Các lỗi ngẫu nhiên khác lọt qua với xác suất <span class="arithmatex">\(2^{-16}\)</span>.</p>
+</li>
+</ul>
+<p><strong>Bước 5: bộ nhớ.</strong> <code>rmw_microxrcedds</code> không gọi <code>malloc</code> cho entity. Mỗi loại là một mảng tĩnh cùng hai danh sách liên kết <em>rảnh</em> và <em>đang dùng</em>: lấy và trả <span class="arithmatex">\(O(1)\)</span>, hết thì trả <code>NULL</code>. Kích thước đặt trong <code>colcon.meta</code> lúc biên dịch thư viện. Phiên bản repo A dùng (<code>micro_ros_platformio</code> ở commit ghi tại <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/platformio.ini:17</code>): 1 node, 10 publisher, 5 subscription, 1 service, 1 client, history 4. Riêng bộ đệm truyền:</p>
+<div class="arithmatex">\[
+\underbrace{512\cdot4}_{\text{in, reliable}}+\underbrace{512\cdot4}_{\text{out, reliable}}+\underbrace{512}_{\text{out, best effort}}+\underbrace{4\cdot(512\cdot4)}_{\text{input pool}}=12\,800\ \text{B}
+\]</div>
+<p>Số hạng cuối là hàng đợi nhận, dùng <strong>chung</strong> cho mọi subscription, service và client. Mỗi entity chiếm nhiều nhất <code>depth</code> chỗ (KEEP_LAST), nên một topic dày khai <code>depth</code> ≥ 4 có thể chiếm hết.</p>
+<p><strong>Bước 6: chỗ vẫn cấp phát động.</strong> "micro-ROS cấp phát tĩnh" chỉ đúng một phần. Đọc mã nguồn thấy:</p>
+<table>
+<thead>
+<tr>
+<th>Lúc nào</th>
+<th>Cái gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rclc_executor_init</code></td>
+<td>Mảng handle, đúng <code>number_of_handles</code> phần tử</td>
+</tr>
+<tr>
+<td>Lần <code>spin</code> <strong>đầu tiên</strong></td>
+<td>Wait set (qua <code>rclc_executor_prepare</code>)</td>
+</tr>
+<tr>
+<td><code>rcl_*_init</code></td>
+<td>Tên topic, cấu trúc của <code>rcl</code></td>
+</tr>
+<tr>
+<td>Message có chuỗi hoặc mảng</td>
+<td>Người dùng tự lo</td>
+</tr>
+</tbody>
+</table>
+<p>Vậy quy tắc là: cấp phát hết ở giai đoạn khởi tạo, sau đó không cấp phát nữa. Gọi <code>rclc_executor_prepare</code> trước vòng lặp để lần spin đầu không chạm heap. Repo A trỏ mọi chuỗi và mảng của message vào vùng tĩnh (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:72-122</code>) nhưng dùng allocator mặc định (dòng 163) và <strong>tạo lại toàn bộ</strong> entity mỗi khi mất agent (dòng 146-159, 319-337). Mất kết nối hàng trăm lần thì heap có thể phân mảnh.</p>
+<p><strong>Bước 7: <code>rclc</code> executor.</strong> Khác <code>rclcpp</code> ở ba điểm:</p>
+<ul>
+<li>Không có thread, không có callback group: chạy đúng trong task gọi nó.</li>
+<li><strong>Thứ tự xác định</strong>: handle được xét theo thứ tự <code>add</code>, không theo loại như <a href="../executor/"><code>rclcpp</code></a>.</li>
+<li>Mỗi subscription có <strong>một</strong> bản message do người dùng cấp. Chế độ <code>ON_NEW_DATA</code> chỉ gọi khi có dữ liệu mới, <code>ALWAYS</code> gọi mỗi chu kỳ (kiểu PLC).</li>
+</ul>
+<p><strong>Bước 8: vòng đời kết nối.</strong> Client phải tự phát hiện agent chết. Repo A dùng máy trạng thái (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:283-391</code>):</p>
+<pre class="mermaid"><code>stateDiagram-v2
+    direction LR
+    [*] --&gt; WaitingWifi
+    WaitingWifi --&gt; WaitingAgent: có Wi-Fi
+    WaitingAgent --&gt; Creating: ping OK (mỗi 500 ms)
+    Creating --&gt; Connected: tạo đủ entity
+    Creating --&gt; WaitingAgent: lỗi
+    Connected --&gt; Destroying: im lặng 1.5 s hoặc 3 lần đồng bộ giờ hỏng
+    Destroying --&gt; WaitingAgent
+    Connected --&gt; WaitingWifi: mất Wi-Fi</code></pre>
+<p>"Agent còn sống" được suy từ <strong>mọi byte nhận được</strong> (dòng 130-135), chỉ ping khi im lặng quá 100 ms (dòng 371-374). Không tốn băng thông khi đang có dữ liệu.</p>
+<p><strong>Bước 9: phân chia task FreeRTOS</strong> của repo A (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:74-79</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Core</th>
+<th>Ưu tiên</th>
+<th>Stack (byte)</th>
+<th>Khi mạng treo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>control</code>, 50 Hz</td>
+<td>1</td>
+<td>10</td>
+<td>6144</td>
+<td>Vẫn chạy, tự ngắt động cơ sau 500 ms</td>
+</tr>
+<tr>
+<td><code>microros</code></td>
+<td>1</td>
+<td>5</td>
+<td>12 288</td>
+<td>Bị chặn tới 60 ms mỗi vòng</td>
+</tr>
+<tr>
+<td><code>lidar</code></td>
+<td>0</td>
+<td>4</td>
+<td>6144</td>
+<td>Độc lập</td>
+</tr>
+</tbody>
+</table>
+<p>Điểm mấu chốt: vòng điều khiển <strong>không bao giờ gọi</strong> hàm micro-ROS. Hai task chỉ trao đổi qua một struct trong critical section ngắn (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/shared_state.cpp:67-78</code>). Trên ESP-IDF, kích thước stack tính bằng <strong>byte</strong>, không phải word như FreeRTOS gốc.</p>
+<h2 id="ma-gia-va-code">10.1.4. Mã giả và code<a class="headerlink" href="#ma-gia-va-code" title="Permanent link">&para;</a></h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-24-1"><a href="#__codelineno-24-1" id="__codelineno-24-1" name="__codelineno-24-1"></a>setup:   control_task (ưu tiên cao, không đụng mạng) ; microros_task
+</span><span id="__span-24-2"><a href="#__codelineno-24-2" id="__codelineno-24-2" name="__codelineno-24-2"></a>microros_task:
+</span><span id="__span-24-3"><a href="#__codelineno-24-3" id="__codelineno-24-3" name="__codelineno-24-3"></a>    trỏ mọi chuỗi / mảng của message vào vùng tĩnh
+</span><span id="__span-24-4"><a href="#__codelineno-24-4" id="__codelineno-24-4" name="__codelineno-24-4"></a>    lặp:  chờ agent (ping) -&gt; tạo entity, kiểm tra TỪNG mã trả về -&gt; đồng bộ giờ
+</span><span id="__span-24-5"><a href="#__codelineno-24-5" id="__codelineno-24-5" name="__codelineno-24-5"></a>          khi còn kết nối:
+</span><span id="__span-24-6"><a href="#__codelineno-24-6" id="__codelineno-24-6" name="__codelineno-24-6"></a>              executor_spin_some(min(tới lần phát kế, 20 ms))
+</span><span id="__span-24-7"><a href="#__codelineno-24-7" id="__codelineno-24-7" name="__codelineno-24-7"></a>              đến giờ phát: chép state (critical section) -&gt; gắn stamp lúc ĐO -&gt; publish
+</span><span id="__span-24-8"><a href="#__codelineno-24-8" id="__codelineno-24-8" name="__codelineno-24-8"></a>              im lặng &gt; 100 ms: ping ;  &gt; 1.5 s: hủy entity, chờ agent lại
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="5:1"><input checked="checked" id="__tabbed_5_1" name="__tabbed_5" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_5_1">Đóng khung, CRC, tách khung</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/perception_microros.py</span>
+<pre><span></span><code><span id="__span-25-1"><a href="#__codelineno-25-1" id="__codelineno-25-1" name="__codelineno-25-1"></a><span class="n">FLAG</span><span class="p">,</span> <span class="n">ESC</span><span class="p">,</span> <span class="n">XOR</span> <span class="o">=</span> <span class="mh">0x7E</span><span class="p">,</span> <span class="mh">0x7D</span><span class="p">,</span> <span class="mh">0x20</span>
+</span><span id="__span-25-2"><a href="#__codelineno-25-2" id="__codelineno-25-2" name="__codelineno-25-2"></a>
+</span><span id="__span-25-3"><a href="#__codelineno-25-3" id="__codelineno-25-3" name="__codelineno-25-3"></a>
+</span><span id="__span-25-4"><a href="#__codelineno-25-4" id="__codelineno-25-4" name="__codelineno-25-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">crc16</span><span class="p">(</span><span class="n">data</span><span class="p">):</span>
+</span><span id="__span-25-5"><a href="#__codelineno-25-5" id="__codelineno-25-5" name="__codelineno-25-5"></a><span class="w">    </span><span class="sd">"""CRC-16/ARC: polynomial 0x8005 reflected (0xA001), start value 0, as in stream_framing_protocol.c."""</span>
+</span><span id="__span-25-6"><a href="#__codelineno-25-6" id="__codelineno-25-6" name="__codelineno-25-6"></a>    <span class="n">crc</span> <span class="o">=</span> <span class="mi">0</span>
+</span><span id="__span-25-7"><a href="#__codelineno-25-7" id="__codelineno-25-7" name="__codelineno-25-7"></a>    <span class="k">for</span> <span class="n">byte</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
+</span><span id="__span-25-8"><a href="#__codelineno-25-8" id="__codelineno-25-8" name="__codelineno-25-8"></a>        <span class="n">crc</span> <span class="o">^=</span> <span class="n">byte</span>
+</span><span id="__span-25-9"><a href="#__codelineno-25-9" id="__codelineno-25-9" name="__codelineno-25-9"></a>        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">8</span><span class="p">):</span>
+</span><span id="__span-25-10"><a href="#__codelineno-25-10" id="__codelineno-25-10" name="__codelineno-25-10"></a>            <span class="n">crc</span> <span class="o">=</span> <span class="p">(</span><span class="n">crc</span> <span class="o">&gt;&gt;</span> <span class="mi">1</span><span class="p">)</span> <span class="o">^</span> <span class="p">(</span><span class="mh">0xA001</span> <span class="k">if</span> <span class="n">crc</span> <span class="o">&amp;</span> <span class="mi">1</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-25-11"><a href="#__codelineno-25-11" id="__codelineno-25-11" name="__codelineno-25-11"></a>    <span class="k">return</span> <span class="n">crc</span>
+</span><span id="__span-25-12"><a href="#__codelineno-25-12" id="__codelineno-25-12" name="__codelineno-25-12"></a>
+</span><span id="__span-25-13"><a href="#__codelineno-25-13" id="__codelineno-25-13" name="__codelineno-25-13"></a>
+</span><span id="__span-25-14"><a href="#__codelineno-25-14" id="__codelineno-25-14" name="__codelineno-25-14"></a><span class="k">def</span><span class="w"> </span><span class="nf">crc_period</span><span class="p">(</span><span class="n">poly</span><span class="o">=</span><span class="mh">0x8005</span><span class="p">,</span> <span class="n">bits</span><span class="o">=</span><span class="mi">16</span><span class="p">):</span>
+</span><span id="__span-25-15"><a href="#__codelineno-25-15" id="__codelineno-25-15" name="__codelineno-25-15"></a><span class="w">    </span><span class="sd">"""Smallest n with x^n = 1 modulo the generator: any two wrong bits closer than n bits are detected."""</span>
+</span><span id="__span-25-16"><a href="#__codelineno-25-16" id="__codelineno-25-16" name="__codelineno-25-16"></a>    <span class="n">state</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span>
+</span><span id="__span-25-17"><a href="#__codelineno-25-17" id="__codelineno-25-17" name="__codelineno-25-17"></a>    <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+</span><span id="__span-25-18"><a href="#__codelineno-25-18" id="__codelineno-25-18" name="__codelineno-25-18"></a>        <span class="n">state</span> <span class="o">=</span> <span class="p">(</span><span class="n">state</span> <span class="o">&lt;&lt;</span> <span class="mi">1</span><span class="p">)</span> <span class="o">^</span> <span class="p">((</span><span class="n">poly</span> <span class="o">|</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="n">bits</span><span class="p">)</span> <span class="k">if</span> <span class="n">state</span> <span class="o">&gt;&gt;</span> <span class="p">(</span><span class="n">bits</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">&amp;</span> <span class="mi">1</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-25-19"><a href="#__codelineno-25-19" id="__codelineno-25-19" name="__codelineno-25-19"></a>        <span class="n">n</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-25-20"><a href="#__codelineno-25-20" id="__codelineno-25-20" name="__codelineno-25-20"></a>        <span class="k">if</span> <span class="n">state</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+</span><span id="__span-25-21"><a href="#__codelineno-25-21" id="__codelineno-25-21" name="__codelineno-25-21"></a>            <span class="k">return</span> <span class="n">n</span>
+</span><span id="__span-25-22"><a href="#__codelineno-25-22" id="__codelineno-25-22" name="__codelineno-25-22"></a>
+</span><span id="__span-25-23"><a href="#__codelineno-25-23" id="__codelineno-25-23" name="__codelineno-25-23"></a>
+</span><span id="__span-25-24"><a href="#__codelineno-25-24" id="__codelineno-25-24" name="__codelineno-25-24"></a><span class="k">def</span><span class="w"> </span><span class="nf">frame</span><span class="p">(</span><span class="n">payload</span><span class="p">,</span> <span class="n">src</span><span class="o">=</span><span class="mh">0x81</span><span class="p">,</span> <span class="n">dst</span><span class="o">=</span><span class="mh">0x00</span><span class="p">):</span>
+</span><span id="__span-25-25"><a href="#__codelineno-25-25" id="__codelineno-25-25" name="__codelineno-25-25"></a><span class="w">    </span><span class="sd">"""Serial frame of Micro XRCE-DDS: flag, then stuffed (src, dst, length, payload, CRC)."""</span>
+</span><span id="__span-25-26"><a href="#__codelineno-25-26" id="__codelineno-25-26" name="__codelineno-25-26"></a>    <span class="n">body</span> <span class="o">=</span> <span class="nb">bytes</span><span class="p">([</span><span class="n">src</span><span class="p">,</span> <span class="n">dst</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span> <span class="o">&amp;</span> <span class="mh">0xFF</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span> <span class="o">&gt;&gt;</span> <span class="mi">8</span><span class="p">])</span> <span class="o">+</span> <span class="n">payload</span> <span class="o">+</span> <span class="n">crc16</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span><span class="o">.</span><span class="n">to_bytes</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="s2">"little"</span><span class="p">)</span>
+</span><span id="__span-25-27"><a href="#__codelineno-25-27" id="__codelineno-25-27" name="__codelineno-25-27"></a>    <span class="n">out</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">([</span><span class="n">FLAG</span><span class="p">])</span>
+</span><span id="__span-25-28"><a href="#__codelineno-25-28" id="__codelineno-25-28" name="__codelineno-25-28"></a>    <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">body</span><span class="p">:</span>
+</span><span id="__span-25-29"><a href="#__codelineno-25-29" id="__codelineno-25-29" name="__codelineno-25-29"></a>        <span class="n">out</span> <span class="o">+=</span> <span class="nb">bytes</span><span class="p">([</span><span class="n">ESC</span><span class="p">,</span> <span class="n">b</span> <span class="o">^</span> <span class="n">XOR</span><span class="p">])</span> <span class="k">if</span> <span class="n">b</span> <span class="ow">in</span> <span class="p">(</span><span class="n">FLAG</span><span class="p">,</span> <span class="n">ESC</span><span class="p">)</span> <span class="k">else</span> <span class="nb">bytes</span><span class="p">([</span><span class="n">b</span><span class="p">])</span>
+</span><span id="__span-25-30"><a href="#__codelineno-25-30" id="__codelineno-25-30" name="__codelineno-25-30"></a>    <span class="k">return</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+</span><span id="__span-25-31"><a href="#__codelineno-25-31" id="__codelineno-25-31" name="__codelineno-25-31"></a>
+</span><span id="__span-25-32"><a href="#__codelineno-25-32" id="__codelineno-25-32" name="__codelineno-25-32"></a>
+</span><span id="__span-25-33"><a href="#__codelineno-25-33" id="__codelineno-25-33" name="__codelineno-25-33"></a><span class="k">class</span><span class="w"> </span><span class="nc">Deframer</span><span class="p">:</span>
+</span><span id="__span-25-34"><a href="#__codelineno-25-34" id="__codelineno-25-34" name="__codelineno-25-34"></a><span class="w">    </span><span class="sd">"""Byte-wise receiver. A flag byte always starts a new frame, so one lost byte costs one frame."""</span>
+</span><span id="__span-25-35"><a href="#__codelineno-25-35" id="__codelineno-25-35" name="__codelineno-25-35"></a>
+</span><span id="__span-25-36"><a href="#__codelineno-25-36" id="__codelineno-25-36" name="__codelineno-25-36"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">address</span><span class="o">=</span><span class="mh">0x00</span><span class="p">):</span>
+</span><span id="__span-25-37"><a href="#__codelineno-25-37" id="__codelineno-25-37" name="__codelineno-25-37"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">address</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">escaped</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dropped</span> <span class="o">=</span> <span class="n">address</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="mi">0</span>
+</span><span id="__span-25-38"><a href="#__codelineno-25-38" id="__codelineno-25-38" name="__codelineno-25-38"></a>
+</span><span id="__span-25-39"><a href="#__codelineno-25-39" id="__codelineno-25-39" name="__codelineno-25-39"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">feed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">):</span>
+</span><span id="__span-25-40"><a href="#__codelineno-25-40" id="__codelineno-25-40" name="__codelineno-25-40"></a>        <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-25-41"><a href="#__codelineno-25-41" id="__codelineno-25-41" name="__codelineno-25-41"></a>        <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">data</span><span class="p">:</span>
+</span><span id="__span-25-42"><a href="#__codelineno-25-42" id="__codelineno-25-42" name="__codelineno-25-42"></a>            <span class="k">if</span> <span class="n">b</span> <span class="o">==</span> <span class="n">FLAG</span><span class="p">:</span>
+</span><span id="__span-25-43"><a href="#__codelineno-25-43" id="__codelineno-25-43" name="__codelineno-25-43"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">dropped</span> <span class="o">+=</span> <span class="nb">bool</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">)</span>                  <span class="c1"># the previous frame never finished</span>
+</span><span id="__span-25-44"><a href="#__codelineno-25-44" id="__codelineno-25-44" name="__codelineno-25-44"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">escaped</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">(),</span> <span class="kc">False</span>
+</span><span id="__span-25-45"><a href="#__codelineno-25-45" id="__codelineno-25-45" name="__codelineno-25-45"></a>                <span class="k">continue</span>
+</span><span id="__span-25-46"><a href="#__codelineno-25-46" id="__codelineno-25-46" name="__codelineno-25-46"></a>            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-25-47"><a href="#__codelineno-25-47" id="__codelineno-25-47" name="__codelineno-25-47"></a>                <span class="k">continue</span>
+</span><span id="__span-25-48"><a href="#__codelineno-25-48" id="__codelineno-25-48" name="__codelineno-25-48"></a>            <span class="k">if</span> <span class="n">b</span> <span class="o">==</span> <span class="n">ESC</span><span class="p">:</span>
+</span><span id="__span-25-49"><a href="#__codelineno-25-49" id="__codelineno-25-49" name="__codelineno-25-49"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">escaped</span> <span class="o">=</span> <span class="kc">True</span>
+</span><span id="__span-25-50"><a href="#__codelineno-25-50" id="__codelineno-25-50" name="__codelineno-25-50"></a>                <span class="k">continue</span>
+</span><span id="__span-25-51"><a href="#__codelineno-25-51" id="__codelineno-25-51" name="__codelineno-25-51"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">b</span> <span class="o">^</span> <span class="n">XOR</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">escaped</span> <span class="k">else</span> <span class="n">b</span><span class="p">)</span>
+</span><span id="__span-25-52"><a href="#__codelineno-25-52" id="__codelineno-25-52" name="__codelineno-25-52"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">escaped</span> <span class="o">=</span> <span class="kc">False</span>
+</span><span id="__span-25-53"><a href="#__codelineno-25-53" id="__codelineno-25-53" name="__codelineno-25-53"></a>            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">4</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">)</span> <span class="o">==</span> <span class="mi">6</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="mi">256</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">[</span><span class="mi">3</span><span class="p">]:</span>
+</span><span id="__span-25-54"><a href="#__codelineno-25-54" id="__codelineno-25-54" name="__codelineno-25-54"></a>                <span class="n">payload</span><span class="p">,</span> <span class="n">crc</span> <span class="o">=</span> <span class="nb">bytes</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">[</span><span class="mi">4</span><span class="p">:</span><span class="o">-</span><span class="mi">2</span><span class="p">]),</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="mi">256</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-25-55"><a href="#__codelineno-25-55" id="__codelineno-25-55" name="__codelineno-25-55"></a>                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">address</span> <span class="ow">and</span> <span class="n">crc</span> <span class="o">==</span> <span class="n">crc16</span><span class="p">(</span><span class="n">payload</span><span class="p">):</span>
+</span><span id="__span-25-56"><a href="#__codelineno-25-56" id="__codelineno-25-56" name="__codelineno-25-56"></a>                    <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">payload</span><span class="p">)</span>
+</span><span id="__span-25-57"><a href="#__codelineno-25-57" id="__codelineno-25-57" name="__codelineno-25-57"></a>                <span class="k">else</span><span class="p">:</span>
+</span><span id="__span-25-58"><a href="#__codelineno-25-58" id="__codelineno-25-58" name="__codelineno-25-58"></a>                    <span class="bp">self</span><span class="o">.</span><span class="n">dropped</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-25-59"><a href="#__codelineno-25-59" id="__codelineno-25-59" name="__codelineno-25-59"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">buf</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="__span-25-60"><a href="#__codelineno-25-60" id="__codelineno-25-60" name="__codelineno-25-60"></a>        <span class="k">return</span> <span class="n">out</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Đối chiếu với code gốc.</strong> Biên dịch <code>stream_framing_protocol.c</code>: hàm <code>frame</code> cho đúng từng byte trên 500 payload chứa nhiều <code>7E</code>, <code>7D</code>. Lật bit ngẫu nhiên ở mức <span class="arithmatex">\(10^{-3}\)</span> và <span class="arithmatex">\(10^{-2}\)</span> mỗi byte: <code>Deframer</code> và code C giao đúng cùng danh sách payload trên cả 180 luồng, mất lần lượt 9 % và 51 % số khung, <strong>không khung sai nào lọt qua</strong>.</p>
+<p><strong>Độ phức tạp.</strong> Đóng và tách khung <span class="arithmatex">\(O(n)\)</span>. CRC từng bit như trên tốn 8 vòng mỗi byte; bản C dùng bảng 512 byte để còn 1 phép tra.</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Mặc định / repo A</th>
+<th>Khi đổi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MTU</td>
+<td>512</td>
+<td>Lớn: ít mảnh, tốn RAM nhân với history</td>
+</tr>
+<tr>
+<td><code>RMW_UXRCE_STREAM_HISTORY</code></td>
+<td>4, phải là lũy thừa của 2</td>
+<td>Lớn: chịu trễ mạng tốt hơn, tốn RAM</td>
+</tr>
+<tr>
+<td><code>RMW_UXRCE_MAX_HISTORY</code></td>
+<td>4</td>
+<td>Hàng đợi nhận chung</td>
+</tr>
+<tr>
+<td>Timeout publish reliable</td>
+<td>1000 → 30 ms</td>
+<td>Ngắn: ít chặn, nhiều lần trả lỗi hơn nhưng message vẫn được gửi lại ở lần sau</td>
+</tr>
+<tr>
+<td><code>UCLIENT_MIN_HEARTBEAT_TIME_INTERVAL</code></td>
+<td>100 ms</td>
+<td>Ngắn: hồi phục nhanh khi mất gói. Dưới RTT: gửi thừa</td>
+</tr>
+<tr>
+<td><code>number_of_handles</code></td>
+<td>1</td>
+<td>Phải bằng số sub + timer + service + client</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Điều kiện thất bại</strong>: quá số entity trong pool (<code>create</code> trả lỗi, thường bị bỏ qua); message nhận lớn hơn 2048 byte; stack thiếu; RTT quá lớn cho publish reliable.</p>
+<h2 id="vi-du-so">10.1.5. Ví dụ số<a class="headerlink" href="#vi-du-so" title="Permanent link">&para;</a></h2>
+<p><strong>Đóng khung bằng tay.</strong> Payload <code>80 00 7E 7D</code>, địa chỉ client <code>81</code>, agent <code>00</code>:</p>
+<ol>
+<li>Trước stuffing: <code>7E | 81 00 | 04 00 | 80 00 7E 7D | C8 41</code> (CRC = <code>0x41C8</code>, byte thấp trước).</li>
+<li>Payload có <code>7E</code> → <code>7D 5E</code>, <code>7D</code> → <code>7D 5D</code>.</li>
+<li>Trên dây: <code>7E 81 00 04 00 80 00 7D 5E 7D 5D C8 41</code>, 13 byte cho 4 byte dữ liệu.</li>
+</ol>
+<p><strong>Kích thước thật</strong> (CDR đo bằng <code>rclpy</code>, gồm 4 byte encapsulation; thời gian đã tính khung và stuffing):</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>CDR (byte)</th>
+<th>Số gói</th>
+<th>Vừa best effort</th>
+<th>115200 baud</th>
+<th>921600 baud</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Odometry</code></td>
+<td>724</td>
+<td>2</td>
+<td><strong>Không</strong></td>
+<td>66.3 ms</td>
+<td>8.3 ms</td>
+</tr>
+<tr>
+<td><code>JointState</code>, 2 khớp</td>
+<td>124</td>
+<td>1</td>
+<td>Có</td>
+<td>12.2 ms</td>
+<td>1.5 ms</td>
+</tr>
+<tr>
+<td><code>TFMessage</code>, 1 transform</td>
+<td>108</td>
+<td>1</td>
+<td>Có</td>
+<td>10.8 ms</td>
+<td>1.3 ms</td>
+</tr>
+<tr>
+<td><code>Twist</code></td>
+<td>52</td>
+<td>1</td>
+<td>Có</td>
+<td>5.9 ms</td>
+<td>0.7 ms</td>
+</tr>
+<tr>
+<td><code>LaserScan</code>, 360 tia + intensity</td>
+<td>2944</td>
+<td>6</td>
+<td><strong>Không</strong></td>
+<td>266 ms</td>
+<td>33 ms</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>Odometry</code> nặng vì hai ma trận covariance: <span class="arithmatex">\(2\cdot36\cdot8=576\)</span> trong 724 byte. Repo A để <code>/odom</code> reliable vì <strong>không còn cách nào khác</strong> với MTU 512. Đổi sang best effort thì <code>rcl_publish</code> trả lỗi, mà code đang bỏ qua mã trả về (<code>ignoreResult</code>, <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:247</code>): topic im lặng không lời giải thích.</li>
+<li><code>LaserScan</code> 6 gói &gt; history 4: publisher reliable vẫn gửi được nhờ chờ xác nhận rồi nạp tiếp, nhưng chiếm session rất lâu. Repo A đẩy LiDAR ra một kênh UDP riêng (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:65</code>).</li>
+<li>Dữ liệu của repo A ở 30 Hz: 30.8 kB/s. Đi UART thì cần <span class="arithmatex">\(30.8\cdot10=308\)</span> kbaud: <strong>268 %</strong> của 115200, 33 % của 921600.</li>
+</ul>
+<p><strong>Publish reliable và RTT.</strong> Mỗi vòng phát <code>/odom</code> rồi <code>/tf</code>, mỗi lần chờ ít nhất một RTT. Để giữ 30 Hz: <span class="arithmatex">\(2\,\text{RTT}&lt;33\)</span> ms, RTT &lt; 16 ms. Khi agent im, mỗi vòng bị chặn <span class="arithmatex">\(2\cdot30=60\)</span> ms, lệnh <code>/cmd_vel</code> xử lý muộn chừng đó, vẫn xa mức failsafe 500 ms.</p>
+<p><strong>Mất gói, đo với client và agent thật.</strong> Client Micro XRCE-DDS (MTU 512, history 4) phát như repo A: 720 byte rồi 104 byte, 30 Hz, reliable, 900 chu kỳ, tới <code>micro_ros_agent</code> Humble. Ở giữa là một chương trình làm trễ mỗi chiều 2 ms cộng phần ngẫu nhiên trung bình 1 ms, và vứt ngẫu nhiên <span class="arithmatex">\(p\)</span> số gói. Chạy trên Linux, chưa phải ESP32 và Wi-Fi thật:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(p\)</span></th>
+<th>Timeout</th>
+<th>Heartbeat</th>
+<th>Nhịp đạt được</th>
+<th>Publish trả lỗi (công thức)</th>
+<th>Mỗi chu kỳ bị chặn: trung vị / 99 % / lớn nhất</th>
+<th><code>/odom</code> ngừng tới lâu nhất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>30 ms</td>
+<td>100 ms</td>
+<td>30.0 Hz</td>
+<td>0 % (0)</td>
+<td>14 / 21 / 25 ms</td>
+<td>39 ms</td>
+</tr>
+<tr>
+<td>1 %</td>
+<td>30 ms</td>
+<td>100 ms</td>
+<td>28.7 Hz</td>
+<td>1.9 % (2.0)</td>
+<td>15 / 44 / 52 ms</td>
+<td>85 ms</td>
+</tr>
+<tr>
+<td>5 %</td>
+<td>30 ms</td>
+<td>100 ms</td>
+<td>25.0 Hz</td>
+<td>8.2 % (9.8)</td>
+<td>16 / 50 / 62 ms</td>
+<td>172 ms</td>
+</tr>
+<tr>
+<td>1 %</td>
+<td>1000 ms</td>
+<td>100 ms</td>
+<td>26.4 Hz</td>
+<td>0 %</td>
+<td>15 / 128 / 237 ms</td>
+<td>377 ms</td>
+</tr>
+<tr>
+<td>5 %</td>
+<td>1000 ms</td>
+<td>100 ms</td>
+<td><strong>16.6 Hz</strong></td>
+<td>0 %</td>
+<td>15 / 231 / 431 ms</td>
+<td>481 ms</td>
+</tr>
+<tr>
+<td>1 %</td>
+<td>30 ms</td>
+<td>10 ms</td>
+<td>29.4 Hz</td>
+<td>0.4 %</td>
+<td>15 / 37 / 62 ms</td>
+<td>76 ms</td>
+</tr>
+<tr>
+<td>5 %</td>
+<td>30 ms</td>
+<td>10 ms</td>
+<td>27.0 Hz</td>
+<td>2.8 %</td>
+<td>15 / 42 / 59 ms</td>
+<td>92 ms</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Ở cả bảy dòng, <strong>900/900</strong> message của mỗi topic đều tới nơi, không trùng. "Publish trả lỗi" chỉ nghĩa là "chưa kịp xác nhận".</li>
+<li>Timeout 30 ms của repo A là lựa chọn đúng. Mặc định 1000 ms không trả lỗi lần nào nhưng chặn vòng lặp gần nửa giây, và <code>/cmd_vel</code> cũng phải chờ theo.</li>
+<li>Hạ heartbeat xuống 10 ms, vẫn lớn hơn RTT khoảng 7 ms, đưa nhịp từ 25 lên 27 Hz. Thêm <code>-DUCLIENT_MIN_HEARTBEAT_TIME_INTERVAL=10</code> vào <code>cmake-args</code> của <code>microxrcedds_client</code> trong file meta rồi build lại thư viện <code>[Đề xuất mới - chưa có trong repo gốc]</code>. Đặt thấp hơn RTT thì sinh ra gói gửi lại thừa.</li>
+</ul>
+<p><strong>Bảo vệ bậc thang</strong> khi mất mạng ở <span class="arithmatex">\(t=0\)</span>: ngắt động cơ ở 0.5 s (task điều khiển), hủy session ở 1.5 s (task micro-ROS). Hai cơ chế độc lập, cái sau hỏng thì cái trước vẫn cứu được xe.</p>
+<h2 id="bay-hay-gap">10.1.6. Bẫy hay gặp<a class="headerlink" href="#bay-hay-gap" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Đổi <code>/tf</code> sang best effort cho nhẹ.</strong> Listener của tf2 đăng ký reliable, nên publisher best effort <strong>không khớp QoS</strong> (<a href="../qos/">bài 4.2</a>) và không ai nhận được. Muốn nhẹ thì bỏ phát TF từ ESP32, để máy tính phát từ <code>/odom</code>.</li>
+<li><strong><code>rclc_executor_init</code> thiếu handle.</strong> Khai 1, thêm 2: <code>add</code> thứ hai trả lỗi. Không kiểm tra mã trả về thì callback thứ hai không bao giờ chạy.</li>
+<li><strong>Đổi <code>colcon.meta</code> nhưng không build lại thư viện.</strong> Pool nằm trong <code>libmicroros.a</code>. Phải xóa bản đã build.</li>
+<li><strong>Nghe chuỗi mà không cấp chỗ.</strong> <code>std_msgs/String</code> có <code>data.capacity = 0</code> thì chuỗi nhận về không có chỗ chứa. Cấp mảng tĩnh và khai <code>capacity</code> trước khi <code>add_subscription</code>.</li>
+<li><strong>Dùng chung UART với <code>Serial.print</code>.</strong> Chữ log chen vào giữa khung. Nhờ CRC nó chỉ gây mất khung, nhưng mất rất nhiều. Đưa log sang UART khác.</li>
+<li><strong>Coi mã lỗi của <code>rcl_publish</code> là mất message rồi gửi lại.</strong> Message cũ vẫn còn trong stream, gửi lại là gửi hai lần. Đếm số lỗi để theo dõi chất lượng mạng, đừng dùng nó để gửi lại.</li>
+<li><strong>Tin bảng mô tả CRC.</strong> Trang tài liệu micro-ROS ghi CCITT; code dùng đa thức <code>0x8005</code> phản xạ, khởi tạo 0 (CRC-16/ARC, giá trị kiểm tra <code>0xBB3D</code>). Viết agent hoặc bộ giải mã riêng thì theo code.</li>
+</ul>
+<h2 id="tu-kiem-tra">10.1.7. Tự kiểm tra<a class="headerlink" href="#tu-kiem-tra" title="Permanent link">&para;</a></h2>
+<details>
+<summary>1. Muốn phát Odometry best effort qua micro-ROS. Có những cách nào?</summary>
+<p>(a) Tăng MTU lên 1024 và build lại thư viện: thêm <span class="arithmatex">\(512\cdot(4+4+1+16)=12\,800\)</span> byte RAM. (b) Phát message nhỏ hơn, ví dụ một <code>Float32MultiArray</code> hoặc message tự định nghĩa không có covariance, rồi ghép lại trên máy tính.</p>
+</details>
+<details>
+<summary>2. Đường UART nhiễu làm mất 1 byte ở giữa khung thứ 10. Khung 11 có nhận được không?</summary>
+<p>Có. Khung 10 thiếu 1 byte nên bộ nhận còn đang chờ khi gặp <code>7E</code> của khung 11, nó bỏ khung 10 và bắt đầu lại. Đây là lý do <code>7E</code> không được phép xuất hiện bên trong.</p>
+</details>
+<details>
+<summary>3. Vì sao không gọi rcl_publish ngay trong vòng PID cho đơn giản?</summary>
+<p>Publish reliable chặn tới 30 ms (mặc định 1000 ms) khi mạng xấu, trong khi chu kỳ PID là 20 ms. Mất Wi-Fi lúc xe đang chạy thì PID đứng, động cơ giữ duty cuối cùng.</p>
+</details>
+<details>
+<summary>4. Wi-Fi mất 3 % gói mỗi chiều, RTT 8 ms, timeout 200 ms, heartbeat 100 ms. Hai publish reliable mỗi chu kỳ 50 ms. Giữ được 20 Hz không?</summary>
+<p>Mỗi publish kẹt với xác suất <span class="arithmatex">\(1-0.97^2=5.9\)</span> %, mỗi lần kẹt <span class="arithmatex">\(\min(200,\,100+8)=108\)</span> ms. Trung bình mỗi chu kỳ chỉ bị chặn <span class="arithmatex">\(2(0.941\cdot8+0.059\cdot108)=27.8\)</span> ms, trông vẫn đủ. Nhưng <span class="arithmatex">\(1-0.941^2=11.5\)</span> % số chu kỳ có ít nhất một lần kẹt và dài hơn 108 ms: những chu kỳ đó trễ nhịp. Hạ timeout xuống 30 ms thì lần kẹt dài nhất là 60 ms, hạ thêm heartbeat thì ít trả lỗi hơn.</p>
+</details>
+
+<div class="lesson lesson--end"><label class="lesson__done"><input type="checkbox" data-done="micro-ros"> Đã học xong bài này</label><p><strong>Bài này dùng lại ở:</strong> <a href="../../bai/dong-bo-gio/">10.2. Đồng bộ giờ, encoder và PWM đều nhịp</a>, <a href="../../bai/chon-thi-giac/">21.7. Chọn thuật toán thị giác và giao thức</a>, <a href="../../bai/repo-a-kien-truc/">29.1. Kiến trúc hệ thống thực tế</a>, <a href="../../bai/tang-banh-rtos/">32.4. Tầng bánh xe: pin, gia tốc, thời gian thực trên FreeRTOS</a></p><p><a href="../../nguon/#pe">Code, mức kiểm chứng và nguồn của bài</a></p></div><script src="../../vendor/mermaid/mermaid.min.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Trở lại mục lục
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Chân trang" >
+        
+          
+          <a href="../../chuong/10/" class="md-footer__link md-footer__link--prev" aria-label="Trước: Chương 10. ESP32: đưa phần cứng lên ROS 2">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Trước
+              </span>
+              <div class="md-ellipsis">
+                Chương 10. ESP32: đưa phần cứng lên ROS 2
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../dong-bo-gio/" class="md-footer__link md-footer__link--next" aria-label="Sau: 10.2. Đồng bộ giờ, encoder và PWM đều nhịp">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Sau
+              </span>
+              <div class="md-ellipsis">
+                10.2. Đồng bộ giờ, encoder và PWM đều nhịp
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.indexes", "navigation.prune", "navigation.footer", "navigation.top", "toc.follow", "content.code.copy", "content.code.annotate", "content.tabs.link", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u0110\u00e3 sao ch\u00e9p", "clipboard.copy": "Sao ch\u00e9p v\u00e0o b\u1ed9 nh\u1edb t\u1ea1m", "search.result.more.one": "1 t\u1eeb kh\u00e1c trong trang", "search.result.more.other": "# t\u1eeb kh\u00e1c trong trang", "search.result.none": "Kh\u00f4ng t\u00ecm th\u1ea5y t\u00e0i li\u1ec7u li\u00ean quan", "search.result.one": "1 t\u00e0i li\u1ec7u li\u00ean quan", "search.result.other": "# t\u00e0i li\u1ec7u li\u00ean quan", "search.result.placeholder": "Nh\u1eadp \u0111\u1ec3 b\u1eaft \u0111\u1ea7u t\u00ecm ki\u1ebfm", "search.result.term.missing": "Kh\u00f4ng", "select.version": "Ch\u1ecdn phi\u00ean b\u1ea3n"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/progress.js"></script>
+      
+        <script src="../../javascripts/offline.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="../../vendor/mathjax/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

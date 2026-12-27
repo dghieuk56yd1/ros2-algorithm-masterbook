@@ -1,0 +1,205 @@
+<h1>4.6. Bảng chọn QoS, executor, RMW</h1>
+<p>Cột QoS ghi reliability / durability / depth. Đây là điểm xuất phát, không phải chuẩn bắt buộc.</p>
+<table>
+<thead>
+<tr>
+<th>Bài toán</th>
+<th>QoS</th>
+<th>Executor và callback group</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/cmd_vel</code>, lệnh khớp</td>
+<td>reliable / volatile / 1, kèm watchdog</td>
+<td>group riêng, không chặn</td>
+<td>Lệnh mới thay lệnh cũ; mất liên lạc thì dừng</td>
+</tr>
+<tr>
+<td><code>/scan</code>, IMU, encoder qua Wi-Fi</td>
+<td>best effort / volatile / 5</td>
+<td>group <code>MutuallyExclusive</code> riêng</td>
+<td>Mẫu sau thay được mẫu mất</td>
+</tr>
+<tr>
+<td>Ảnh, point cloud</td>
+<td>best effort / volatile / 1, dùng ảnh nén</td>
+<td>tiến trình hoặc thread riêng</td>
+<td>Message lớn, chỉ cần khung mới nhất</td>
+</tr>
+<tr>
+<td><code>/odom</code>, <code>/tf</code></td>
+<td>reliable / volatile / 10 đến 100</td>
+<td>group <code>Reentrant</code> (mặc định của <code>TransformListener</code>)</td>
+<td>Mất mẫu làm khoảng nội suy dài ra</td>
+</tr>
+<tr>
+<td><code>/map</code>, <code>/robot_description</code>, <code>/tf_static</code></td>
+<td>reliable / transient local / 1</td>
+<td>bất kỳ</td>
+<td>Phát một lần, người đến sau vẫn cần</td>
+</tr>
+<tr>
+<td>Giám sát "còn sống không"</td>
+<td>thêm deadline bằng 2 đến 3 chu kỳ</td>
+<td>callback sự kiện QoS</td>
+<td>Biết publisher chết mà không cần tự đếm giờ</td>
+</tr>
+<tr>
+<td>Cảnh báo có thời hạn</td>
+<td>thêm lifespan</td>
+<td>bất kỳ</td>
+<td>Cảnh báo cũ gây hại hơn không có</td>
+</tr>
+<tr>
+<td>Callback gọi service rồi chờ</td>
+<td>theo service</td>
+<td>nhiều thread, <strong>client ở group riêng</strong></td>
+<td>Mệnh đề 1</td>
+</tr>
+<tr>
+<td>Callback chờ TF</td>
+<td>theo <code>/tf</code></td>
+<td>nhiều thread hoặc <code>spin_thread=True</code></td>
+<td>Bảng 5.2.5d</td>
+</tr>
+<tr>
+<td>Node nhẹ, mọi callback dưới 1 ms</td>
+<td>mặc định</td>
+<td><code>SingleThreadedExecutor</code></td>
+<td>Không cần khóa, dễ suy luận</td>
+</tr>
+<tr>
+<td>Vòng điều khiển từ 100 Hz</td>
+<td>không qua topic; <code>RealtimePublisher</code> để giám sát</td>
+<td>thread realtime riêng, <code>ros2_control</code></td>
+<td>Đường pub/sub cấp phát 8 đến 11 lần mỗi message</td>
+</tr>
+<tr>
+<td>Vi điều khiển</td>
+<td>best effort cho dữ liệu dày</td>
+<td><code>rclc_executor</code>, số handle cố định</td>
+<td>Bộ nhớ tĩnh</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Theo máy tính.</strong> Cột tần số là mức nên thiết kế cho <strong>mỗi callback</strong>, không phải giới hạn của phần cứng.</p>
+<table>
+<thead>
+<tr>
+<th>Nền tảng</th>
+<th>CPU, RAM</th>
+<th>Middleware và ngôn ngữ</th>
+<th>Executor</th>
+<th>Tần số</th>
+<th>Môi trường hợp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ESP32</td>
+<td>2 nhân 240 MHz, 520 kB SRAM</td>
+<td>micro-ROS (XRCE-DDS), C, bộ nhớ tĩnh. RAM cần: <a href="../../bai/chon-thi-giac/">bài 21.7</a></td>
+<td><code>rclc_executor</code> trên task riêng; vòng PID ở task khác</td>
+<td>Topic 10 đến 50 Hz, vòng điều khiển 50 đến 1000 Hz <strong>không</strong> qua topic</td>
+<td>Sát động cơ, cảm biến; Wi-Fi hoặc serial</td>
+</tr>
+<tr>
+<td>Raspberry Pi hoặc tương đương</td>
+<td>4 nhân ARM, 2 đến 8 GB</td>
+<td><code>rclcpp</code>, gộp node bằng composition. <code>rclpy</code> cho việc dưới 30 Hz</td>
+<td><code>SingleThreadedExecutor</code> mỗi nhóm việc</td>
+<td>Đến 200 Hz với <code>rclcpp</code></td>
+<td>Trên xe, chạy pin</td>
+</tr>
+<tr>
+<td>Laptop, mini PC</td>
+<td>từ 4 nhân x86, từ 8 GB</td>
+<td>Cả hai ngôn ngữ, Nav2, MoveIt</td>
+<td><code>MultiThreadedExecutor</code>, <span class="arithmatex">\(T\ge p+1\)</span></td>
+<td>Đến 1 kHz với <code>rclcpp</code>, đến 100 Hz với <code>rclpy</code></td>
+<td>Lab, trạm điều khiển</td>
+</tr>
+<tr>
+<td>PC realtime</td>
+<td>như trên, kernel PREEMPT_RT</td>
+<td><code>ros2_control</code>, C++</td>
+<td>Thread riêng <code>SCHED_FIFO</code> cho vòng điều khiển</td>
+<td>500 Hz đến 1 kHz</td>
+<td>Tay máy điều khiển mô-men</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tính ngân sách CPU và RAM</strong> trước khi chọn. Tải là <span class="arithmatex">\(U=\sum_jf_jc_j\)</span>, bộ nhớ hàng đợi của một topic là <span class="arithmatex">\(S\cdot\texttt{depth}\cdot(1+N_{sub})\)</span> byte.</p>
+<table>
+<thead>
+<tr>
+<th>Đo trên Xeon 2.8 GHz, x86</th>
+<th><code>rclcpp</code></th>
+<th><code>rclpy</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU mỗi lần phát và nhận <code>String</code> 200 byte, cùng tiến trình</td>
+<td>7 µs (<code>Static...</code>: 6 µs; intra-process: 4 µs)</td>
+<td>98 µs</td>
+</tr>
+<tr>
+<td>CPU mỗi lần phát và nhận ảnh 921 600 byte</td>
+<td>408 µs (intra-process: 20 µs)</td>
+<td>755 µs</td>
+</tr>
+<tr>
+<td>RAM riêng của một node nhỏ, Fast DDS</td>
+<td>6.1 MB</td>
+<td>25.8 MB</td>
+</tr>
+<tr>
+<td>RAM riêng của một node nhỏ, Cyclone DDS</td>
+<td>2.0 MB</td>
+<td>22.6 MB</td>
+</tr>
+</tbody>
+</table>
+<p>Ví dụ: 20 node Python với Fast DDS chiếm <span class="arithmatex">\(20\cdot25.8=516\)</span> MB, một nửa RAM của Pi 1 GB, trước khi làm việc gì. Topic IMU 1 kHz đọc bằng <code>rclpy</code> tốn <span class="arithmatex">\(1000\cdot98\ \mu\text s=9.8\,\%\)</span> một nhân Xeon; máy chậm hơn <span class="arithmatex">\(k\)</span> lần thì nhân <span class="arithmatex">\(k\)</span>. Chưa đo trên Raspberry Pi. Ảnh thô với <code>depth</code> 10 và hai subscription giữ tới <span class="arithmatex">\(0.92\cdot10\cdot3=27.6\)</span> MB.</p>
+<p><strong>Theo mạng:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Môi trường</th>
+<th>Chọn</th>
+<th>Tránh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mọi node trên một máy</td>
+<td>Composition và intra-process cho ảnh, point cloud</td>
+<td>Đặt <code>ROS_LOCALHOST_ONLY=1</code> với Cyclone khi có trên 9 node (<a href="../../bai/dds-xml/">lỗi thật</a>)</td>
+</tr>
+<tr>
+<td>Ethernet cố định</td>
+<td>Reliable cho mọi thứ trừ ảnh</td>
+<td></td>
+</tr>
+<tr>
+<td>Wi-Fi yếu, robot chạy xa</td>
+<td>Best effort cho dữ liệu dày, lệnh lái <code>depth</code> 1 kèm watchdog, ảnh nén</td>
+<td>Reliable cho lệnh lái: trễ tới 1.8 s ở bảng 4.2.4</td>
+</tr>
+<tr>
+<td>Nhiều robot chung mạng</td>
+<td>Mỗi robot một <code>ROS_DOMAIN_ID</code>, namespace, hoặc Discovery Server</td>
+<td>Tất cả ở domain 0: <span class="arithmatex">\(O(n^2e)\)</span> bản tin discovery</td>
+</tr>
+<tr>
+<td>Mạng chặn multicast</td>
+<td>Khai peer tĩnh trong XML (<a href="../../bai/dds-xml/">cách làm</a>)</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Áp vào repo A: <code>/scan</code> đang là reliable. Bridge và Nav2 chạy trên cùng laptop nên không sao; nếu tách sang hai máy qua Wi-Fi thì đặt <code>reliable_qos: false</code> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/config/lidar_bridge.yaml:12</code>), sau khi kiểm tra không node nào đòi reliable.</p>
+

@@ -1,4 +1,4 @@
-"""Tests of trajectory_optimal_control.py (chapter 05).
+"""Tests of trajectory_optimal_control.py (lessons 15.5 and 22.3).
 
     python3 -m pytest -q docs/scripts/test_trajectory_optimal_control.py
 Comparisons with SciPy, OSQP, Ruckig and TOPP-RA are skipped when those packages are missing.
@@ -204,7 +204,7 @@ def test_lqr_keeps_away_from_minus_one():
         assert dist > 1 - 1e-6 and abs(pm) > math.radians(60) - 1e-3
     A, B = tc.lateral_model(0.2)
     pm, delay, _, wc = tc.loop_margins(A, B, np.array([[2 * 0.2 / 0.09, 2 * 0.2 / 0.3]]))
-    assert pm == pytest.approx(1.144, abs=1e-3)                 # Pure Pursuit, section 05.5
+    assert pm == pytest.approx(1.144, abs=1e-3)                 # Pure Pursuit, lesson 16.5
     assert 0.3 / (0.2 * delay) == pytest.approx(1.92, abs=0.01)
 
 

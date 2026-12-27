@@ -1,0 +1,148 @@
+<h1>13.8. ESKF: Kalman trên sai số của hướng 3D</h1>
+<h2 id="tai-sao-can">13.8.1. Tại sao cần</h2>
+<p>Hướng 3D có 3 bậc tự do, nhưng mọi cách viết đều vướng:</p>
+<ul>
+<li><strong>Euler</strong>: 3 số, nhưng suy biến khi pitch <span class="arithmatex">\(=\pm90°\)</span> (cùng loại với <a href="../../bai/ky-di/">suy biến ở bài 19.3</a>).</li>
+<li><strong>Quaternion</strong>: 4 số với ràng buộc <span class="arithmatex">\(\|q\|=1\)</span>. <span class="arithmatex">\(P\)</span> kích thước <span class="arithmatex">\(4\times4\)</span> có một hướng phương sai 0, và <span class="arithmatex">\(q+K\boldsymbol\nu\)</span> rời khỏi mặt cầu đơn vị.</li>
+</ul>
+<p>ESKF giữ hướng bằng ma trận quay hoặc quaternion, và chỉ lọc <strong>sai số nhỏ</strong>, vốn luôn là 3 số.</p>
+<h2 id="hinh-dung">13.8.2. Hình dung</h2>
+<p>Bản đồ thế giới là mặt cầu nhưng bản đồ thành phố vẽ phẳng vẫn đủ đúng. ESKF đi trên mặt cầu (trạng thái danh định), còn mỗi lần tính toán xác suất thì trải một <strong>tờ giấy phẳng</strong> ngay tại chỗ đứng (sai số <span class="arithmatex">\(\delta\boldsymbol\theta\)</span>).</p>
+<pre class="mermaid"><code>flowchart LR
+    G["Gyro 100 Hz+"] --&gt; N["Danh định&lt;br/&gt;R̂ ← R̂·Exp(ω̂ dt)"]
+    N --&gt; E["Sai số δθ, δb&lt;br/&gt;P ← F P Fᵀ + Q"]
+    A["Accelerometer"] --&gt; K["KF trên sai số"]
+    E --&gt; K
+    K --&gt; I["Tiêm sai số&lt;br/&gt;R̂ ← R̂·Exp(δθ), b̂ ← b̂ + δb"]
+    I --&gt; R["Đặt lại δ = 0&lt;br/&gt;P ← J P Jᵀ"]
+    R --&gt; N</code></pre>
+<h2 id="giai-phau">13.8.3. Giải phẫu</h2>
+<p>Từ đây <span class="arithmatex">\(\mathbf R\)</span> đưa vector từ thân (IMU) sang thế giới. Định nghĩa sai số:</p>
+<div class="arithmatex">\[
+\mathbf R=\hat{\mathbf R}\,\operatorname{Exp}(\delta\boldsymbol\theta),\qquad \mathbf b=\hat{\mathbf b}+\delta\mathbf b,\qquad \delta\boldsymbol\theta\in\mathbb R^3\ \text{(rad, trong thân)}
+\]</div>
+<p><strong>Động học sai số.</strong> Gyro đọc <span class="arithmatex">\(\boldsymbol\omega_m=\boldsymbol\omega+\mathbf b+\mathbf n\)</span>. Đặt <span class="arithmatex">\(\hat{\boldsymbol\omega}=\boldsymbol\omega_m-\hat{\mathbf b}\)</span>, suy ra <span class="arithmatex">\(\boldsymbol\omega=\hat{\boldsymbol\omega}-\delta\mathbf b-\mathbf n\)</span>. Với <span class="arithmatex">\(E=\hat{\mathbf R}^\top\mathbf R\)</span> và <span class="arithmatex">\(\dot{\mathbf R}=\mathbf R[\boldsymbol\omega]_\times\)</span>:</p>
+<div class="arithmatex">\[
+\dot E=-[\hat{\boldsymbol\omega}]_\times E+E[\boldsymbol\omega]_\times
+\]</div>
+<p>Thay <span class="arithmatex">\(E\approx I+[\delta\boldsymbol\theta]_\times\)</span>, bỏ tích của hai đại lượng nhỏ:</p>
+<div class="arithmatex">\[
+[\delta\dot{\boldsymbol\theta}]_\times\approx-\big([\hat{\boldsymbol\omega}]_\times[\delta\boldsymbol\theta]_\times-[\delta\boldsymbol\theta]_\times[\hat{\boldsymbol\omega}]_\times\big)-[\delta\mathbf b+\mathbf n]_\times
+\]</div>
+<p>Ngoặc tròn đúng bằng <span class="arithmatex">\([\hat{\boldsymbol\omega}\times\delta\boldsymbol\theta]_\times\)</span>, nên</p>
+<div class="arithmatex">\[
+\boxed{\delta\dot{\boldsymbol\theta}=-[\hat{\boldsymbol\omega}]_\times\delta\boldsymbol\theta-\delta\mathbf b-\mathbf n},\qquad
+F=\begin{bmatrix}\operatorname{Exp}(\hat{\boldsymbol\omega}dt)^\top&amp;-I\,dt\\0&amp;I\end{bmatrix}
+\]</div>
+<p><strong>Phép đo trọng lực.</strong> Khi thân không gia tốc, accelerometer đọc <span class="arithmatex">\(\mathbf a=\mathbf R^\top\mathbf g_u\)</span>, với <span class="arithmatex">\(\mathbf g_u=(0,0,g)\)</span> hướng <strong>lên</strong>. Đặt <span class="arithmatex">\(\hat{\mathbf g}=\hat{\mathbf R}^\top\mathbf g_u\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf a=\operatorname{Exp}(\delta\boldsymbol\theta)^\top\hat{\mathbf g}\approx\hat{\mathbf g}-\delta\boldsymbol\theta\times\hat{\mathbf g}=\hat{\mathbf g}+[\hat{\mathbf g}]_\times\delta\boldsymbol\theta
+\quad\Longrightarrow\quad
+H=\begin{bmatrix}[\hat{\mathbf g}]_\times&amp;0\end{bmatrix}
+\]</div>
+<p><span class="arithmatex">\([\hat{\mathbf g}]_\times\hat{\mathbf g}=0\)</span>: xoay quanh trục đứng không đổi số đọc. <strong>Accelerometer không bao giờ cho biết yaw.</strong></p>
+<p><strong>Đặt lại.</strong> Sau khi tiêm <span class="arithmatex">\(\mathbf d=\delta\hat{\boldsymbol\theta}\)</span>, sai số được đo từ hướng mới: <span class="arithmatex">\(\operatorname{Exp}(\delta\boldsymbol\theta^{new})=\operatorname{Exp}(\mathbf d)^\top\operatorname{Exp}(\delta\boldsymbol\theta)\)</span>. Đạo hàm tại <span class="arithmatex">\(\delta\boldsymbol\theta=\mathbf d\)</span> là <span class="arithmatex">\(J\approx I-\frac12[\mathbf d]_\times\)</span>, nên <span class="arithmatex">\(P\leftarrow JPJ^\top\)</span>.</p>
+<h2 id="ma-gia-va-code">13.8.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a>predict:  w &lt;- gyro - b;  R &lt;- R Exp(w dt);  P &lt;- F P F' + Q
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a>gravity:  g_b &lt;- R'(0,0,g);  r &lt;- acc - g_b
+</span><span id="__span-11-3"><a href="#__codelineno-11-3" id="__codelineno-11-3" name="__codelineno-11-3"></a>          if r' S^-1 r &gt; 11.3: skip                    # the robot is accelerating
+</span><span id="__span-11-4"><a href="#__codelineno-11-4" id="__codelineno-11-4" name="__codelineno-11-4"></a>          (dth, db) &lt;- K r;  R &lt;- R Exp(dth);  b &lt;- b + db
+</span><span id="__span-11-5"><a href="#__codelineno-11-5" id="__codelineno-11-5" name="__codelineno-11-5"></a>          P &lt;- Joseph;  P &lt;- J P J'
+</span><span id="__span-11-6"><a href="#__codelineno-11-6" id="__codelineno-11-6" name="__codelineno-11-6"></a>standstill: r &lt;- gyro - b;  H = [0 I]                  # wheels report no motion
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/estimation_ekf2d.py</span>
+<pre><span></span><code><span id="__span-12-1"><a href="#__codelineno-12-1" id="__codelineno-12-1" name="__codelineno-12-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">AttitudeEskf</span><span class="p">:</span>
+</span><span id="__span-12-2"><a href="#__codelineno-12-2" id="__codelineno-12-2" name="__codelineno-12-2"></a><span class="w">    </span><span class="sd">"""Nominal state: R (body -&gt; world) and gyro bias b. Error state: (dtheta, db) in the body frame."""</span>
+</span><span id="__span-12-3"><a href="#__codelineno-12-3" id="__codelineno-12-3" name="__codelineno-12-3"></a>
+</span><span id="__span-12-4"><a href="#__codelineno-12-4" id="__codelineno-12-4" name="__codelineno-12-4"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">R0</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">sigma_th</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">sigma_b</span><span class="o">=</span><span class="mf">0.02</span><span class="p">):</span>
+</span><span id="__span-12-5"><a href="#__codelineno-12-5" id="__codelineno-12-5" name="__codelineno-12-5"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">R</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">b</span> <span class="o">=</span> <span class="n">R0</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-12-6"><a href="#__codelineno-12-6" id="__codelineno-12-6" name="__codelineno-12-6"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="n">sigma_th</span> <span class="o">**</span> <span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span> <span class="o">+</span> <span class="p">[</span><span class="n">sigma_b</span> <span class="o">**</span> <span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-12-7"><a href="#__codelineno-12-7" id="__codelineno-12-7" name="__codelineno-12-7"></a>
+</span><span id="__span-12-8"><a href="#__codelineno-12-8" id="__codelineno-12-8" name="__codelineno-12-8"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">predict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">sigma_g</span><span class="p">,</span> <span class="n">sigma_bg</span><span class="p">):</span>
+</span><span id="__span-12-9"><a href="#__codelineno-12-9" id="__codelineno-12-9" name="__codelineno-12-9"></a><span class="w">        </span><span class="sd">"""sigma_g [rad/s] is the noise of one gyro sample, sigma_bg [rad/s/sqrt(s)] the bias random walk."""</span>
+</span><span id="__span-12-10"><a href="#__codelineno-12-10" id="__codelineno-12-10" name="__codelineno-12-10"></a>        <span class="n">w</span> <span class="o">=</span> <span class="n">gyro</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">b</span>
+</span><span id="__span-12-11"><a href="#__codelineno-12-11" id="__codelineno-12-11" name="__codelineno-12-11"></a>        <span class="n">dR</span> <span class="o">=</span> <span class="n">exp_so3</span><span class="p">(</span><span class="n">w</span> <span class="o">*</span> <span class="n">dt</span><span class="p">)</span>
+</span><span id="__span-12-12"><a href="#__codelineno-12-12" id="__codelineno-12-12" name="__codelineno-12-12"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">R</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">R</span> <span class="o">@</span> <span class="n">dR</span>
+</span><span id="__span-12-13"><a href="#__codelineno-12-13" id="__codelineno-12-13" name="__codelineno-12-13"></a>        <span class="n">F</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span>
+</span><span id="__span-12-14"><a href="#__codelineno-12-14" id="__codelineno-12-14" name="__codelineno-12-14"></a>        <span class="n">F</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">],</span> <span class="n">F</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">:]</span> <span class="o">=</span> <span class="n">dR</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="o">-</span><span class="n">dt</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-12-15"><a href="#__codelineno-12-15" id="__codelineno-12-15" name="__codelineno-12-15"></a>        <span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([(</span><span class="n">sigma_g</span> <span class="o">*</span> <span class="n">dt</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span> <span class="o">+</span> <span class="p">[</span><span class="n">sigma_bg</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">dt</span><span class="p">]</span> <span class="o">*</span> <span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-12-16"><a href="#__codelineno-12-16" id="__codelineno-12-16" name="__codelineno-12-16"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">=</span> <span class="n">F</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">@</span> <span class="n">F</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">Q</span>
+</span><span id="__span-12-17"><a href="#__codelineno-12-17" id="__codelineno-12-17" name="__codelineno-12-17"></a>
+</span><span id="__span-12-18"><a href="#__codelineno-12-18" id="__codelineno-12-18" name="__codelineno-12-18"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_correct</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">gate</span><span class="o">=</span><span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">):</span>
+</span><span id="__span-12-19"><a href="#__codelineno-12-19" id="__codelineno-12-19" name="__codelineno-12-19"></a>        <span class="n">S</span> <span class="o">=</span> <span class="n">H</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">@</span> <span class="n">H</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">R</span>
+</span><span id="__span-12-20"><a href="#__codelineno-12-20" id="__codelineno-12-20" name="__codelineno-12-20"></a>        <span class="k">if</span> <span class="n">r</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">gate</span><span class="p">:</span>
+</span><span id="__span-12-21"><a href="#__codelineno-12-21" id="__codelineno-12-21" name="__codelineno-12-21"></a>            <span class="k">return</span> <span class="kc">False</span>
+</span><span id="__span-12-22"><a href="#__codelineno-12-22" id="__codelineno-12-22" name="__codelineno-12-22"></a>        <span class="n">dx</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">kf_update</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">6</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">R</span><span class="p">)</span>
+</span><span id="__span-12-23"><a href="#__codelineno-12-23" id="__codelineno-12-23" name="__codelineno-12-23"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">R</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">R</span> <span class="o">@</span> <span class="n">exp_so3</span><span class="p">(</span><span class="n">dx</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span>            <span class="c1"># inject on the manifold, not by adding numbers</span>
+</span><span id="__span-12-24"><a href="#__codelineno-12-24" id="__codelineno-12-24" name="__codelineno-12-24"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">b</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">b</span> <span class="o">+</span> <span class="n">dx</span><span class="p">[</span><span class="mi">3</span><span class="p">:]</span>
+</span><span id="__span-12-25"><a href="#__codelineno-12-25" id="__codelineno-12-25" name="__codelineno-12-25"></a>        <span class="n">J</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span>
+</span><span id="__span-12-26"><a href="#__codelineno-12-26" id="__codelineno-12-26" name="__codelineno-12-26"></a>        <span class="n">J</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">-=</span> <span class="n">hat</span><span class="p">(</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">dx</span><span class="p">[:</span><span class="mi">3</span><span class="p">])</span>               <span class="c1"># reset: the error is now measured from the new R</span>
+</span><span id="__span-12-27"><a href="#__codelineno-12-27" id="__codelineno-12-27" name="__codelineno-12-27"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">=</span> <span class="n">J</span> <span class="o">@</span> <span class="bp">self</span><span class="o">.</span><span class="n">P</span> <span class="o">@</span> <span class="n">J</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-12-28"><a href="#__codelineno-12-28" id="__codelineno-12-28" name="__codelineno-12-28"></a>        <span class="k">return</span> <span class="kc">True</span>
+</span><span id="__span-12-29"><a href="#__codelineno-12-29" id="__codelineno-12-29" name="__codelineno-12-29"></a>
+</span><span id="__span-12-30"><a href="#__codelineno-12-30" id="__codelineno-12-30" name="__codelineno-12-30"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">gravity</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">acc</span><span class="p">,</span> <span class="n">sigma_a</span><span class="p">,</span> <span class="n">gate</span><span class="o">=</span><span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">):</span>
+</span><span id="__span-12-31"><a href="#__codelineno-12-31" id="__codelineno-12-31" name="__codelineno-12-31"></a><span class="w">        </span><span class="sd">"""Accelerometer, valid when the body does not accelerate: acc = R^T (0, 0, g)."""</span>
+</span><span id="__span-12-32"><a href="#__codelineno-12-32" id="__codelineno-12-32" name="__codelineno-12-32"></a>        <span class="n">g_body</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">R</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">G</span><span class="p">])</span>
+</span><span id="__span-12-33"><a href="#__codelineno-12-33" id="__codelineno-12-33" name="__codelineno-12-33"></a>        <span class="n">H</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">hat</span><span class="p">(</span><span class="n">g_body</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">))])</span>
+</span><span id="__span-12-34"><a href="#__codelineno-12-34" id="__codelineno-12-34" name="__codelineno-12-34"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_correct</span><span class="p">(</span><span class="n">acc</span> <span class="o">-</span> <span class="n">g_body</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">sigma_a</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">gate</span><span class="p">)</span>
+</span><span id="__span-12-35"><a href="#__codelineno-12-35" id="__codelineno-12-35" name="__codelineno-12-35"></a>
+</span><span id="__span-12-36"><a href="#__codelineno-12-36" id="__codelineno-12-36" name="__codelineno-12-36"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">standstill</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">sigma_g</span><span class="p">):</span>
+</span><span id="__span-12-37"><a href="#__codelineno-12-37" id="__codelineno-12-37" name="__codelineno-12-37"></a><span class="w">        </span><span class="sd">"""Wheels stopped: the gyro reads its own bias."""</span>
+</span><span id="__span-12-38"><a href="#__codelineno-12-38" id="__codelineno-12-38" name="__codelineno-12-38"></a>        <span class="n">H</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)])</span>
+</span><span id="__span-12-39"><a href="#__codelineno-12-39" id="__codelineno-12-39" name="__codelineno-12-39"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_correct</span><span class="p">(</span><span class="n">gyro</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">b</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">sigma_g</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+</span></code></pre></div>
+<p><strong>Độ phức tạp</strong>: <span class="arithmatex">\(n=6\)</span>, khoảng 1400 phép nhân mỗi chu kỳ, 168 byte cho sai số và <span class="arithmatex">\(P\)</span> (<code>float32</code>). <strong>Tham số</strong>: <code>sigma_g</code>, <code>sigma_bg</code> lấy từ Allan variance; <code>sigma_a</code> đặt lớn hơn nhiễu cảm biến (0.2 so với 0.05 m/s²) để bù rung; <code>gate</code> 11.3 là <span class="arithmatex">\(\chi^2_3\)</span> mức 99 %. <strong>Thất bại khi</strong> xe gia tốc đều quá lâu, hoặc bật máy lúc đang chạy.</p>
+<h2 id="vi-du-so">13.8.5. Ví dụ số</h2>
+<p><strong>Gating chỉ có tác dụng khi bộ lọc đã chắc chắn.</strong> Xe nằm ngang tăng tốc 0.8 m/s²: <span class="arithmatex">\(\mathbf a=(0.8,0,9.81)\)</span>, <span class="arithmatex">\(\hat{\mathbf R}=I\)</span>, nên <span class="arithmatex">\(\mathbf r=(0.8,0,0)\)</span>.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><span class="arithmatex">\(\sigma_\theta\)</span></th>
+<th><span class="arithmatex">\(S_{11}=g^2\sigma_\theta^2+0.2^2\)</span></th>
+<th>NIS</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vừa bật máy</td>
+<td>0.1 rad = 5.7°</td>
+<td><span class="arithmatex">\(0.9624+0.04=1.0024\)</span></td>
+<td><span class="arithmatex">\(0.64/1.0024=0.638\)</span></td>
+<td>Lọt qua, sửa sai <span class="arithmatex">\(-4.49°\)</span></td>
+</tr>
+<tr>
+<td>Sau 4 s đứng yên</td>
+<td>0.117°</td>
+<td><span class="arithmatex">\(0.0004+0.04=0.0404\)</span></td>
+<td><span class="arithmatex">\(15.8\)</span></td>
+<td>Bị bỏ, đúng</td>
+</tr>
+</tbody>
+</table>
+<p>Cùng một phép đo, cùng ngưỡng 11.3. Vì vậy phải <strong>khởi tạo lúc đứng yên</strong>.</p>
+<p><strong>Qua thẳng đứng.</strong> Cho thân pitch 860° trong 30 s, đi qua <span class="arithmatex">\(\pm90°\)</span> nhiều lần: sai số nghiêng lớn nhất sau 10 s đầu là 0.077°. <span class="arithmatex">\(\sigma\)</span> của <span class="arithmatex">\(\delta\boldsymbol\theta\)</span> quanh trục trọng lực là 10.25°, hai trục kia 0.023°: bộ lọc tự biết yaw không quan sát được.</p>
+<p><strong>Đứng yên 2 s</strong>: bias <span class="arithmatex">\(z\)</span> học được 0.01400 rad/s (thật 0.01400), <span class="arithmatex">\(\sigma=0.0002\)</span> rad/s.</p>
+<h2 id="bay-hay-gap">13.8.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Nhầm phía của sai số.</strong> Sai số trong thân dùng <span class="arithmatex">\(\hat{\mathbf R}\operatorname{Exp}(\delta\boldsymbol\theta)\)</span>; sai số trong thế giới dùng <span class="arithmatex">\(\operatorname{Exp}(\delta\boldsymbol\theta)\hat{\mathbf R}\)</span>. <span class="arithmatex">\(F\)</span> và <span class="arithmatex">\(H\)</span> khác nhau hoàn toàn. Trộn hai quy ước vẫn chạy được khi robot nằm ngang, và sai khi nghiêng.</li>
+<li><strong>Dấu trọng lực.</strong> Accelerometer đứng yên đọc <span class="arithmatex">\(+g\)</span> theo trục hướng lên, không phải <span class="arithmatex">\(-g\)</span> (bài 13.7).</li>
+<li><strong>Quên trục IMU khác trục thân.</strong> Phải xoay số đọc về thân bằng <code>imu_link</code> trong <a href="../../bai/urdf/">URDF</a> trước khi lọc.</li>
+<li><strong>Để yaw trôi tự do rồi tin nó.</strong> Không có từ kế hoặc nguồn ngoài, <span class="arithmatex">\(\sigma\)</span> yaw phải tăng theo thời gian.</li>
+</ul>
+<h2 id="tu-kiem-tra">13.8.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Vì sao P của ESKF là 6 x 6 chứ không phải 7 x 7 khi hướng lưu bằng quaternion?</summary>
+<p><span class="arithmatex">\(P\)</span> mô tả sai số, và sai số hướng là 3 số <span class="arithmatex">\(\delta\boldsymbol\theta\)</span> trong không gian tiếp tuyến. Quaternion 4 số chỉ dùng để lưu trạng thái danh định, không có hiệp phương sai riêng.</p>
+</details>
+<details>
+<summary>2. Đi thẳng đều 0.2 m/s thì accelerometer có dùng được để đo nghiêng không?</summary>
+<p>Được. Điều kiện là gia tốc bằng 0, không phải vận tốc bằng 0. Số đọc không phân biệt đứng yên với chuyển động thẳng đều.</p>
+</details>
+<details>
+<summary>3. Tại sao phép đo đứng yên có H = [0 I], không phải [I 0]?</summary>
+<p>Đứng yên cho biết <span class="arithmatex">\(\boldsymbol\omega=0\)</span>, nên gyro đọc thẳng <span class="arithmatex">\(\mathbf b+\mathbf n\)</span>. Phần dư <span class="arithmatex">\(\boldsymbol\omega_m-\hat{\mathbf b}=\delta\mathbf b+\mathbf n\)</span> chỉ chứa sai số bias. Nó sửa được hướng gián tiếp nhờ phần tử chéo của <span class="arithmatex">\(P\)</span>.</p>
+</details>
+

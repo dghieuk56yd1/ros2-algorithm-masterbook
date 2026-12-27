@@ -1,0 +1,41 @@
+# cmd_vel_smoothed -> collision_monitor -> cmd_vel_nav_safe -> twist_mux -> cmd_vel -> wheels
+# --8<-- [start:monitor]
+collision_monitor:
+  ros__parameters:
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+    cmd_vel_in_topic: cmd_vel_smoothed
+    cmd_vel_out_topic: cmd_vel_nav_safe
+    transform_tolerance: 0.3
+    source_timeout: 0.5                 # s, an older scan is not used
+    base_shift_correction: true
+    stop_pub_timeout: 2.0
+    polygons: [stop_zone, slow_zone]
+    stop_zone:                          # 5 cm around the body: too late to steer, stop
+      type: polygon
+      points: [0.23, 0.17, 0.23, -0.17, -0.18, -0.17, -0.18, 0.17]
+      action_type: stop
+      max_points: 3                     # this many LiDAR points are still ignored
+      visualize: true
+      polygon_pub_topic: stop_zone
+    slow_zone:                          # half a metre ahead: go on, but at 40 %
+      type: polygon
+      points: [0.65, 0.25, 0.65, -0.25, -0.18, -0.25, -0.18, 0.25]
+      action_type: slowdown
+      max_points: 3
+      slowdown_ratio: 0.4
+      visualize: true
+      polygon_pub_topic: slow_zone
+    observation_sources: [scan]
+    scan: {type: scan, topic: scan}
+# --8<-- [end:monitor]
+
+# --8<-- [start:mux]
+twist_mux:
+  ros__parameters:
+    topics:
+      navigation: {topic: cmd_vel_nav_safe, timeout: 0.3, priority: 10}
+      keyboard: {topic: cmd_vel_key, timeout: 0.3, priority: 100}     # a person beats the program
+    locks:
+      health: {topic: stop, timeout: 0.5, priority: 255}              # true, or silent for 0.5 s: nobody drives
+# --8<-- [end:mux]

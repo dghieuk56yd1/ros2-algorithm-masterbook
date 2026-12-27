@@ -1,0 +1,84 @@
+<h1>19.2. Jacobian hình học và giải tích</h1>
+<h2 id="tai-sao-can">19.2.1. Tại sao cần</h2>
+<p>Động học thuận trả lời "ở đâu". Để điều khiển, cần trả lời "quay khớp này 0.1 rad/s thì kẹp chạy nhanh bao nhiêu, về đâu", và chiều ngược lại. Cùng ma trận đó còn đổi lực ở kẹp thành mô-men ở khớp.</p>
+<h2 id="hinh-dung">19.2.2. Hình dung</h2>
+<p>Cột <span class="arithmatex">\(i\)</span> của Jacobian là <strong>vận tốc của kẹp khi chỉ khớp <span class="arithmatex">\(i\)</span> quay 1 rad/s</strong>. Khớp quay như một cánh tay đòn: kẹp càng xa trục thì chạy càng nhanh, và luôn chạy vuông góc với cánh tay đòn.</p>
+<pre class="mermaid"><code>flowchart LR
+    A["Trục z_i của khớp i"] --&gt; C["z_i × (p − p_i)&lt;br/&gt;vận tốc dài"]
+    B["Cánh tay đòn&lt;br/&gt;p − p_i"] --&gt; C
+    A --&gt; W["z_i&lt;br/&gt;vận tốc góc"]
+    C --&gt; J["Cột i của J"]
+    W --&gt; J
+    J --&gt; V["J q̇ = twist của kẹp"]
+    J --&gt; F["Jᵀ F = mô-men khớp"]</code></pre>
+<h2 id="giai-phau">19.2.3. Giải phẫu</h2>
+<p><strong>Jacobian hình học.</strong> <span class="arithmatex">\(\mathbf z_i\)</span>, <span class="arithmatex">\(\mathbf p_i\)</span> là trục và điểm trên trục của khớp <span class="arithmatex">\(i\)</span> tại <span class="arithmatex">\(\mathbf q\)</span> hiện tại, <span class="arithmatex">\(\mathbf p\)</span> là vị trí kẹp. Vật rắn quay quanh trục cho <span class="arithmatex">\(\mathbf v=\boldsymbol\omega\times(\mathbf p-\mathbf p_i)\)</span>. Vận tốc cộng được, nên</p>
+<div class="arithmatex">\[
+\boxed{\begin{bmatrix}\mathbf v\\ \boldsymbol\omega\end{bmatrix}=\mathbf J(\mathbf q)\,\dot{\mathbf q},\qquad
+\mathbf J_i=\begin{bmatrix}\mathbf z_i\times(\mathbf p-\mathbf p_i)\\ \mathbf z_i\end{bmatrix}}
+\]</div>
+<p>Khớp tịnh tiến có <span class="arithmatex">\(\mathbf J_i=(\mathbf z_i,\mathbf 0)\)</span>. Ba hàng đầu có đơn vị m/rad, ba hàng cuối không thứ nguyên.</p>
+<p><strong>Jacobian giải tích.</strong> Nếu hướng của kẹp mô tả bằng roll, pitch, yaw <span class="arithmatex">\(\boldsymbol\Phi\)</span> thì cần <span class="arithmatex">\(\dot{\boldsymbol\Phi}\)</span> chứ không phải <span class="arithmatex">\(\boldsymbol\omega\)</span>. Theo <a href="../../bai/so3-se3/">bài 5.1</a>, <span class="arithmatex">\(\boldsymbol\omega=\mathbf B(\boldsymbol\Phi)\dot{\boldsymbol\Phi}\)</span> với <span class="arithmatex">\(\det\mathbf B=\cos(\text{pitch})\)</span>:</p>
+<div class="arithmatex">\[
+\begin{bmatrix}\dot{\mathbf p}\\ \dot{\boldsymbol\Phi}\end{bmatrix}=\underbrace{\begin{bmatrix}\mathbf I&amp;\mathbf 0\\ \mathbf 0&amp;\mathbf B^{-1}\end{bmatrix}\mathbf J}_{\mathbf J_a}\,\dot{\mathbf q}
+\]</div>
+<p><span class="arithmatex">\(\mathbf J_a\)</span> có thêm điểm kỳ dị ở pitch ±90° dù tay máy vẫn cử động bình thường. Repo C dùng Jacobian hình học, tính bằng sai phân (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/kinematics.py:84</code>).</p>
+<p><strong>Lực.</strong> Công suất ở kẹp bằng công suất ở khớp: <span class="arithmatex">\(\mathbf F^\top\mathbf J\dot{\mathbf q}=\boldsymbol\tau^\top\dot{\mathbf q}\)</span> với mọi <span class="arithmatex">\(\dot{\mathbf q}\)</span>, nên</p>
+<div class="arithmatex">\[
+\boldsymbol\tau=\mathbf J^\top\mathbf F
+\]</div>
+<p><span class="arithmatex">\(\mathbf F=(\mathbf f,\mathbf m)\)</span> là lực (N) và mô-men (N·m) mà kẹp tác dụng ra ngoài.</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-5-1"><a href="#__codelineno-5-1" id="__codelineno-5-1" name="__codelineno-5-1"></a>function JACOBIAN(q):
+</span><span id="__span-5-2"><a href="#__codelineno-5-2" id="__codelineno-5-2" name="__codelineno-5-2"></a>    compute every joint frame and the tool position p         # one forward pass
+</span><span id="__span-5-3"><a href="#__codelineno-5-3" id="__codelineno-5-3" name="__codelineno-5-3"></a>    for i = 1..n:  z &lt;- axis of joint i in the base frame;  J[:, i] &lt;- [ z x (p - p_i) ; z ]
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/manipulator_dls_ik.py</span>
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">jacobian</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a><span class="w">    </span><span class="sd">"""6x5 geometric Jacobian [v; w] of the tool origin: column i = [z_i x (p - p_i); z_i]."""</span>
+</span><span id="__span-6-3"><a href="#__codelineno-6-3" id="__codelineno-6-3" name="__codelineno-6-3"></a>    <span class="n">fr</span><span class="p">,</span> <span class="n">tool</span> <span class="o">=</span> <span class="n">frames</span><span class="p">(</span><span class="n">q</span><span class="p">)</span>
+</span><span id="__span-6-4"><a href="#__codelineno-6-4" id="__codelineno-6-4" name="__codelineno-6-4"></a>    <span class="n">cols</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-6-5"><a href="#__codelineno-6-5" id="__codelineno-6-5" name="__codelineno-6-5"></a>    <span class="k">for</span> <span class="p">(</span><span class="n">_</span><span class="p">,</span> <span class="n">axis</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">),</span> <span class="n">t</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">JOINTS</span><span class="p">,</span> <span class="n">fr</span><span class="p">):</span>
+</span><span id="__span-6-6"><a href="#__codelineno-6-6" id="__codelineno-6-6" name="__codelineno-6-6"></a>        <span class="n">z</span> <span class="o">=</span> <span class="n">t</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">@</span> <span class="n">axis</span>
+</span><span id="__span-6-7"><a href="#__codelineno-6-7" id="__codelineno-6-7" name="__codelineno-6-7"></a>        <span class="n">cols</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">tool</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">t</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]),</span> <span class="n">z</span><span class="p">]))</span>
+</span><span id="__span-6-8"><a href="#__codelineno-6-8" id="__codelineno-6-8" name="__codelineno-6-8"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">cols</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-6-9"><a href="#__codelineno-6-9" id="__codelineno-6-9" name="__codelineno-6-9"></a>
+</span><span id="__span-6-10"><a href="#__codelineno-6-10" id="__codelineno-6-10" name="__codelineno-6-10"></a>
+</span><span id="__span-6-11"><a href="#__codelineno-6-11" id="__codelineno-6-11" name="__codelineno-6-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">analytic_jacobian</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
+</span><span id="__span-6-12"><a href="#__codelineno-6-12" id="__codelineno-6-12" name="__codelineno-6-12"></a><span class="w">    </span><span class="sd">"""6x5 Jacobian of [x, y, z, roll, pitch, yaw]; undefined at pitch = +-90 deg."""</span>
+</span><span id="__span-6-13"><a href="#__codelineno-6-13" id="__codelineno-6-13" name="__codelineno-6-13"></a>    <span class="n">j</span> <span class="o">=</span> <span class="n">jacobian</span><span class="p">(</span><span class="n">q</span><span class="p">)</span>
+</span><span id="__span-6-14"><a href="#__codelineno-6-14" id="__codelineno-6-14" name="__codelineno-6-14"></a>    <span class="n">b</span> <span class="o">=</span> <span class="n">rpy_rate_matrix</span><span class="p">(</span><span class="o">*</span><span class="n">rpy_from_matrix</span><span class="p">(</span><span class="n">frames</span><span class="p">(</span><span class="n">q</span><span class="p">)[</span><span class="mi">1</span><span class="p">][:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]))</span>
+</span><span id="__span-6-15"><a href="#__codelineno-6-15" id="__codelineno-6-15" name="__codelineno-6-15"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">j</span><span class="p">[:</span><span class="mi">3</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">j</span><span class="p">[</span><span class="mi">3</span><span class="p">:])])</span>
+</span><span id="__span-6-16"><a href="#__codelineno-6-16" id="__codelineno-6-16" name="__codelineno-6-16"></a>
+</span><span id="__span-6-17"><a href="#__codelineno-6-17" id="__codelineno-6-17" name="__codelineno-6-17"></a>
+</span><span id="__span-6-18"><a href="#__codelineno-6-18" id="__codelineno-6-18" name="__codelineno-6-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">manipulability</span><span class="p">(</span><span class="n">j</span><span class="p">):</span>
+</span><span id="__span-6-19"><a href="#__codelineno-6-19" id="__codelineno-6-19" name="__codelineno-6-19"></a><span class="w">    </span><span class="sd">"""Yoshikawa's w = sqrt(det(J J^T)) = product of the singular values."""</span>
+</span><span id="__span-6-20"><a href="#__codelineno-6-20" id="__codelineno-6-20" name="__codelineno-6-20"></a>    <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">svd</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">compute_uv</span><span class="o">=</span><span class="kc">False</span><span class="p">)))</span>
+</span></code></pre></div>
+<p><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(n)\)</span> sau một lần động học thuận. Sai phân tốn <span class="arithmatex">\(n\)</span> lần động học thuận, tức <span class="arithmatex">\(O(n^2)\)</span>.</p>
+<h2 id="vi-du-so">19.2.4. Ví dụ số</h2>
+<p>Vẫn ở <span class="arithmatex">\(\mathbf q=(0,0,1.38,0,1.45)\)</span>, cột 2 (vai):</p>
+<ol>
+<li><span class="arithmatex">\(\mathbf z_2=\hat{\mathbf y}\)</span>, <span class="arithmatex">\(\mathbf p-\mathbf p_2=(0.1583,\ 0,\ 0.1420-0.0925)=(0.1583,\ 0,\ 0.0495)\)</span>.</li>
+<li><span class="arithmatex">\(\hat{\mathbf y}\times(x,0,z)=(z,0,-x)\)</span>, nên <span class="arithmatex">\(\mathbf J_2=(0.0495,\ 0,\ -0.1583,\ 0,\ 1,\ 0)\)</span>.</li>
+<li>Vai võng 2° <span class="arithmatex">\(=0.0349\)</span> rad: kẹp hạ <span class="arithmatex">\(0.1583\cdot0.0349=5.5\)</span> mm.</li>
+</ol>
+<p>Nhật ký repo C ghi võng 2° làm kẹp thấp 8 mm (<code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:253</code>). Con số đó ứng với tầm với <span class="arithmatex">\(\frac{0.008}{0.0349}=0.229\)</span> m, hợp lý cho lúc với tới vật trên bàn.</p>
+<p>Lực: kẹp ấn xuống bàn 2 N, bàn đẩy lại. <span class="arithmatex">\(\mathbf F=(0,0,-2)\)</span> cho <span class="arithmatex">\(\tau_2=-0.1583\cdot(-2)=0.317\)</span> N·m, hơn một phần ba mô-men của servo vai.</p>
+<h2 id="bay-hay-gap">19.2.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Sai frame.</strong> <span class="arithmatex">\(\mathbf J\)</span> trong frame đế và trong frame kẹp khác nhau: <span class="arithmatex">\({}^{tip}\mathbf J=\operatorname{diag}(\mathbf R^\top,\mathbf R^\top)\,{}^{base}\mathbf J\)</span>. Hàm của repo C mặc định <code>frame="tip"</code>.</li>
+<li><strong>Đưa <span class="arithmatex">\(\dot{\boldsymbol\Phi}\)</span> vào chỗ của <span class="arithmatex">\(\boldsymbol\omega\)</span></strong>: chỉ đúng khi góc nhỏ.</li>
+<li><strong>Trừ hai bộ góc Euler để lấy sai số hướng.</strong> Dùng <span class="arithmatex">\(\log(\mathbf R^*\mathbf R^\top)\)</span>.</li>
+<li><strong>Trộn đơn vị</strong>: hàng m và hàng rad nằm chung một ma trận nên <span class="arithmatex">\(\|\mathbf J\|\)</span> và số điều kiện phụ thuộc việc dùng m hay mm.</li>
+</ul>
+<h2 id="tu-kiem-tra">19.2.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Khớp 1 đóng góp vận tốc gì cho kẹp khi kẹp nằm đúng trên trục <span class="arithmatex">\(z\)</span> của đế?</summary>
+<p><span class="arithmatex">\(\mathbf z_1\times(\mathbf p-\mathbf p_1)=\mathbf 0\)</span> vì hai vector song song. Khớp 1 chỉ xoay hướng kẹp. Đây là một điểm kỳ dị của bài toán vị trí.</p>
+</details>
+<details>
+<summary>2. Tay 5 khớp có đi theo twist 6 chiều bất kỳ được không?</summary>
+<p>Không. <span class="arithmatex">\(\mathbf J\)</span> có 5 cột nên hạng tối đa là 5. Repo C ghi đúng lý do này khi chọn gửi lệnh theo khớp (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_moveit_config/config/servo.yaml:5-6</code>).</p>
+</details>
+

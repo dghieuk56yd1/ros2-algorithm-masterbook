@@ -1,0 +1,337 @@
+<h1>7.2. Odometry theo cung tròn</h1>
+<h2 id="bai-toan">7.2.1. Bài toán</h2>
+<h3 id="tai-sao-can_1">Tại sao cần</h3>
+<p>Trong nhà không có GPS. Vòng quét LiDAR của repo A chỉ tới 4.8 lần mỗi giây, còn bộ điều khiển cần biết vị trí đều đặn hơn nhiều. Encoder thì luôn có mặt, 50 lần mỗi giây, không cần nhìn thấy gì.</p>
+<p>Odometry là nguồn vị trí <strong>mượt và liên tục</strong> đó. Khử méo LiDAR (<a href="../../chuong/09/">chương 9</a>), AMCL (<a href="../../chuong/12/">chương 12</a>) và Nav2 đều đứng trên nó.</p>
+<h3 id="hinh-dung_1">Hình dung</h3>
+<p>Bạn nhắm mắt đi trong phòng và chỉ đếm bước của hai chân. Mỗi lần đếm, bạn ghép thêm <strong>một mẩu đường ray cong rất ngắn</strong> vào cuối đoạn ray đã có. Mẩu ray có chiều dài <span class="arithmatex">\(\Delta s\)</span> và uốn góc <span class="arithmatex">\(\Delta\theta\)</span>.</p>
+<ul>
+<li>Ghép càng nhiều mẩu thì sai số của từng mẩu càng cộng dồn. Odometry vì vậy <strong>luôn trôi</strong>.</li>
+<li>Đặt mẩu ray theo hướng nào mới đúng? Theo hướng lúc <strong>bắt đầu</strong> là cách Euler, hơi lệch. Theo hướng ở <strong>giữa</strong> mẩu thì đúng.</li>
+</ul>
+<pre class="mermaid"><code>flowchart LR
+    T["Tick mới&lt;br/&gt;Δn_l, Δn_r"] --&gt; S["Quãng mỗi bánh&lt;br/&gt;Δs_l, Δs_r"]
+    S --&gt;|"trung bình"| DS["Δs: dài bao nhiêu"]
+    S --&gt;|"hiệu chia L"| DT["Δθ: uốn bao nhiêu"]
+    DS --&gt; A["Ghép một mẩu cung&lt;br/&gt;vào pose cũ"]
+    DT --&gt; A
+    A --&gt; P["Pose mới&lt;br/&gt;x, y, θ"]
+    P --&gt;|"20 ms sau"| A</code></pre>
+<h3 id="vao-va-ra_1">Vào và ra</h3>
+<ul>
+<li><strong>Vào</strong>: bộ đếm encoder hai bánh tại mỗi chu kỳ, pose trước <span class="arithmatex">\((x_k,y_k,\theta_k)\)</span> trong <span class="arithmatex">\(\{O\}\)</span>.</li>
+<li><strong>Ra</strong>: pose mới <span class="arithmatex">\((x_{k+1},y_{k+1},\theta_{k+1})\)</span> trong <span class="arithmatex">\(\{O\}\)</span>.</li>
+</ul>
+<h2 id="mo-hinh-toan-va-dan-xuat">7.2.2. Mô hình toán và dẫn xuất</h2>
+<p><strong>Từ tick sang quãng đường.</strong> Với <span class="arithmatex">\(\Delta n\)</span> là số tick trong chu kỳ:</p>
+<div class="arithmatex">\[
+\Delta s_i=\frac{2\pi r}{N}\,\Delta n_i,\qquad
+\Delta s=\frac{\Delta s_r+\Delta s_l}{2},\qquad
+\Delta\theta=\frac{\Delta s_r-\Delta s_l}{L}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(\frac{2\pi}{N}\)</span> đổi tick sang radian, nhân <span class="arithmatex">\(r\)</span> đổi radian sang mét.</li>
+<li>Hai công thức sau chính là động học thuận ở mục 7.1.2.2, nhân cả hai vế với thời gian của chu kỳ: <span class="arithmatex">\(v\)</span> thành <span class="arithmatex">\(\Delta s\)</span>, <span class="arithmatex">\(\omega\)</span> thành <span class="arithmatex">\(\Delta\theta\)</span>.</li>
+</ul>
+<p><strong>Tích phân.</strong> Trong <span class="arithmatex">\(\{O\}\)</span>, robot tuân theo</p>
+<div class="arithmatex">\[
+\dot x=v\cos\theta,\qquad \dot y=v\sin\theta,\qquad \dot\theta=\omega
+\]</div>
+<p>Đọc là: xe đi theo hướng mũi xe <span class="arithmatex">\(\theta\)</span>, nên tốc độ <span class="arithmatex">\(v\)</span> tách thành phần <span class="arithmatex">\(x\)</span> và phần <span class="arithmatex">\(y\)</span>.</p>
+<p>Giả thiết trong một chu kỳ <span class="arithmatex">\(\kappa=\omega/v\)</span> không đổi, tức mẩu đường là một cung tròn bán kính <span class="arithmatex">\(R=\frac{\Delta s}{\Delta\theta}\)</span>. Quay thêm <span class="arithmatex">\(d\theta\)</span> thì đi thêm <span class="arithmatex">\(ds=R\,d\theta\)</span>, nên có thể cộng dồn theo góc thay vì theo thời gian. Tích phân của <span class="arithmatex">\(\cos\)</span> là <span class="arithmatex">\(\sin\)</span>, của <span class="arithmatex">\(\sin\)</span> là <span class="arithmatex">\(-\cos\)</span>. Với <span class="arithmatex">\(\Delta\theta\ne0\)</span>:</p>
+<div class="arithmatex">\[
+x_{k+1}-x_k=\frac{\Delta s}{\Delta\theta}\int_{\theta_k}^{\theta_k+\Delta\theta}\cos\vartheta\,d\vartheta
+=\frac{\Delta s}{\Delta\theta}\big[\sin(\theta_k+\Delta\theta)-\sin\theta_k\big]
+\]</div>
+<div class="arithmatex">\[
+y_{k+1}-y_k=-\frac{\Delta s}{\Delta\theta}\big[\cos(\theta_k+\Delta\theta)-\cos\theta_k\big]
+\]</div>
+<p>Đây là dạng repo A dùng. Nó chia cho <span class="arithmatex">\(\Delta\theta\)</span> nên cần nhánh riêng khi <span class="arithmatex">\(|\Delta\theta|&lt;10^{-6}\)</span>.</p>
+<p><strong>Dạng dây cung.</strong> Đặt <span class="arithmatex">\(h=\Delta\theta/2\)</span> và <span class="arithmatex">\(\operatorname{sinc}h=\frac{\sin h}{h}\)</span>. Áp dụng <span class="arithmatex">\(\sin(a+2h)-\sin a=2\sin h\cos(a+h)\)</span> và <span class="arithmatex">\(\cos a-\cos(a+2h)=2\sin h\sin(a+h)\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\;
+\begin{aligned}
+x_{k+1}&amp;=x_k+\Delta s\,\operatorname{sinc}(\tfrac{\Delta\theta}{2})\cos(\theta_k+\tfrac{\Delta\theta}{2})\\
+y_{k+1}&amp;=y_k+\Delta s\,\operatorname{sinc}(\tfrac{\Delta\theta}{2})\sin(\theta_k+\tfrac{\Delta\theta}{2})\\
+\theta_{k+1}&amp;=\operatorname{wrap}(\theta_k+\Delta\theta)
+\end{aligned}\;}
+\]</div>
+<p>Hai dạng bằng nhau về toán. Dạng dây cung không trừ hai số gần bằng nhau và liên tục tại <span class="arithmatex">\(\Delta\theta=0\)</span>, nên sách dùng dạng này.</p>
+<p>Đọc từng mảnh của công thức trong khung:</p>
+<table>
+<thead>
+<tr>
+<th>Mảnh</th>
+<th>Nghĩa hình học</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\Delta s\)</span></td>
+<td>Chiều dài đi <strong>dọc theo cung</strong></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\operatorname{sinc}\frac{\Delta\theta}2\)</span></td>
+<td>Tỉ số dây cung trên cung. Dây cung dài <span class="arithmatex">\(2R\sin\frac{\Delta\theta}2\)</span>, luôn ngắn hơn cung một chút</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\theta_k+\frac{\Delta\theta}2\)</span></td>
+<td>Hướng của dây cung: đúng bằng hướng xe ở <strong>giữa</strong> cung</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\operatorname{wrap}\)</span></td>
+<td>Đưa góc về <span class="arithmatex">\((-\pi,\pi]\)</span>, vì 181° và −179° là cùng một hướng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Sai số của cách xấp xỉ.</strong> Viết dịch chuyển một bước dưới dạng số phức <span class="arithmatex">\(x+iy\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th>Phương pháp</th>
+<th>Dịch chuyển một bước</th>
+<th>So với cung tròn chính xác</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cung tròn</td>
+<td><span class="arithmatex">\(\Delta s\,\operatorname{sinc}(h)\,e^{i(\theta_k+h)}\)</span></td>
+<td></td>
+</tr>
+<tr>
+<td>Midpoint</td>
+<td><span class="arithmatex">\(\Delta s\,e^{i(\theta_k+h)}\)</span></td>
+<td>dài hơn <span class="arithmatex">\(1/\operatorname{sinc}h\approx1+\Delta\theta^2/24\)</span> lần</td>
+</tr>
+<tr>
+<td>Euler</td>
+<td><span class="arithmatex">\(\Delta s\,e^{i\theta_k}\)</span></td>
+<td>dài như midpoint và xoay thêm góc <span class="arithmatex">\(-\Delta\theta/2\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Khi <span class="arithmatex">\(\Delta s,\Delta\theta\)</span> không đổi qua các bước, các hệ số trên là hằng số nên áp dụng cho cả quãng đường. Gọi <span class="arithmatex">\(D\)</span> là khoảng cách từ điểm đầu đến điểm cuối, sai số vị trí xấp xỉ:</p>
+<div class="arithmatex">\[
+e_{Euler}\approx D\,\frac{|\Delta\theta|}{2},\qquad e_{midpoint}\approx D\,\frac{\Delta\theta^2}{24}
+\]</div>
+<h2 id="ma-gia">7.2.3. Mã giả</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a>function ODOMETRY_STEP(count_l, count_r):
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a>    dl &lt;- 2*pi*r/N * INT32_DIFF(count_l, prev_l);  prev_l &lt;- count_l
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>    dr &lt;- 2*pi*r/N * INT32_DIFF(count_r, prev_r);  prev_r &lt;- count_r
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>    ds     &lt;- (dr + dl) / 2
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>    dtheta &lt;- (dr - dl) / L
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a>    chord  &lt;- ds * SINC(dtheta/2)
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a>    x      &lt;- x + chord * cos(theta + dtheta/2)
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>    y      &lt;- y + chord * sin(theta + dtheta/2)
+</span><span id="__span-3-9"><a href="#__codelineno-3-9" id="__codelineno-3-9" name="__codelineno-3-9"></a>    theta  &lt;- WRAP(theta + dtheta)
+</span></code></pre></div>
+<p><code>INT32_DIFF</code> trừ theo modulo <span class="arithmatex">\(2^{32}\)</span> nên vẫn đúng khi bộ đếm tràn một lần giữa hai lần đọc.</p>
+<h2 id="code-chay-duoc">7.2.4. Code chạy được</h2>
+<div class="language-python highlight"><span class="filename">docs/scripts/diff_drive.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">wrap</span><span class="p">(</span><span class="n">a</span><span class="p">):</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="w">    </span><span class="sd">"""Wrap an angle to (-pi, pi]."""</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">-</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">-</span> <span class="n">a</span><span class="p">)</span> <span class="o">%</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">pi</span><span class="p">)</span>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">sinc</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a><span class="w">    </span><span class="sd">"""sin(x)/x, with its Taylor series near zero."""</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">/</span> <span class="n">x</span> <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">1e-4</span> <span class="k">else</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">x</span> <span class="o">*</span> <span class="n">x</span> <span class="o">/</span> <span class="mi">6</span>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>
+</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">tick_delta</span><span class="p">(</span><span class="n">now</span><span class="p">,</span> <span class="n">prev</span><span class="p">):</span>
+</span><span id="__span-4-12"><a href="#__codelineno-4-12" id="__codelineno-4-12" name="__codelineno-4-12"></a><span class="w">    </span><span class="sd">"""Signed difference of two int32 counters, correct across one overflow."""</span>
+</span><span id="__span-4-13"><a href="#__codelineno-4-13" id="__codelineno-4-13" name="__codelineno-4-13"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">now</span> <span class="o">-</span> <span class="n">prev</span> <span class="o">+</span> <span class="mi">2</span><span class="o">**</span><span class="mi">31</span><span class="p">)</span> <span class="o">%</span> <span class="mi">2</span><span class="o">**</span><span class="mi">32</span> <span class="o">-</span> <span class="mi">2</span><span class="o">**</span><span class="mi">31</span>
+</span><span id="__span-4-14"><a href="#__codelineno-4-14" id="__codelineno-4-14" name="__codelineno-4-14"></a>
+</span><span id="__span-4-15"><a href="#__codelineno-4-15" id="__codelineno-4-15" name="__codelineno-4-15"></a>
+</span><span id="__span-4-16"><a href="#__codelineno-4-16" id="__codelineno-4-16" name="__codelineno-4-16"></a><span class="k">def</span><span class="w"> </span><span class="nf">odom_step</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">dl</span><span class="p">,</span> <span class="n">dr</span><span class="p">,</span> <span class="n">l</span><span class="o">=</span><span class="n">L</span><span class="p">):</span>
+</span><span id="__span-4-17"><a href="#__codelineno-4-17" id="__codelineno-4-17" name="__codelineno-4-17"></a><span class="w">    </span><span class="sd">"""Exact-arc update. pose = (x, y, theta) in odom; dl, dr = wheel travel [m]."""</span>
+</span><span id="__span-4-18"><a href="#__codelineno-4-18" id="__codelineno-4-18" name="__codelineno-4-18"></a>    <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">th</span> <span class="o">=</span> <span class="n">pose</span>
+</span><span id="__span-4-19"><a href="#__codelineno-4-19" id="__codelineno-4-19" name="__codelineno-4-19"></a>    <span class="n">ds</span><span class="p">,</span> <span class="n">dth</span> <span class="o">=</span> <span class="p">(</span><span class="n">dr</span> <span class="o">+</span> <span class="n">dl</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="p">(</span><span class="n">dr</span> <span class="o">-</span> <span class="n">dl</span><span class="p">)</span> <span class="o">/</span> <span class="n">l</span>
+</span><span id="__span-4-20"><a href="#__codelineno-4-20" id="__codelineno-4-20" name="__codelineno-4-20"></a>    <span class="n">chord</span><span class="p">,</span> <span class="n">beta</span> <span class="o">=</span> <span class="n">ds</span> <span class="o">*</span> <span class="n">sinc</span><span class="p">(</span><span class="n">dth</span> <span class="o">/</span> <span class="mi">2</span><span class="p">),</span> <span class="n">th</span> <span class="o">+</span> <span class="n">dth</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-4-21"><a href="#__codelineno-4-21" id="__codelineno-4-21" name="__codelineno-4-21"></a>    <span class="k">return</span> <span class="n">x</span> <span class="o">+</span> <span class="n">chord</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">beta</span><span class="p">),</span> <span class="n">y</span> <span class="o">+</span> <span class="n">chord</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">beta</span><span class="p">),</span> <span class="n">wrap</span><span class="p">(</span><span class="n">th</span> <span class="o">+</span> <span class="n">dth</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Các hàm tương ứng trong repo A:</p>
+<table>
+<thead>
+<tr>
+<th>Việc</th>
+<th>Vị trí</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hiệu hai bộ đếm, chống tràn</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_quadrature.h:51</code></td>
+</tr>
+<tr>
+<td>Tick sang rad</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_quadrature.h:55</code></td>
+</tr>
+<tr>
+<td>Tích phân cung tròn</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_diff_drive.cpp:49-64</code></td>
+</tr>
+<tr>
+<td>Gọi trong vòng 50 Hz</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:119</code></td>
+</tr>
+<tr>
+<td>Ghi vào <code>/odom</code>, <span class="arithmatex">\(q_z=\sin\frac\theta2\)</span>, <span class="arithmatex">\(q_w=\cos\frac\theta2\)</span></td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:231-247</code></td>
+</tr>
+<tr>
+<td>Phát TF <code>odom</code> → <code>base_footprint</code></td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:256-266</code></td>
+</tr>
+</tbody>
+</table>
+<p>Test đối chiếu chạy 5000 bước ngẫu nhiên: code của sách và <code>Odometry2D</code> gốc lệch nhau dưới <span class="arithmatex">\(10^{-9}\)</span> (m và rad).</p>
+<h2 id="phan-tich">7.2.5. Phân tích</h2>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span> mỗi chu kỳ. Pose cần <code>double</code>: <code>float</code> chỉ có khoảng 7 chữ số, cộng bước nhỏ vào tọa độ lớn sẽ mất độ chính xác.</li>
+<li><strong>Tham số</strong>: tần số lấy mẫu <span class="arithmatex">\(f\)</span>. Cung tròn chỉ cần <span class="arithmatex">\(\kappa\)</span> gần như không đổi trong <span class="arithmatex">\(1/f\)</span>; Euler còn cần <span class="arithmatex">\(\Delta\theta\)</span> nhỏ.</li>
+<li><strong>Pose và <code>twist</code> lấy từ hai tín hiệu khác nhau.</strong> Pose của repo A dùng tick thô, còn <code>twist</code> dùng tốc độ đã lọc với hệ số 0.5 (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:109</code>). Vì vậy tích phân <code>twist</code> không ra đúng pose; cần pose thì đọc thẳng pose.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Trượt, nhấc bánh, va chạm</strong>: encoder vẫn đếm nhưng thân không đi theo. Sai số ở lại vĩnh viễn trong pose.</li>
+<li><strong>Encoder một kênh lấy dấu từ lệnh</strong> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:237</code>): khi lệnh đảo chiều mà bánh còn trôi theo chiều cũ, quãng trôi bị ghi ngược dấu. Từ <span class="arithmatex">\(v=0.2\)</span> m/s với độ giảm tốc giả định <span class="arithmatex">\(a=1\)</span> m/s², robot trôi <span class="arithmatex">\(\frac{v^2}{2a}=20\)</span> mm và odometry sai <span class="arithmatex">\(\frac{v^2}{a}=40\)</span> mm. Dùng đủ hai kênh A/B thì lỗi này biến mất.</li>
+<li><strong>Lượng tử hóa</strong>: một cạnh một kênh bằng 2 tick, tức 0.864 mm và 3.87 mrad (0.22°) nếu chỉ một bánh có cạnh. Sai số này bị chặn bởi vài cạnh, không tích lũy theo quãng đường.</li>
+<li><strong>Sai <span class="arithmatex">\(r\)</span>, <span class="arithmatex">\(L\)</span></strong>: tích lũy theo quãng đường và góc quay, xử lý ở <a href="../../bai/hieu-chinh-banh/#calibration">mục 7.4.1</a>.</li>
+</ul>
+</li>
+</ul>
+<p>Pose trong <code>odom</code> liên tục nhưng trôi không giới hạn. Theo REP 105, bộ định vị sửa độ trôi bằng TF <code>map</code> → <code>odom</code> và không ghi đè lên <code>odom</code> → <code>base</code>.</p>
+<h2 id="vi-du-tinh-so">7.2.6. Ví dụ tính số</h2>
+<p>Repo A, pose đầu <span class="arithmatex">\((1.0,\ 2.0,\ 30°)\)</span>, một chu kỳ đọc được <span class="arithmatex">\(\Delta n_l=40\)</span>, <span class="arithmatex">\(\Delta n_r=72\)</span> tick. Một tick ứng với <span class="arithmatex">\(\frac{2\pi\cdot0.055}{800}=0.4320\)</span> mm.</p>
+<div class="arithmatex">\[
+\begin{aligned}
+\Delta s_l&amp;=17.279\ \text{mm},\qquad \Delta s_r=31.102\ \text{mm},\qquad \Delta s=24.190\ \text{mm}\\
+\Delta\theta&amp;=\frac{0.031102-0.017279}{0.223}=0.061987\ \text{rad}
+\end{aligned}
+\]</div>
+<p>Tính tay theo công thức trong khung:</p>
+<ol>
+<li>Nửa góc: <span class="arithmatex">\(h=\frac{0.061987}{2}=0.030993\)</span> rad, <span class="arithmatex">\(\operatorname{sinc}h=0.99984\)</span>. Dây cung dài <span class="arithmatex">\(24.190\cdot0.99984=24.186\)</span> mm.</li>
+<li>Hướng dây cung: <span class="arithmatex">\(30°=0.523599\)</span> rad, cộng <span class="arithmatex">\(h\)</span> được <span class="arithmatex">\(0.554592\)</span> rad (31.78°).</li>
+<li><span class="arithmatex">\(x=1+0.024186\cos31.78°=1+0.020561\)</span> m, <span class="arithmatex">\(y=2+0.024186\sin31.78°=2+0.012736\)</span> m.</li>
+<li><span class="arithmatex">\(\theta=0.523599+0.061987=0.585585\)</span> rad (33.55°).</li>
+</ol>
+<p>So ba cách tích phân:</p>
+<table>
+<thead>
+<tr>
+<th>Phương pháp</th>
+<th><span class="arithmatex">\(x\)</span> (m)</th>
+<th><span class="arithmatex">\(y\)</span> (m)</th>
+<th><span class="arithmatex">\(\theta\)</span> (rad)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cung tròn</td>
+<td>1.0205612</td>
+<td>2.0127365</td>
+<td>0.5855854</td>
+</tr>
+<tr>
+<td>Midpoint</td>
+<td>1.0205645</td>
+<td>2.0127385</td>
+<td>0.5855854</td>
+</tr>
+<tr>
+<td>Euler</td>
+<td>1.0209494</td>
+<td>2.0120951</td>
+<td>0.5855854</td>
+</tr>
+</tbody>
+</table>
+<p>Sai số tích lũy khi rẽ 90° với bán kính 0.4 m (<span class="arithmatex">\(v=0.2\)</span> m/s, <span class="arithmatex">\(\omega=0.5\)</span> rad/s), chỉ tính lỗi của phép tích phân:</p>
+<table>
+<thead>
+<tr>
+<th>Tần số</th>
+<th>Euler</th>
+<th>Midpoint</th>
+<th>Cung tròn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>50 Hz</td>
+<td>2.830 mm</td>
+<td>0.00236 mm</td>
+<td><span class="arithmatex">\(&lt;10^{-11}\)</span> mm</td>
+</tr>
+<tr>
+<td>10 Hz</td>
+<td>14.332 mm</td>
+<td>0.06052 mm</td>
+<td><span class="arithmatex">\(&lt;10^{-11}\)</span> mm</td>
+</tr>
+<tr>
+<td>5 Hz</td>
+<td>27.772 mm</td>
+<td>0.22724 mm</td>
+<td><span class="arithmatex">\(&lt;10^{-11}\)</span> mm</td>
+</tr>
+</tbody>
+</table>
+<p>Kiểm tra bằng công thức ở 50 Hz: <span class="arithmatex">\(D=0.4\sqrt2=0.5657\)</span> m, <span class="arithmatex">\(\Delta\theta=\frac{\pi/2}{157}=0.0100\)</span> rad, <span class="arithmatex">\(e_{Euler}\approx0.5657\cdot0.0050=2.83\)</span> mm.</p>
+<h2 id="bay-hay-gap">7.2.7. Bẫy hay gặp</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Quãng đường sai đúng 2 hoặc 4 lần</td>
+<td>Nhầm <strong>xung</strong> (PPR), <strong>cạnh</strong> và <strong>tick</strong>. Encoder 200 xung cho 800 tick/vòng khi đọc đủ bốn cạnh của hai kênh</td>
+<td>Quay bánh bằng tay đúng 1 vòng, bộ đếm phải đổi đúng <span class="arithmatex">\(N\)</span></td>
+</tr>
+<tr>
+<td>Pose cong nhẹ so với đường thật dù <span class="arithmatex">\(r\)</span>, <span class="arithmatex">\(L\)</span> đúng</td>
+<td>Cập nhật <span class="arithmatex">\(\theta\)</span> <strong>trước</strong> rồi mới tính <span class="arithmatex">\(x,y\)</span></td>
+<td>Với cua 90° ở 50 Hz trong ví dụ trên, lỗi này gây lệch 5.7 mm</td>
+</tr>
+<tr>
+<td>Bộ điều khiển đột ngột quay cả vòng</td>
+<td>Lấy hiệu hai góc mà quên <span class="arithmatex">\(\operatorname{wrap}\)</span>: <span class="arithmatex">\(179°-(-179°)\)</span> ra 358° thay vì −2°</td>
+<td>Mọi phép trừ góc đều phải qua <span class="arithmatex">\(\operatorname{wrap}\)</span></td>
+</tr>
+<tr>
+<td>Pose nhảy vọt sau khi chạy rất lâu</td>
+<td>Bộ đếm <code>int32</code> tràn, trừ bằng số thực</td>
+<td>Trừ theo modulo <span class="arithmatex">\(2^{32}\)</span> như <code>INT32_DIFF</code></td>
+</tr>
+<tr>
+<td><code>/odom</code> nhảy khi AMCL sửa vị trí</td>
+<td>Ghi vị trí đã sửa đè vào <code>odom</code></td>
+<td>Phần sửa phải nằm ở TF <code>map</code> → <code>odom</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="tu-kiem-tra">7.2.8. Tự kiểm tra</h2>
+<details>
+<summary>1. Cả hai bánh của repo A tăng 800 tick. Xe đi được bao xa, xoay bao nhiêu?</summary>
+<p>800 tick là đúng một vòng bánh: <span class="arithmatex">\(2\pi\cdot0.055=0.3456\)</span> m. Hai bánh bằng nhau nên <span class="arithmatex">\(\Delta\theta=0\)</span>. Dạng gốc của repo A chia cho 0 ở đây, nên nó cần nhánh riêng; dạng dây cung thì không.</p>
+</details>
+<details>
+<summary>2. Bánh trái −100 tick, bánh phải +100 tick. Pose đổi thế nào?</summary>
+<p><span class="arithmatex">\(\Delta s=0\)</span> nên <span class="arithmatex">\(x,y\)</span> giữ nguyên. <span class="arithmatex">\(\Delta\theta=\frac{200\cdot0.43197\ \text{mm}}{223\ \text{mm}}=0.3874\)</span> rad <span class="arithmatex">\(=22.2°\)</span>. Xe xoay tại chỗ sang trái.</p>
+</details>
+<details>
+<summary>3. Bộ đếm lần trước là 2147483640, lần này là −2147483646. Bánh đã đi mấy tick?</summary>
+<p>10 tick tiến. Bộ đếm vượt 2147483647 rồi nhảy về −2147483648. Hiệu thường là <span class="arithmatex">\(-4294967286\)</span>; cộng <span class="arithmatex">\(2^{32}=4294967296\)</span> được 10.</p>
+</details>
+<details>
+<summary>4. Xe chạy một hình vuông kín. Odometry báo về đúng gốc, thước đo thấy lệch 10 cm. Lỗi nằm ở phép tích phân hay ở dữ liệu vào?</summary>
+<p>Ở dữ liệu vào. Phép cung tròn gần như chính xác tuyệt đối (bảng ở mục 7.2.6). Odometry "tin" là mình về gốc vì <span class="arithmatex">\(r\)</span>, <span class="arithmatex">\(L\)</span> sai hoặc bánh trượt, những thứ nó không thể tự biết. Xử lý bằng <a href="../../bai/hieu-chinh-banh/#calibration">hiệu chỉnh</a>, hoặc bằng cảm biến nhìn ra ngoài như LiDAR.</p>
+</details>
+

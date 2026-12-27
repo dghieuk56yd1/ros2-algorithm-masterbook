@@ -1,0 +1,283 @@
+<h1>1.1. Cây thư mục, đường dẫn, biến môi trường</h1>
+<h2 id="tai-sao-can">1.1.1. Tại sao cần</h2>
+<p>Bạn build xong, gõ <code>ros2 run</code> và nhận <code>Package '...' not found</code>. File vẫn ở trên đĩa. Shell chỉ không biết tìm ở đâu. Hầu hết lỗi "không tìm thấy" là lỗi <strong>đường dẫn</strong> hoặc <strong>biến môi trường</strong>.</p>
+<h2 id="hinh-dung">1.1.2. Hình dung</h2>
+<p>Linux có <strong>một</strong> cây duy nhất, gốc là <code>/</code>. USB, ổ đĩa, thậm chí cổng serial đều là một nhánh trong cây đó. Mỗi tiến trình mang theo hai thứ: thư mục đang đứng và một <strong>túi biến môi trường</strong>. Tiến trình con nhận <strong>bản sao</strong> của cái túi, nên con sửa thì cha không thấy.</p>
+<pre class="mermaid"><code>flowchart LR
+    B["~/.bashrc"] --&gt;|"mỗi terminal mới"| S["bash&lt;br/&gt;PATH, ROS_DISTRO"]
+    U["source setup.bash"] --&gt;|"thêm vào túi"| S
+    S --&gt;|"bản sao"| R["ros2 launch"]
+    R --&gt;|"bản sao"| N["lidar_bridge"]</code></pre>
+<h2 id="giai-phau">1.1.3. Giải phẫu</h2>
+<p><strong>Cây thư mục, nhìn từ người làm robot:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Đường dẫn</th>
+<th>Chứa gì</th>
+<th>Bạn gặp nó khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code></td>
+<td>Gốc của mọi thứ</td>
+<td></td>
+</tr>
+<tr>
+<td><code>/home/robot</code>, viết tắt <code>~</code></td>
+<td>File của bạn, workspace</td>
+<td>Mỗi ngày</td>
+</tr>
+<tr>
+<td><code>/etc</code></td>
+<td>Cấu hình cả máy, dạng văn bản</td>
+<td><code>udev</code>, <code>systemd</code>, <code>ufw</code>, <code>ssh</code></td>
+</tr>
+<tr>
+<td><code>/dev</code></td>
+<td>Thiết bị dưới dạng file</td>
+<td><code>/dev/ttyUSB0</code>, <code>/dev/video0</code>, <code>/dev/shm</code></td>
+</tr>
+<tr>
+<td><code>/opt</code></td>
+<td>Phần mềm cài thành một khối riêng</td>
+<td><code>/opt/ros/humble</code></td>
+</tr>
+<tr>
+<td><code>/usr</code></td>
+<td>Chương trình và thư viện của Ubuntu</td>
+<td><code>/usr/bin/python3</code></td>
+</tr>
+<tr>
+<td><code>/var</code></td>
+<td>Dữ liệu thay đổi: log, cache</td>
+<td><code>/var/log</code></td>
+</tr>
+<tr>
+<td><code>/tmp</code></td>
+<td>File tạm, có thể mất sau khi khởi động lại</td>
+<td>File khóa của script</td>
+</tr>
+<tr>
+<td><code>/proc</code>, <code>/sys</code></td>
+<td>Không nằm trên đĩa: cửa sổ nhìn vào kernel</td>
+<td><code>udev</code> đọc <code>/sys</code></td>
+</tr>
+</tbody>
+</table>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>ls<span class="w"> </span>-ld<span class="w"> </span>/<span class="w"> </span>/home<span class="w"> </span>/etc<span class="w"> </span>/dev<span class="w"> </span>/opt<span class="w"> </span>/usr<span class="w"> </span>/var<span class="w"> </span>/tmp
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Cờ của <code>ls</code></th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-l</code></td>
+<td>Dạng dài: quyền, chủ, nhóm, kích thước, ngày</td>
+</tr>
+<tr>
+<td><code>-a</code></td>
+<td>Hiện cả file ẩn (tên bắt đầu bằng dấu chấm)</td>
+</tr>
+<tr>
+<td><code>-h</code></td>
+<td>Kích thước dễ đọc: <code>4.0K</code>, <code>9.5K</code> (dùng kèm <code>-l</code>)</td>
+</tr>
+<tr>
+<td><code>-d</code></td>
+<td>Xem chính thư mục, không xem ruột</td>
+</tr>
+<tr>
+<td><code>-t</code>, <code>-r</code></td>
+<td>Xếp theo thời gian mới nhất, đảo thứ tự</td>
+</tr>
+<tr>
+<td><code>-i</code></td>
+<td>Hiện số inode (dùng ở bài <a href="../../bai/file-va-quyen/">1.2</a>)</td>
+</tr>
+</tbody>
+</table>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a>tree<span class="w"> </span>--charset<span class="o">=</span>ascii<span class="w"> </span>-L<span class="w"> </span><span class="m">2</span><span class="w"> </span>-d<span class="w"> </span>~/esp32-4wd-amr-ros2-humble/ros2_ws/src
+</span></code></pre></div>
+<p><code>-L 2</code>: sâu tối đa 2 tầng. <code>-d</code>: chỉ thư mục. <code>--charset=ascii</code>: vẽ bằng ký tự thường.</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a>|-- amr_bringup
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a>|   |-- config
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>|   |-- launch
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>|   |-- rviz
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>|   |-- scripts
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a>|   `-- test
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a>|-- amr_description
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>...
+</span></code></pre></div>
+<p><strong>Đường dẫn:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Viết</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/opt/ros/humble</code></td>
+<td>Tuyệt đối: bắt đầu từ <code>/</code>, đứng đâu cũng đúng</td>
+</tr>
+<tr>
+<td><code>src/amr_bringup</code></td>
+<td>Tương đối: tính từ thư mục đang đứng</td>
+</tr>
+<tr>
+<td><code>.</code> và <code>..</code></td>
+<td>Thư bài này, thư mục cha</td>
+</tr>
+<tr>
+<td><code>~</code></td>
+<td>Thư mục home của bạn</td>
+</tr>
+<tr>
+<td><code>cd -</code></td>
+<td>Quay lại thư mục vừa rời</td>
+</tr>
+</tbody>
+</table>
+<p><code>pwd</code> in chỗ đang đứng. Script không biết người dùng đứng ở đâu khi gọi nó, nên phải tự tìm chính mình. Repo C làm việc này ở <code>_references/esp32-eye-in-hand-arm-ros2-humble/scripts/_env.sh:2</code>: lấy thư mục chứa script (<code>dirname "${BASH_SOURCE[0]}"</code>), lùi một cấp, rồi <code>pwd</code> để có đường dẫn tuyệt đối.</p>
+<p><strong>Biến môi trường:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Biến</th>
+<th>Ai đọc</th>
+<th>Dùng để</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PATH</code></td>
+<td>Shell</td>
+<td>Danh sách thư mục tìm chương trình, cách nhau dấu hai chấm</td>
+</tr>
+<tr>
+<td><code>LD_LIBRARY_PATH</code></td>
+<td>Bộ nạp thư viện</td>
+<td>Nơi tìm file <code>.so</code> lúc <strong>chạy</strong></td>
+</tr>
+<tr>
+<td><code>PYTHONPATH</code></td>
+<td>Python</td>
+<td>Nơi tìm module khi <code>import</code></td>
+</tr>
+<tr>
+<td><code>AMENT_PREFIX_PATH</code></td>
+<td>ROS 2</td>
+<td>Danh sách gốc cài đặt, để tìm package</td>
+</tr>
+<tr>
+<td><code>HOME</code>, <code>USER</code></td>
+<td>Mọi chương trình</td>
+<td>Thư mục home, tên người dùng</td>
+</tr>
+</tbody>
+</table>
+<p>Ba cách đặt biến, khác nhau ở <strong>ai nhìn thấy</strong>. Đây là output thật:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="nv">X</span><span class="o">=</span><span class="m">1</span><span class="p">;</span><span class="w">        </span>bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">'echo "con: [$X]"'</span><span class="w">      </span><span class="c1"># chỉ shell này có</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="nb">export</span><span class="w"> </span>X<span class="p">;</span><span class="w">   </span>bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">'echo "con: [$X]"'</span><span class="w">      </span><span class="c1"># mọi tiến trình con có</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a><span class="nv">X</span><span class="o">=</span><span class="m">9</span><span class="w">         </span>bash<span class="w"> </span>-c<span class="w"> </span><span class="s1">'echo "con: [$X]"'</span><span class="w">      </span><span class="c1"># chỉ riêng lệnh này có</span>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a><span class="nb">echo</span><span class="w"> </span><span class="s2">"cha: </span><span class="nv">$X</span><span class="s2">"</span>
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-5-1"><a href="#__codelineno-5-1" id="__codelineno-5-1" name="__codelineno-5-1"></a>con: []
+</span><span id="__span-5-2"><a href="#__codelineno-5-2" id="__codelineno-5-2" name="__codelineno-5-2"></a>con: [1]
+</span><span id="__span-5-3"><a href="#__codelineno-5-3" id="__codelineno-5-3" name="__codelineno-5-3"></a>con: [9]
+</span><span id="__span-5-4"><a href="#__codelineno-5-4" id="__codelineno-5-4" name="__codelineno-5-4"></a>cha: 1
+</span></code></pre></div>
+<p><strong><code>source</code> khác chạy.</strong> <code>./file.sh</code> mở một shell <strong>con</strong>, mọi biến đặt trong đó mất khi nó thoát. <code>source file.sh</code> đọc từng dòng vào <strong>shell hiện tại</strong>. Vì thế <code>setup.bash</code> của ROS phải được <code>source</code>.</p>
+<p><strong><code>~/.bashrc</code></strong> chạy mỗi khi mở terminal tương tác. Thêm ROS vào cuối file:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a><span class="nb">echo</span><span class="w"> </span><span class="s1">'source /opt/ros/humble/setup.bash'</span><span class="w"> </span>&gt;&gt;<span class="w"> </span>~/.bashrc
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a><span class="nb">source</span><span class="w"> </span>~/.bashrc
+</span></code></pre></div>
+<p><code>&gt;&gt;</code> ghi nối vào cuối. Gõ nhầm thành <code>&gt;</code> là <strong>xóa sạch</strong> file cũ.</p>
+<h2 id="vi-du-tung-buoc">1.1.4. Ví dụ từng bước</h2>
+<p>Xem <code>source</code> làm gì với <code>PATH</code>:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-7-1"><a href="#__codelineno-7-1" id="__codelineno-7-1" name="__codelineno-7-1"></a><span class="nb">echo</span><span class="w"> </span><span class="nv">$PATH</span>
+</span><span id="__span-7-2"><a href="#__codelineno-7-2" id="__codelineno-7-2" name="__codelineno-7-2"></a><span class="nb">source</span><span class="w"> </span>/opt/ros/humble/setup.bash
+</span><span id="__span-7-3"><a href="#__codelineno-7-3" id="__codelineno-7-3" name="__codelineno-7-3"></a><span class="nb">echo</span><span class="w"> </span><span class="nv">$PATH</span>
+</span><span id="__span-7-4"><a href="#__codelineno-7-4" id="__codelineno-7-4" name="__codelineno-7-4"></a>which<span class="w"> </span>ros2
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a>/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
+</span><span id="__span-8-2"><a href="#__codelineno-8-2" id="__codelineno-8-2" name="__codelineno-8-2"></a>/opt/ros/humble/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
+</span><span id="__span-8-3"><a href="#__codelineno-8-3" id="__codelineno-8-3" name="__codelineno-8-3"></a>/opt/ros/humble/bin/ros2
+</span></code></pre></div>
+<ol>
+<li>Trước khi <code>source</code>, không thư mục nào trong <code>PATH</code> chứa <code>ros2</code>, nên có lỗi <code>command not found</code>.</li>
+<li><code>source</code> chèn <code>/opt/ros/humble/bin</code> vào <strong>đầu</strong> danh sách.</li>
+<li>Shell dò từ trái sang phải và dừng ở kết quả đầu tiên. Hai thư mục có cùng tên lệnh thì thư mục đứng trước thắng.</li>
+</ol>
+<p><code>type -a python3</code> in <strong>mọi</strong> kết quả theo đúng thứ tự dò, tốt hơn <code>which</code> khi nghi có hai bản:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a>python3 is /usr/bin/python3
+</span><span id="__span-9-2"><a href="#__codelineno-9-2" id="__codelineno-9-2" name="__codelineno-9-2"></a>python3 is /bin/python3
+</span></code></pre></div>
+<p>Hai dòng này là một file: <code>/bin</code> chỉ là symlink trỏ tới <code>usr/bin</code>.</p>
+<p><code>ldd</code> cho biết thư viện <code>.so</code> được lấy từ đâu:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a>ldd<span class="w"> </span>/opt/ros/humble/lib/librcl.so<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>humble
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a>librcl_yaml_param_parser.so =&gt; /opt/ros/humble/lib/librcl_yaml_param_parser.so (0x00007f3681d8e000)
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a>librmw_implementation.so =&gt; /opt/ros/humble/lib/librmw_implementation.so (0x00007f3681d81000)
+</span></code></pre></div>
+<p>Nếu thấy <code>not found</code> ở đây, bạn quên <code>source</code> hoặc thiếu gói.</p>
+<h2 id="loi-va-bay-hay-gap">1.1.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong><code>export PATH=/thu/muc</code></strong> thay vì <code>export PATH=/thu/muc:$PATH</code>: mất hết lệnh, kể cả <code>ls</code>. Mở terminal mới để thoát.</li>
+<li>
+<p><strong><code>ssh pi 'ros2 topic list'</code> báo <code>command not found</code></strong> dù <code>~/.bashrc</code> đã có dòng <code>source</code>. Dòng đầu của <code>~/.bashrc</code> trên Ubuntu thoát ngay khi shell không tương tác (<code>case $- in *i*) ;; *) return;; esac</code>). Output thật và cách sửa:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-12-1"><a href="#__codelineno-12-1" id="__codelineno-12-1" name="__codelineno-12-1"></a>ssh<span class="w"> </span>pi<span class="w"> </span><span class="s1">'ros2 --help'</span>
+</span><span id="__span-12-2"><a href="#__codelineno-12-2" id="__codelineno-12-2" name="__codelineno-12-2"></a>ssh<span class="w"> </span>pi<span class="w"> </span><span class="s1">'source /opt/ros/humble/setup.bash &amp;&amp; echo [$ROS_DISTRO]'</span>
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-13-1"><a href="#__codelineno-13-1" id="__codelineno-13-1" name="__codelineno-13-1"></a>bash: line 1: ros2: command not found
+</span><span id="__span-13-2"><a href="#__codelineno-13-2" id="__codelineno-13-2" name="__codelineno-13-2"></a>[humble]
+</span></code></pre></div>
+<p><code>cron</code> và <code>systemd</code> cũng không đọc <code>~/.bashrc</code>.</p>
+</li>
+<li>
+<p><strong><code>conda</code> tự bật</strong> đứng đầu <code>PATH</code>: <code>python3</code> không còn là bản 3.10 mà ROS 2 Humble dùng, <code>import rclpy</code> lỗi. Kiểm tra bằng <code>type -a python3</code>, tắt bằng <code>conda config --set auto_activate_base false</code>.</p>
+</li>
+<li><strong><code>source</code> hai workspace của hai dự án</strong> trong <code>~/.bashrc</code>: package trùng tên bị che mà không báo. Chi tiết ở <a href="../../bai/workspace/">overlay và underlay</a>.</li>
+</ul>
+<h2 id="tu-kiem-tra">1.1.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Thực hành: tìm xem lệnh <code>colcon</code> nằm ở đâu và thuộc loại gì.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-14-1"><a href="#__codelineno-14-1" id="__codelineno-14-1" name="__codelineno-14-1"></a><span class="nb">type</span><span class="w"> </span>-a<span class="w"> </span>colcon
+</span><span id="__span-14-2"><a href="#__codelineno-14-2" id="__codelineno-14-2" name="__codelineno-14-2"></a>file<span class="w"> </span><span class="s2">"</span><span class="k">$(</span>which<span class="w"> </span>colcon<span class="k">)</span><span class="s2">"</span>
+</span></code></pre></div>
+<p>Thường là <code>/usr/bin/colcon</code>, một script Python. Lệnh <code>file</code> đọc nội dung, không tin vào đuôi tên.</p>
+</details>
+<details>
+<summary>2. Bạn chạy <code>./set_env.sh</code> có dòng <code>export ROS_DOMAIN_ID=14</code>, sau đó <code>echo $ROS_DOMAIN_ID</code> in rỗng. Vì sao?</summary>
+<p><code>./</code> mở shell con. Biến được đặt trong shell con và mất khi nó thoát. Dùng <code>source set_env.sh</code>.</p>
+</details>
+<details>
+<summary>3. <code>PATH=/a:/b</code>, cả <code>/a/talker</code> và <code>/b/talker</code> đều chạy được. Gõ <code>talker</code> thì chạy file nào? Muốn chạy file kia thì làm gì?</summary>
+<p><code>/a/talker</code>. Muốn chạy file kia: gõ đường dẫn đầy đủ <code>/b/talker</code>.</p>
+</details>
+<details>
+<summary>4. Đang đứng ở <code>~/ros2_ws/src/amr_bringup</code>. Viết đường dẫn tương đối tới <code>~/ros2_ws/install</code>.</summary>
+<p><code>../../install</code>: <code>..</code> là <code>src</code>, <code>../..</code> là <code>ros2_ws</code>.</p>
+</details><hr/>
+

@@ -1,0 +1,169 @@
+<h1>26.6. Cách (a): mujoco_ros2_control</h1>
+<h2 id="tai-sao-can">26.6.1. Tại sao cần</h2>
+<p>Repo C đã viết xong phần khó: <code>ros2_control</code>, <code>joint_trajectory_controller</code>, MoveIt 2. Mọi thứ phía trên chỉ nói chuyện với <strong>hardware interface</strong>. Thay đúng một dòng <code>&lt;plugin&gt;</code>, cả hệ thống tưởng MuJoCo là tay máy.</p>
+<h2 id="hinh-dung">26.6.2. Hình dung</h2>
+<p><code>ros2_control</code> là ổ cắm tiêu chuẩn. Repo C đã có hai phích: <code>arm_hardware/ArmSerialHardware</code> cho robot thật và <code>mock_components/GenericSystem</code> cho robot giả. <code>mujoco_ros2_control/MujocoSystemInterface</code> là phích thứ ba.</p>
+<pre class="mermaid"><code>flowchart TB
+    MI["MoveIt 2 / IBVS"] --&gt; JTC["arm_controller&lt;br/&gt;joint_trajectory_controller"]
+    JTC --&gt; HI{"hardware interface"}
+    HI --&gt;|"robot thật"| S["ArmSerialHardware&lt;br/&gt;ESP32"]
+    HI --&gt;|"giả"| G["GenericSystem"]
+    HI --&gt;|"mô phỏng"| M["MujocoSystemInterface&lt;br/&gt;arm.xml"]
+    M --&gt;|"/clock"| JTC</code></pre>
+<h2 id="giai-phau">26.6.3. Giải phẫu</h2>
+<p><strong>Hai dự án cùng tên</strong>, đừng nhầm:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>ros-controls/mujoco_ros2_control</code></th>
+<th><code>moveit/mujoco_ros2_control</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tình trạng</td>
+<td>đang phát triển, 12/2026</td>
+<td>nhánh <code>humble</code> dừng từ 8/2024</td>
+</tr>
+<tr>
+<td>Plugin</td>
+<td><code>mujoco_ros2_control/MujocoSystemInterface</code></td>
+<td>tên khác, cấu hình khác</td>
+</tr>
+<tr>
+<td>MuJoCo</td>
+<td>tự mang theo (<code>mujoco_vendor</code>)</td>
+<td>tự tải, đặt <code>MUJOCO_DIR</code></td>
+</tr>
+<tr>
+<td>IMU, camera, LiDAR</td>
+<td>có</td>
+<td>chỉ lực, pose, camera</td>
+</tr>
+</tbody>
+</table>
+<p>Sách dùng cột trái.</p>
+<p><strong>Chế độ lệnh</strong> quyết định bởi loại actuator trong MJCF, ghép theo <strong>tên</strong> khớp:</p>
+<table>
+<thead>
+<tr>
+<th>Lệnh ROS</th>
+<th><code>position</code></th>
+<th><code>velocity</code></th>
+<th><code>motor</code> / <code>general</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>position</code></td>
+<td>dùng thẳng</td>
+<td>qua PID</td>
+<td>qua PID</td>
+</tr>
+<tr>
+<td><code>velocity</code></td>
+<td>không hỗ trợ</td>
+<td>dùng thẳng</td>
+<td>qua PID</td>
+</tr>
+<tr>
+<td><code>effort</code></td>
+<td>không</td>
+<td>không</td>
+<td>dùng thẳng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tham số trong <code>&lt;hardware&gt;</code></strong>: <code>mujoco_model</code> (đường dẫn tuyệt đối), <code>headless</code>, <code>sim_speed_factor</code>, <code>initial_keyframe</code>, <code>pids_config_file</code>, <code>odom_free_joint_name</code>.</p>
+<p><strong>Cảm biến</strong>: khai báo <code>&lt;sensor name="imu"&gt;&lt;param name="mujoco_type"&gt;imu&lt;/param&gt;…</code>, plugin tìm ba cảm biến MJCF có hậu tố <code>_quat</code>, <code>_gyro</code>, <code>_accel</code>. File cảnh trong sách đặt đúng tên này. Thuộc tính <code>noise</code> được plugin cộng vào, còn MuJoCo thuần thì <strong>không</strong>.</p>
+<p><strong>Camera và LiDAR</strong> không nằm trong hardware interface, mà là plugin riêng khai báo trong YAML: <code>mujoco_ros2_control_plugins/CameraPlugin</code>, và plugin LiDAR 3D dựa trên <code>mj_multiRay</code>.</p>
+<p><strong>Thời gian</strong>: node riêng <code>ros2_control_node</code> của gói này chạy vật lý trong một luồng và vòng <code>read → update → write</code> trong luồng khác. Vòng điều khiển ngủ theo <strong>giờ mô phỏng</strong>. Hai luồng không khóa bước với nhau, nên hai lần chạy không giống nhau từng bit.</p>
+<p>Launch file dưới đây dùng được cho cả hai robot. Phần cốt lõi là một phép thay thế trong URDF:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_ros2_control.launch.py</span>
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">with_mujoco</span><span class="p">(</span><span class="n">urdf</span><span class="p">,</span> <span class="n">mjcf</span><span class="p">,</span> <span class="n">headless</span><span class="p">,</span> <span class="n">wheels</span><span class="o">=</span><span class="p">(</span><span class="s2">"left_wheel_joint"</span><span class="p">,</span> <span class="s2">"right_wheel_joint"</span><span class="p">)):</span>
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a><span class="w">    </span><span class="sd">"""Point the &lt;ros2_control&gt; block at the simulator; write one if the URDF has none (repo A)."""</span>
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a>    <span class="n">root</span> <span class="o">=</span> <span class="n">ET</span><span class="o">.</span><span class="n">fromstring</span><span class="p">(</span><span class="n">urdf</span><span class="p">)</span>
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a>    <span class="n">system</span> <span class="o">=</span> <span class="n">root</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"ros2_control"</span><span class="p">)</span>
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a>    <span class="k">if</span> <span class="n">system</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a>        <span class="n">system</span> <span class="o">=</span> <span class="n">ET</span><span class="o">.</span><span class="n">SubElement</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="s2">"ros2_control"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"MujocoSystem"</span><span class="p">,</span> <span class="nb">type</span><span class="o">=</span><span class="s2">"system"</span><span class="p">)</span>
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a>        <span class="n">ET</span><span class="o">.</span><span class="n">SubElement</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="s2">"hardware"</span><span class="p">)</span>
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a>        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">wheels</span><span class="p">:</span>
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a>            <span class="n">joint</span> <span class="o">=</span> <span class="n">ET</span><span class="o">.</span><span class="n">SubElement</span><span class="p">(</span><span class="n">system</span><span class="p">,</span> <span class="s2">"joint"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+</span><span id="__span-10-10"><a href="#__codelineno-10-10" id="__codelineno-10-10" name="__codelineno-10-10"></a>            <span class="n">ET</span><span class="o">.</span><span class="n">SubElement</span><span class="p">(</span><span class="n">joint</span><span class="p">,</span> <span class="s2">"command_interface"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"velocity"</span><span class="p">)</span>
+</span><span id="__span-10-11"><a href="#__codelineno-10-11" id="__codelineno-10-11" name="__codelineno-10-11"></a>            <span class="k">for</span> <span class="n">state</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"position"</span><span class="p">,</span> <span class="s2">"velocity"</span><span class="p">,</span> <span class="s2">"effort"</span><span class="p">):</span>
+</span><span id="__span-10-12"><a href="#__codelineno-10-12" id="__codelineno-10-12" name="__codelineno-10-12"></a>                <span class="n">ET</span><span class="o">.</span><span class="n">SubElement</span><span class="p">(</span><span class="n">joint</span><span class="p">,</span> <span class="s2">"state_interface"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">state</span><span class="p">)</span>
+</span><span id="__span-10-13"><a href="#__codelineno-10-13" id="__codelineno-10-13" name="__codelineno-10-13"></a>    <span class="n">hardware</span> <span class="o">=</span> <span class="n">system</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"hardware"</span><span class="p">)</span>
+</span><span id="__span-10-14"><a href="#__codelineno-10-14" id="__codelineno-10-14" name="__codelineno-10-14"></a>    <span class="n">hardware</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>                                             <span class="c1"># drops mock_components or the serial driver</span>
+</span><span id="__span-10-15"><a href="#__codelineno-10-15" id="__codelineno-10-15" name="__codelineno-10-15"></a>    <span class="n">ET</span><span class="o">.</span><span class="n">SubElement</span><span class="p">(</span><span class="n">hardware</span><span class="p">,</span> <span class="s2">"plugin"</span><span class="p">)</span><span class="o">.</span><span class="n">text</span> <span class="o">=</span> <span class="s2">"mujoco_ros2_control/MujocoSystemInterface"</span>
+</span><span id="__span-10-16"><a href="#__codelineno-10-16" id="__codelineno-10-16" name="__codelineno-10-16"></a>    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"mujoco_model"</span><span class="p">,</span> <span class="n">mjcf</span><span class="p">),</span> <span class="p">(</span><span class="s2">"headless"</span><span class="p">,</span> <span class="n">headless</span><span class="p">),</span> <span class="p">(</span><span class="s2">"odom_free_joint_name"</span><span class="p">,</span> <span class="s2">"root"</span><span class="p">)):</span>
+</span><span id="__span-10-17"><a href="#__codelineno-10-17" id="__codelineno-10-17" name="__codelineno-10-17"></a>        <span class="n">ET</span><span class="o">.</span><span class="n">SubElement</span><span class="p">(</span><span class="n">hardware</span><span class="p">,</span> <span class="s2">"param"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">text</span> <span class="o">=</span> <span class="n">value</span>
+</span><span id="__span-10-18"><a href="#__codelineno-10-18" id="__codelineno-10-18" name="__codelineno-10-18"></a>    <span class="k">return</span> <span class="n">ET</span><span class="o">.</span><span class="n">tostring</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"unicode"</span><span class="p">)</span>
+</span></code></pre></div>
+<div class="language-yaml highlight"><span class="filename">docs/scripts/mujoco_diff_drive.yaml</span>
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a><span class="c1"># Repo A under mujoco_ros2_control: the same wheel numbers and frames as robot_config.h of the firmware.</span>
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a><span class="nt">controller_manager</span><span class="p">:</span>
+</span><span id="__span-11-3"><a href="#__codelineno-11-3" id="__codelineno-11-3" name="__codelineno-11-3"></a><span class="w">  </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-11-4"><a href="#__codelineno-11-4" id="__codelineno-11-4" name="__codelineno-11-4"></a><span class="w">    </span><span class="nt">update_rate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">100</span><span class="w">                              </span><span class="c1"># Hz of SIMULATED time; the firmware loop runs at 50 Hz</span>
+</span><span id="__span-11-5"><a href="#__codelineno-11-5" id="__codelineno-11-5" name="__codelineno-11-5"></a><span class="w">    </span><span class="nt">joint_state_broadcaster</span><span class="p">:</span>
+</span><span id="__span-11-6"><a href="#__codelineno-11-6" id="__codelineno-11-6" name="__codelineno-11-6"></a><span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">joint_state_broadcaster/JointStateBroadcaster</span>
+</span><span id="__span-11-7"><a href="#__codelineno-11-7" id="__codelineno-11-7" name="__codelineno-11-7"></a><span class="w">    </span><span class="nt">diff_drive_controller</span><span class="p">:</span>
+</span><span id="__span-11-8"><a href="#__codelineno-11-8" id="__codelineno-11-8" name="__codelineno-11-8"></a><span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">diff_drive_controller/DiffDriveController</span>
+</span><span id="__span-11-9"><a href="#__codelineno-11-9" id="__codelineno-11-9" name="__codelineno-11-9"></a>
+</span><span id="__span-11-10"><a href="#__codelineno-11-10" id="__codelineno-11-10" name="__codelineno-11-10"></a><span class="nt">diff_drive_controller</span><span class="p">:</span>
+</span><span id="__span-11-11"><a href="#__codelineno-11-11" id="__codelineno-11-11" name="__codelineno-11-11"></a><span class="w">  </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-11-12"><a href="#__codelineno-11-12" id="__codelineno-11-12" name="__codelineno-11-12"></a><span class="w">    </span><span class="nt">left_wheel_names</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">left_wheel_joint</span><span class="p p-Indicator">]</span>
+</span><span id="__span-11-13"><a href="#__codelineno-11-13" id="__codelineno-11-13" name="__codelineno-11-13"></a><span class="w">    </span><span class="nt">right_wheel_names</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">right_wheel_joint</span><span class="p p-Indicator">]</span>
+</span><span id="__span-11-14"><a href="#__codelineno-11-14" id="__codelineno-11-14" name="__codelineno-11-14"></a><span class="w">    </span><span class="nt">wheel_radius</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.055</span><span class="w">                           </span><span class="c1"># m</span>
+</span><span id="__span-11-15"><a href="#__codelineno-11-15" id="__codelineno-11-15" name="__codelineno-11-15"></a><span class="w">    </span><span class="nt">wheel_separation</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.223</span><span class="w">                       </span><span class="c1"># m</span>
+</span><span id="__span-11-16"><a href="#__codelineno-11-16" id="__codelineno-11-16" name="__codelineno-11-16"></a><span class="w">    </span><span class="nt">odom_frame_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">odom</span>
+</span><span id="__span-11-17"><a href="#__codelineno-11-17" id="__codelineno-11-17" name="__codelineno-11-17"></a><span class="w">    </span><span class="nt">base_frame_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">base_footprint</span>
+</span><span id="__span-11-18"><a href="#__codelineno-11-18" id="__codelineno-11-18" name="__codelineno-11-18"></a><span class="w">    </span><span class="nt">enable_odom_tf</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-11-19"><a href="#__codelineno-11-19" id="__codelineno-11-19" name="__codelineno-11-19"></a><span class="w">    </span><span class="nt">publish_rate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">30.0</span><span class="w">                            </span><span class="c1"># Hz, like ODOM_PUBLISH_HZ</span>
+</span><span id="__span-11-20"><a href="#__codelineno-11-20" id="__codelineno-11-20" name="__codelineno-11-20"></a><span class="w">    </span><span class="nt">use_stamped_vel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span><span class="w">                        </span><span class="c1"># Humble: listen to geometry_msgs/Twist</span>
+</span><span id="__span-11-21"><a href="#__codelineno-11-21" id="__codelineno-11-21" name="__codelineno-11-21"></a><span class="w">    </span><span class="nt">cmd_vel_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span><span class="w">                          </span><span class="c1"># s, like CMD_VEL_TIMEOUT_MS</span>
+</span><span id="__span-11-22"><a href="#__codelineno-11-22" id="__codelineno-11-22" name="__codelineno-11-22"></a><span class="w">    </span><span class="nt">linear.x.has_velocity_limits</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-11-23"><a href="#__codelineno-11-23" id="__codelineno-11-23" name="__codelineno-11-23"></a><span class="w">    </span><span class="nt">linear.x.max_velocity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.40</span><span class="w">                   </span><span class="c1"># m/s</span>
+</span><span id="__span-11-24"><a href="#__codelineno-11-24" id="__codelineno-11-24" name="__codelineno-11-24"></a><span class="w">    </span><span class="nt">linear.x.min_velocity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-0.40</span>
+</span><span id="__span-11-25"><a href="#__codelineno-11-25" id="__codelineno-11-25" name="__codelineno-11-25"></a><span class="w">    </span><span class="nt">angular.z.has_velocity_limits</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</span><span id="__span-11-26"><a href="#__codelineno-11-26" id="__codelineno-11-26" name="__codelineno-11-26"></a><span class="w">    </span><span class="nt">angular.z.max_velocity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3.0</span><span class="w">                   </span><span class="c1"># rad/s</span>
+</span><span id="__span-11-27"><a href="#__codelineno-11-27" id="__codelineno-11-27" name="__codelineno-11-27"></a><span class="w">    </span><span class="nt">angular.z.min_velocity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-3.0</span>
+</span></code></pre></div>
+<h2 id="vi-du-chay-tay-may-repo-c">26.6.4. Ví dụ: chạy tay máy repo C</h2>
+<p>Tạo cảnh từ URDF của chính repo (cần <code>arm_description</code> đã <code>colcon build</code> và <code>source</code>):</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-12-1"><a href="#__codelineno-12-1" id="__codelineno-12-1" name="__codelineno-12-1"></a>xacro<span class="w"> </span><span class="k">$(</span>ros2<span class="w"> </span>pkg<span class="w"> </span>prefix<span class="w"> </span>arm_description<span class="k">)</span>/share/arm_description/urdf/arm.urdf.xacro<span class="w"> </span>use_mock_hardware:<span class="o">=</span><span class="nb">true</span><span class="w"> </span>&gt;<span class="w"> </span>arm.urdf
+</span></code></pre></div>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-13-1"><a href="#__codelineno-13-1" id="__codelineno-13-1" name="__codelineno-13-1"></a>python3<span class="w"> </span>docs/scripts/mujoco_robots.py<span class="w"> </span>arm<span class="w"> </span>arm.urdf<span class="w"> </span><span class="nv">$PWD</span>/arm.xml
+</span></code></pre></div>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-14-1"><a href="#__codelineno-14-1" id="__codelineno-14-1" name="__codelineno-14-1"></a>ros2<span class="w"> </span>launch<span class="w"> </span>docs/scripts/mujoco_ros2_control.launch.py<span class="w"> </span>urdf:<span class="o">=</span>arm.urdf<span class="w"> </span>mjcf:<span class="o">=</span><span class="nv">$PWD</span>/arm.xml<span class="w"> </span>controllers:<span class="o">=</span><span class="k">$(</span>ros2<span class="w"> </span>pkg<span class="w"> </span>prefix<span class="w"> </span>arm_bringup<span class="k">)</span>/share/arm_bringup/config/controllers.yaml<span class="w"> </span>spawn:<span class="o">=</span><span class="s2">"joint_state_broadcaster arm_controller gripper_controller"</span>
+</span></code></pre></div>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-15-1"><a href="#__codelineno-15-1" id="__codelineno-15-1" name="__codelineno-15-1"></a>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>--once<span class="w"> </span>/arm_controller/joint_trajectory<span class="w"> </span>trajectory_msgs/msg/JointTrajectory<span class="w"> </span><span class="s2">"{joint_names: [joint2, joint3], points: [{positions: [0.5, 0.8], time_from_start: {sec: 1}}]}"</span>
+</span></code></pre></div>
+<p>Kết quả đo được, với <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_bringup/config/controllers.yaml</code> không sửa một chữ:</p>
+<ul>
+<li>Cả ba controller ở trạng thái <code>active</code>, mỗi khớp in <code>Using MuJoCo position actuator</code>.</li>
+<li><code>/joint_states</code> 48 Hz, <code>/clock</code> 413 Hz, RTF 0.997.</li>
+<li>Khớp dừng ở <code>joint2</code> 0.5132, <code>joint3</code> 0.8075 rad thay vì 0.5 và 0.8. Lệch vì servo <code>kp=20</code> không có khâu tích phân phải gánh trọng lực, giống hệt <a href="../../bai/actuator/">bài 24.4</a> và giống servo thật.</li>
+</ul>
+<p>Xe repo A: thay <code>urdf</code>, <code>mjcf</code>, <code>controllers:=docs/scripts/mujoco_diff_drive.yaml</code>, <code>spawn:="joint_state_broadcaster diff_drive_controller"</code>. Gửi <code>/cmd_vel</code> là xe chạy, có <code>/odom</code> và TF. <code>[Đề xuất mới - chưa có trong repo gốc]</code></p>
+<h2 id="bay-hay-gap">26.6.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong><code>no matching actuator in the MuJoCo model</code></strong>: tên khớp trong <code>&lt;ros2_control&gt;</code> không trùng tên khớp có actuator trong MJCF.</li>
+<li><strong>Dùng <code>ros2_control_node</code> của <code>controller_manager</code></strong>: bản đó đợi giờ tường. Phải dùng bản của <code>mujoco_ros2_control</code> với <code>use_sim_time: true</code>.</li>
+<li><strong>Build từ nguồn trên Humble</strong> cần thêm gói <code>libexpected-dev</code> và <code>libcap-dev</code>. Thiếu thì lỗi báo <code>tl-expected</code> hoặc <code>-lcap</code>.</li>
+<li><strong><code>joint_trajectory_controller</code> không báo lỗi khi vật bị kẹt</strong>: repo C đặt <code>open_loop_control: true</code> vì servo thật không có phản hồi. Trong mô phỏng nên đổi thành <code>false</code> để thấy sai lệch thật.</li>
+</ul>
+<h2 id="tu-kiem-tra">26.6.6. Tự kiểm tra</h2>
+<details>
+<summary>Muốn điều khiển mô-men tay máy (computed torque) qua plugin này, phải đổi gì ở MJCF và URDF?</summary>
+<p>MJCF: đổi <code>position</code> thành <code>motor</code> cho các khớp. URDF: đổi <code>command_interface</code> thành <code>effort</code>. YAML: dùng controller xuất <code>effort</code>. Mỗi khớp chỉ được một loại actuator, nên không thể vừa có <code>position</code> vừa có <code>effort</code> thật.</p>
+</details>
+<details>
+<summary>Repo A không dùng <code>ros2_control</code> trên robot thật. Mô phỏng nó bằng cách (a) che mất lỗi nào?</summary>
+<p>Mọi lỗi của firmware: PID 50 Hz trên ESP32, trễ Wi-Fi, encoder một kênh, watchdog. <code>diff_drive_controller</code> thay hết phần đó bằng code khác. Cách (b) thay ở <strong>đúng ranh giới topic</strong> của robot thật.</p>
+</details>
+

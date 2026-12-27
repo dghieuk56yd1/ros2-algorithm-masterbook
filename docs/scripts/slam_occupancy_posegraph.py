@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chapter 04 (SLAM): log-odds occupancy grid, FastSLAM, pose graph optimization, loop closure, iterated EKF.
+"""Chapter 14 and lesson 11.1 (SLAM): log-odds occupancy grid, FastSLAM, pose graph optimization, loop closure, iterated EKF.
 
 Run from the repo root to print every number used in the chapter (about 60 s):
     python3 docs/scripts/slam_occupancy_posegraph.py
@@ -18,8 +18,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-import ch03_lidar as c3  # noqa: E402
-import ch04_amcl as c4  # noqa: E402
+import lidar_scan as c3  # noqa: E402
+import amcl_localization as c4  # noqa: E402
 from se3_quaternion_slerp import exp_se3, exp_so3, hat, inv_se3, log_se3, make_t, matrix_from_rpy  # noqa: E402
 
 
@@ -481,7 +481,7 @@ def deg(x):
 
 
 def show_grid():
-    print("04.1 log-odds")
+    print("11.1 log-odds")
     print(f"  l_hit {logit(0.7):+.4f}, l_miss {logit(0.4):+.4f}; Bresenham (0,0)->(5,2): {bresenham(0, 0, 5, 2)}")
     l, row = 0.0, []
     for z in "hhmhm":
@@ -550,7 +550,7 @@ def rbpf_run(args):
 
 
 def show_rbpf(seeds=12):
-    print("04.2 FastSLAM, 12 landmarks, 2 laps of a 3 m circle, second lap rms position error")
+    print("14.3 FastSLAM, 12 landmarks, 2 laps of a 3 m circle, second lap rms position error")
     with ProcessPoolExecutor() as pool:
         for n in (0, 1, 10, 100, 1000):
             r = np.array(list(pool.map(rbpf_run, [(n, s) for s in range(seeds)])))
@@ -585,7 +585,7 @@ def position_rms(poses, truth):
 
 
 def show_graph():
-    print("04.3 pose graph")
+    print("14.4 pose graph")
     # 1D example: x0 = 0, odometry +1.0, +1.0, +1.1 (sigma 0.1), loop x3 - x0 = 2.8 (sigma 0.05)
     A = np.array([[1, 0, 0], [-1, 1, 0], [0, -1, 1], [0, 0, 1.0]])
     z, w = np.array([1.0, 1.0, 1.1, 2.8]), np.diag([100, 100, 100, 400.0])
@@ -628,7 +628,7 @@ def chain_graph(n, loops):
 
 
 def show_sparse():
-    print("04.3 sparsity: blocks 6x6 in the lower triangle")
+    print("14.4 sparsity: blocks 6x6 in the lower triangle")
     rng = np.random.default_rng(0)
     for n, m in ((100, 5), (400, 20), (1000, 50)):
         loops = [(int(a), int(b)) for a, b in np.sort(rng.integers(0, n, (m, 2))) if b - a > 1]
@@ -689,7 +689,7 @@ def square_graph(seed, false=True):
 
 
 def show_loop(seeds=12):
-    print("04.4 correlative matching with branch and bound")
+    print("14.5 correlative matching with branch and bound")
     drive = c4.Drive(laps=1, v_err=0.0, w_err=0.0)
     s = [(drive.true_at(t), c3.apply(c3.MOUNT, p)[::3]) for t, p in c4.scans(drive)]
     (ta, a), (tb, b) = s[0], s[40]
@@ -706,7 +706,7 @@ def show_loop(seeds=12):
         T, it, _ = e.register(b, a, start, "plane")
         d, g = e.pose_error(T, true)
         print(f"  point-to-plane ICP from {name}: {1e3 * d:.0f} mm, {deg(g):.1f} deg after {it} iterations")
-    print("04.4 one false loop among 5 true ones (square, 2 laps, 41 poses)")
+    print("14.5 one false loop among 5 true ones (square, 2 laps, 41 poses)")
     jobs = [("none", 0), ("huber", 1.345), ("cauchy", 2.385), ("huber", 0.1), ("cauchy", 0.5)]
     with ProcessPoolExecutor() as pool:
         r = np.array(list(pool.map(false_loop_run, [(s, *j) for j in jobs for s in range(seeds)]))).reshape(len(jobs), seeds, 3)
@@ -725,7 +725,7 @@ def show_loop(seeds=12):
 
 
 def show_marginal():
-    print("04.3 marginalization on the 4-pose example, x0 = 0 fixed")
+    print("14.4 marginalization on the 4-pose example, x0 = 0 fixed")
     H, b = np.array([[200.0, -100, 0], [-100, 200, -100], [0, -100, 500]]), np.array([0.0, -10, 1230])
     x, P = np.linalg.solve(H, b), np.linalg.inv(H)
     Hm, bm = marginalize(H, b, [1, 2])
@@ -734,7 +734,7 @@ def show_marginal():
           f"sigma = {np.sqrt(np.diag(np.linalg.inv(Hm))).round(4)}")
     C = np.linalg.inv(H[1:, 1:])
     print(f"  x1 row and column just deleted: sigma = {np.sqrt(np.diag(C)).round(4)}")
-    print("04.3 uncertainty along 100 odometry steps of sigma 2 cm")
+    print("14.4 uncertainty along 100 odometry steps of sigma 2 cm")
     free, closed = chain_sigma([0.02] * 100), chain_sigma([0.02] * 100, loop=0.02)
     print("  step 25, 50, 75, 100: without loop "
           + ", ".join(f"{1e3 * free[k - 1]:.0f}" for k in (25, 50, 75, 100)) + " mm; with loop "
@@ -780,7 +780,7 @@ def false_set_run(args):
 
 
 def show_agree(seeds=12):
-    print("04.4 false loops that agree with each other (a row of equal shelves), square, 2 laps")
+    print("14.5 false loops that agree with each other (a row of equal shelves), square, 2 laps")
     with ProcessPoolExecutor() as pool:
         for case in ((0.02, 5, 3), (0.05, 3, 3), (0.15, 3, 3), (0.02, 2, 3)):
             r = np.array(list(pool.map(false_set_run, [(s, *case) for s in range(seeds)])))
@@ -806,7 +806,7 @@ def scan_3d(world, x, y, yaw, rng):
 
 
 def show_context():
-    print("04.4 Scan Context, 20 rings x 60 sectors")
+    print("14.5 Scan Context, 20 rings x 60 sectors")
     rng = np.random.default_rng(0)
     places = [(city(s), scan_context(scan_3d(city(s), 0, 0, 0, rng))) for s in range(30)]
     q = scan_context(scan_3d(places[7][0], 0.5, -0.5, math.radians(120), rng))
@@ -839,7 +839,7 @@ def build_map(poses, scans):
 
 
 def show_slam(folder=None):
-    print("04.6 whole pipeline: room of chapter 3, 2 laps, odometry errors 2 % and 3 %")
+    print("14.8 whole pipeline: room of chapter 9, 2 laps, odometry errors 2 % and 3 %")
     drive = c4.Drive(laps=2, noise=0.1)
     poses, scans, edges, truth, loops = slam_front_end(drive)
     t = time.perf_counter()
@@ -874,7 +874,7 @@ def lidar_planes(T, m, rng, sigma):
 
 
 def show_lio():
-    print("04.5 iterated EKF with point-to-plane residuals")
+    print("14.7 iterated EKF with point-to-plane residuals")
     rng = np.random.default_rng(0)
     truth = make_t(matrix_from_rpy(0.05, -0.04, 0.7), [1.0, -0.5, 0.2])
     for a in (2, 10, 30):
@@ -904,7 +904,7 @@ def show_lio():
 
 
 def show_imu():
-    print("04.5 IMU between two scans")
+    print("14.7 IMU between two scans")
     for tilt, t in ((1.0, 0.1), (1.0, 1.0), (1.0, 10.0), (0.1, 1.0)):
         print(f"  tilt error {tilt} deg, {t:4.1f} s: horizontal error {0.5 * G * math.sin(math.radians(tilt)) * t ** 2 * 1e3:8.1f} mm")
     x = (np.eye(3), np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.array([0, 0, -G]))
@@ -916,7 +916,7 @@ def show_imu():
         P = F @ P @ F.T + Q
         if k in (20, 200):
             print(f"  standing still, {k * 0.005:.1f} s at 200 Hz: sigma x {1e3 * math.sqrt(P[3, 3]):.1f} mm, vx {1e3 * math.sqrt(P[6, 6]):.0f} mm/s")
-    print("04.5 corridor: walls, floor and ceiling only, prior 5 cm off on every axis, sigma 5 cm, 2 deg")
+    print("14.7 corridor: walls, floor and ceiling only, prior 5 cm off on every axis, sigma 5 cm, 2 deg")
     rng = np.random.default_rng(0)
     truth = np.eye(4)
     p, n, d = lidar_planes(truth, 1200, rng, 0.02)

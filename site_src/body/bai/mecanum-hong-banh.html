@@ -1,0 +1,220 @@
+<h1>33.3. Phát hiện bánh trượt, nhấc, hỏng encoder</h1>
+<p><strong>Mốc</strong>: vượt khóa học.</p>
+<p><strong>Tại sao cần.</strong> "<span class="arithmatex">\(e_{null}=0\)</span> thì không trượt" là câu sai phổ biến nhất về bánh Mecanum. Phần lớn sự cố thật <strong>không</strong> hiện lên <span class="arithmatex">\(e_{null}\)</span>.</p>
+<p><strong>Hình dung.</strong> Bốn nhân chứng kể cùng một câu chuyện. <span class="arithmatex">\(e_{null}\)</span> chỉ kiểm tra lời khai có <strong>khớp nhau</strong> không, không kiểm tra câu chuyện có thật không. Muốn biết thật hay không phải hỏi người ngoài: gyro, gia tốc kế, LiDAR.</p>
+<pre class="mermaid"><code>flowchart TB
+    S["mỗi 20 ms"] --&gt; A{"|e_null| trên 0.4 rad/s?"}
+    A --&gt;|"không"| B{"tốc độ quay bánh&lt;br/&gt;khớp gyro?"}
+    B --&gt;|"có"| OK["tin J⁺&lt;br/&gt;(vẫn mù trượt tịnh tiến)"]
+    B --&gt;|"không"| C["thân quay khác bánh:&lt;br/&gt;dùng gyro cho hướng"]
+    A --&gt;|"có"| D{"sai lệch với gyro bằng&lt;br/&gt;r/(2k)·|e_null|?"}
+    D --&gt;|"gần 0"| E["bốn bánh vật nhau:&lt;br/&gt;giữ J⁺, hạ tốc độ, báo lỗi"]
+    D --&gt;|"bằng"| F["một bánh đếm sai:&lt;br/&gt;recover_twist_3wheel"]</code></pre>
+<h2 id="giai-phau_1">33.3.1. Giải phẫu</h2>
+<p><strong>Điểm mù.</strong> Nếu sai lệch của bốn bánh nằm trong không gian cột của <span class="arithmatex">\(J\)</span> thì <span class="arithmatex">\(e_{null}=0\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th>Kiểu sai lệch</th>
+<th>FL, FR, RL, RR</th>
+<th><span class="arithmatex">\(e_{null}\)</span></th>
+<th>Ai thấy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cả bốn cùng quay trơn khi chạy thẳng</td>
+<td><span class="arithmatex">\((+,+,+,+)\)</span></td>
+<td><strong>0</strong></td>
+<td>gia tốc kế, LiDAR</td>
+</tr>
+<tr>
+<td>Trượt đối xứng khi dạt ngang</td>
+<td><span class="arithmatex">\((-,+,+,-)\)</span></td>
+<td><strong>0</strong></td>
+<td>gia tốc kế, LiDAR</td>
+</tr>
+<tr>
+<td>Trượt khi quay</td>
+<td><span class="arithmatex">\((-,+,-,+)\)</span></td>
+<td><strong>0</strong></td>
+<td>gyro</td>
+</tr>
+<tr>
+<td>Trước nhanh, sau chậm</td>
+<td><span class="arithmatex">\((+,+,-,-)\)</span></td>
+<td>khác 0</td>
+<td>chính nó</td>
+</tr>
+</tbody>
+</table>
+<p>Ba trong bốn hướng là mù.</p>
+<p><strong>Điểm mù thứ hai: vòng PID.</strong> Mỗi bánh có PID tốc độ. Bánh nào cũng bám lệnh, mà lệnh sinh từ <span class="arithmatex">\(J\)</span> nên có <span class="arithmatex">\(e_{null}=0\)</span>. Bánh nhấc khỏi sàn vẫn quay đúng lệnh. Vậy <span class="arithmatex">\(e_{null}\)</span> chỉ khác 0 khi có bánh <strong>không làm được theo lệnh</strong>: kẹt, bão hòa, encoder chết.</p>
+<p><strong>Gyro phân biệt được hai cặp bánh.</strong> Giả sử chỉ bánh <span class="arithmatex">\(j\)</span> đếm sai <span class="arithmatex">\(\delta\)</span> (rad/s). Đặt <span class="arithmatex">\(e_\omega=(J^+\boldsymbol\omega)_\omega-\omega_{gyro}\)</span>:</p>
+<div class="arithmatex">\[
+e_{null}=n_j\delta,\qquad e_\omega=\frac{r\,s_j}{4k}\delta,\qquad s=(-,+,-,+)
+\quad\Rightarrow\quad |e_\omega|=\frac{r}{2k}|e_{null}|
+\]</div>
+<p>Tích <span class="arithmatex">\(e_{null}e_\omega\)</span> dương thì nghi FR hoặc RL, âm thì nghi FL hoặc RR. Hai bánh trong một cặp cho sai số tịnh tiến <strong>ngược chiều</strong> nhau, nên so với vận tốc ngay trước đó là chọn được.</p>
+<p><strong>Khi bốn bánh thật sự mâu thuẫn, thân xe đi theo ai?</strong></p>
+<p><em>Mệnh đề.</em> Với ma sát Coulomb, nếu bốn tốc độ không khớp (<span class="arithmatex">\(e_{null}\ne0\)</span>) thì ở trạng thái đều, <strong>toàn bộ</strong> trượt dồn vào bánh có <span class="arithmatex">\(\mu N\)</span> nhỏ nhất, ba bánh kia lăn không trượt.</p>
+<p><em>Chứng minh.</em> Thân chọn twist có công suất ma sát <span class="arithmatex">\(\sum\mu N_i|\sigma_i|\)</span> nhỏ nhất (<a href="../../bai/moi-loai-de/">bài 7.5</a>), với <span class="arithmatex">\(\sigma_i=\frac{r}{\sqrt2}(J\mathbf t-\boldsymbol\omega)_i\)</span> (m/s) là trượt dọc trục. Nhân với <span class="arithmatex">\(\mathbf n^\top\)</span>: <span class="arithmatex">\(\sum n_i\sigma_i=-\frac r{\sqrt2}e_{null}\)</span>, không đổi dù chọn <span class="arithmatex">\(\mathbf t\)</span> nào. Vì <span class="arithmatex">\(|n_i|=\frac12\)</span> nên <span class="arithmatex">\(\sum|\sigma_i|\ge\sqrt2\,r|e_{null}|\)</span>. Do đó <span class="arithmatex">\(\sum\mu N_i|\sigma_i|\ge\min_i(\mu N_i)\sqrt2\,r|e_{null}|\)</span>, và dấu bằng đạt được khi chỉ bánh nhẹ nhất trượt. ∎</p>
+<p>Khi trượt <strong>nhỏ</strong> (vùng biến dạng của cao su, lực tỉ lệ với trượt) thì hàm mục tiêu thành <span class="arithmatex">\(\sum N_i\sigma_i^2\)</span> và nghiệm là bình phương tối thiểu: <span class="arithmatex">\(J^+\)</span> đúng. Thực tế nằm giữa hai cực.</p>
+<p><em>Kiểm bằng MuJoCo, đủ con lăn</em>, đi thẳng 0.25 m/s với RL chậm 3 rad/s:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><span class="arithmatex">\(v_x\)</span></th>
+<th><span class="arithmatex">\(v_y\)</span></th>
+<th><span class="arithmatex">\(\omega\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(J^+\)</span> dự đoán</td>
+<td>0.212</td>
+<td>−0.037</td>
+<td>0.114</td>
+</tr>
+<tr>
+<td>Bỏ RL dự đoán</td>
+<td>0.249</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><strong>Đo, RL nhẹ nhất</strong></td>
+<td>0.238</td>
+<td>−0.016</td>
+<td>0.074</td>
+</tr>
+<tr>
+<td><strong>Đo, bốn bánh tải đều</strong></td>
+<td>0.211</td>
+<td>−0.033</td>
+<td>0.117</td>
+</tr>
+<tr>
+<td><strong>Đo, FR nhẹ nhất</strong></td>
+<td>0.184</td>
+<td>−0.060</td>
+<td>0.071</td>
+</tr>
+</tbody>
+</table>
+<p>Bánh nhẹ hơn bị bỏ qua nhiều hơn, đúng chiều của mệnh đề, nhưng chỉ đi được một phần quãng đường tới đó: khoảng 60 đến 80 % ở <span class="arithmatex">\(v_x\)</span>, <span class="arithmatex">\(v_y\)</span> và gần 40 % ở <span class="arithmatex">\(\omega\)</span>.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mecanum_lab.py</span>
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">diagnose</span><span class="p">(</span><span class="n">rates</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">null_tol</span><span class="o">=</span><span class="mf">0.4</span><span class="p">,</span> <span class="n">r</span><span class="o">=</span><span class="n">R</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="n">K</span><span class="p">):</span>
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a><span class="w">    </span><span class="sd">"""Read the null residual together with a bias-free gyro rate (rad/s). Returns (verdict, suspect wheels).</span>
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a><span class="sd">    One wheel whose count is wrong by d gives e_null = +-d/2 and a yaw error of exactly r / (2 k) |e_null|.</span>
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a><span class="sd">    """</span>
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a>    <span class="n">e_null</span><span class="p">,</span> <span class="n">e_yaw</span> <span class="o">=</span> <span class="n">null_residual</span><span class="p">(</span><span class="n">rates</span><span class="p">),</span> <span class="nb">float</span><span class="p">((</span><span class="n">pseudo_inverse</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span> <span class="o">@</span> <span class="n">rates</span><span class="p">)[</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">gyro</span><span class="p">)</span>
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a>    <span class="n">one_wheel</span> <span class="o">=</span> <span class="n">r</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">k</span><span class="p">)</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">e_null</span><span class="p">)</span>
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>    <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">e_null</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">null_tol</span><span class="p">:</span>
+</span><span id="__span-3-9"><a href="#__codelineno-3-9" id="__codelineno-3-9" name="__codelineno-3-9"></a>        <span class="k">return</span> <span class="p">(</span><span class="s2">"body turns differently"</span> <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">e_yaw</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">r</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">k</span><span class="p">)</span> <span class="o">*</span> <span class="n">null_tol</span> <span class="k">else</span> <span class="s2">"consistent"</span><span class="p">),</span> <span class="p">()</span>
+</span><span id="__span-3-10"><a href="#__codelineno-3-10" id="__codelineno-3-10" name="__codelineno-3-10"></a>    <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">e_yaw</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">one_wheel</span><span class="p">:</span>
+</span><span id="__span-3-11"><a href="#__codelineno-3-11" id="__codelineno-3-11" name="__codelineno-3-11"></a>        <span class="k">return</span> <span class="s2">"wheels fight, least squares holds"</span><span class="p">,</span> <span class="p">()</span>
+</span><span id="__span-3-12"><a href="#__codelineno-3-12" id="__codelineno-3-12" name="__codelineno-3-12"></a>    <span class="k">return</span> <span class="s2">"one wheel is wrong"</span><span class="p">,</span> <span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span> <span class="k">if</span> <span class="n">e_null</span> <span class="o">*</span> <span class="n">e_yaw</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+</span><span id="__span-3-13"><a href="#__codelineno-3-13" id="__codelineno-3-13" name="__codelineno-3-13"></a>
+</span><span id="__span-3-14"><a href="#__codelineno-3-14" id="__codelineno-3-14" name="__codelineno-3-14"></a>
+</span><span id="__span-3-15"><a href="#__codelineno-3-15" id="__codelineno-3-15" name="__codelineno-3-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">robust_twist</span><span class="p">(</span><span class="n">rates</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">previous</span><span class="p">):</span>
+</span><span id="__span-3-16"><a href="#__codelineno-3-16" id="__codelineno-3-16" name="__codelineno-3-16"></a><span class="w">    </span><span class="sd">"""Body twist from the wheels with one bad wheel removed when the gyro says so. previous: last (vx, vy)."""</span>
+</span><span id="__span-3-17"><a href="#__codelineno-3-17" id="__codelineno-3-17" name="__codelineno-3-17"></a>    <span class="n">_</span><span class="p">,</span> <span class="n">pair</span> <span class="o">=</span> <span class="n">diagnose</span><span class="p">(</span><span class="n">rates</span><span class="p">,</span> <span class="n">gyro</span><span class="p">)</span>
+</span><span id="__span-3-18"><a href="#__codelineno-3-18" id="__codelineno-3-18" name="__codelineno-3-18"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">pair</span><span class="p">:</span>
+</span><span id="__span-3-19"><a href="#__codelineno-3-19" id="__codelineno-3-19" name="__codelineno-3-19"></a>        <span class="k">return</span> <span class="n">J_PLUS</span> <span class="o">@</span> <span class="n">rates</span>
+</span><span id="__span-3-20"><a href="#__codelineno-3-20" id="__codelineno-3-20" name="__codelineno-3-20"></a>    <span class="n">options</span> <span class="o">=</span> <span class="p">[</span><span class="n">recover_twist_3wheel</span><span class="p">(</span><span class="n">rates</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">pair</span><span class="p">]</span>          <span class="c1"># the pair pushes the estimate opposite ways</span>
+</span><span id="__span-3-21"><a href="#__codelineno-3-21" id="__codelineno-3-21" name="__codelineno-3-21"></a>    <span class="k">return</span> <span class="nb">min</span><span class="p">(</span><span class="n">options</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">t</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">t</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">previous</span><span class="p">)))</span>
+</span></code></pre></div>
+<h2 id="vi-du-so-nam-su-co-o-banh-rl">33.3.2. Ví dụ số: năm sự cố ở bánh RL</h2>
+<p>Xe đang chạy thẳng 0.25 m/s, bánh có PI tốc độ:</p>
+<table>
+<thead>
+<tr>
+<th>Sự cố</th>
+<th><span class="arithmatex">\(e_{null}\)</span></th>
+<th><span class="arithmatex">\(\omega\)</span> thật</th>
+<th><span class="arithmatex">\(\omega\)</span> từ <span class="arithmatex">\(J^+\)</span></th>
+<th>Xử lý đúng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kẹt dây, mô-men cản 0.95 N·m</td>
+<td><strong>1.10</strong></td>
+<td>0.125</td>
+<td>0.130</td>
+<td>giữ <span class="arithmatex">\(J^+\)</span>: ba bánh cho 0.001, <strong>sai</strong></td>
+</tr>
+<tr>
+<td>Encoder chết, firmware chuyển sang vòng hở</td>
+<td><strong>2.50</strong></td>
+<td>0.000</td>
+<td>0.296</td>
+<td>ba bánh: 0.000</td>
+</tr>
+<tr>
+<td>Encoder chết, PI vẫn đẩy tới duty 100 %</td>
+<td><strong>2.50</strong></td>
+<td>−0.226</td>
+<td>0.296</td>
+<td>không gì đúng ngoài gyro. <strong>Phải sửa firmware</strong></td>
+</tr>
+<tr>
+<td>Encoder mất nửa số xung</td>
+<td>0.25</td>
+<td>−0.226</td>
+<td>0.030</td>
+<td>gyro. PI đã giấu lỗi bằng cách quay bánh nhanh gấp đôi</td>
+</tr>
+<tr>
+<td>Thân bị chặn, bốn bánh quay trơn</td>
+<td><strong>0.00</strong></td>
+<td>0</td>
+<td>0</td>
+<td><span class="arithmatex">\(v_x\)</span> thật 0.095, <span class="arithmatex">\(J^+\)</span> báo 0.250. Chỉ gia tốc kế, LiDAR thấy</td>
+</tr>
+</tbody>
+</table>
+<p>Hàng đầu là lý do không được dùng ba bánh mỗi khi <span class="arithmatex">\(e_{null}\ne0\)</span>.</p>
+<p><strong>Nhấc một góc: tệ hơn vẻ ngoài.</strong> Trên khung cứng có trọng tâm ở giữa, nhấc RL thì FR cũng hết tải: xe đứng trên đường chéo FL, RR. Hai bánh đó có <strong>cùng</strong> trục bám, nên chỉ còn ràng buộc được hai bậc tự do. MuJoCo, RL gắn cao 4 mm, lệnh dạt trái 0.3 m/s:</p>
+<table>
+<thead>
+<tr>
+<th>Trọng tâm</th>
+<th>Vận tốc thật</th>
+<th><span class="arithmatex">\(e_{null}\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ở giữa</td>
+<td><span class="arithmatex">\((-0.107,\ 0.186)\)</span>: lệch hướng <strong>30°</strong></td>
+<td>−0.17</td>
+</tr>
+<tr>
+<td>Lệch để ba bánh còn lại có tải</td>
+<td><span class="arithmatex">\((0.000,\ 0.292)\)</span></td>
+<td>0.06</td>
+</tr>
+</tbody>
+</table>
+<p>Phép đo từ encoder trông hoàn toàn bình thường ở cả hai hàng.</p>
+<div class="admonition warning">
+<p class="admonition-title">Bẫy</p>
+<ul>
+<li><strong>Ngưỡng quá nhỏ.</strong> Một mẫu 20 ms có nhiễu lượng tử 0.16 rad/s mỗi bánh, <span class="arithmatex">\(e_{null}\)</span> cũng 0.16. Ngưỡng 0.4 là 2.5 lần nhiễu: lấy trung bình 5 mẫu trước khi báo động.</li>
+<li><strong>PI tích phân vào encoder chết.</strong> Firmware phải phát hiện "duty trên 50 % mà không có xung trong 100 ms" rồi chuyển sang vòng hở hoặc dừng.</li>
+</ul>
+</div>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary><span class="arithmatex">\(e_{null}=1.0\)</span> rad/s, <span class="arithmatex">\(J^+\)</span> cho <span class="arithmatex">\(\omega=0.32\)</span>, gyro cho 0.20 rad/s. Kết luận?</summary>
+<p><span class="arithmatex">\(e_\omega=0.12\)</span>, đúng bằng <span class="arithmatex">\(\frac{0.05}{2\cdot0.2115}\cdot1.0=0.118\)</span>. Một bánh đếm sai. Tích dương nên là FR hoặc RL.</p>
+</details>
+<details>
+<summary>Có cách nào phát hiện bánh nhấc khỏi sàn mà không thêm cảm biến?</summary>
+<p>Có: nhìn <strong>duty</strong> thay vì tốc độ. Bánh không tải cần ít điện hơn mức feedforward dự đoán, nhất là khi tăng tốc hoặc dạt ngang.</p>
+</details>
+

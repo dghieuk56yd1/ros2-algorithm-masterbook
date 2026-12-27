@@ -1,0 +1,98 @@
+<h1>6.1. Từ URDF đến RViz</h1>
+<h2 id="tai-sao-can">6.1.1. Tại sao cần</h2>
+<p>Không ai viết tay hàng chục cạnh TF. Bạn mô tả robot một lần trong URDF, <code>robot_state_publisher</code> tính TF từ góc khớp, RViz vẽ ra để mắt kiểm tra. Hiểu chuỗi này thì nhìn RViz đoán được lỗi nằm ở file nào.</p>
+<div class="admonition note">
+<p class="admonition-title">Học song song</p>
+<p>Khóa <a href="https://www.udemy.com/course/ros2-tf-urdf-rviz-gazebo/">ROS 2 for Beginners Level 2 - TF | URDF | RViz | Gazebo</a> (Edouard Renard) dạy phần này bằng thao tác trên màn hình: tạo URDF, Xacro, xem TF trong RViz, đưa vào Gazebo. Sách này chỉ đọc được phần giới thiệu khóa học, chưa xem video, nên không trích số bài giảng và không dùng nội dung của khóa.</p>
+</div>
+<h2 id="hinh-dung">6.1.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart LR
+    X["robot.urdf.xacro"] --&gt;|xacro| U["URDF&lt;br/&gt;/robot_description"]
+    U --&gt; R["robot_state_publisher"]
+    J["/joint_states&lt;br/&gt;góc khớp"] --&gt; R
+    R --&gt;|"khớp fixed, một lần"| S["/tf_static"]
+    R --&gt;|"khớp động"| T["/tf"]
+    S --&gt; V["RViz, Nav2, MoveIt"]
+    T --&gt; V
+    U --&gt; V</code></pre>
+<h2 id="giai-phau">6.1.3. Giải phẫu</h2>
+<p>Mỗi <code>&lt;joint&gt;</code> là một cạnh của cây. <code>&lt;origin&gt;</code> cho phần cố định, <code>&lt;axis&gt;</code> cho phần chuyển động:</p>
+<div class="arithmatex">\[
+\boxed{\mathbf T_{PC}(q)=\underbrace{\begin{bmatrix}\mathbf R_z(y)\mathbf R_y(p)\mathbf R_x(r)&amp;\mathbf o\\ \mathbf 0^\top&amp;1\end{bmatrix}}_{\texttt{origin xyz="o" rpy="r p y"}}\ \mathbf J(q)}
+\]</div>
+<table>
+<thead>
+<tr>
+<th><code>type</code></th>
+<th><span class="arithmatex">\(\mathbf J(q)\)</span></th>
+<th><span class="arithmatex">\(q\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fixed</code></td>
+<td><span class="arithmatex">\(\mathbf I\)</span></td>
+<td>không có</td>
+</tr>
+<tr>
+<td><code>revolute</code>, <code>continuous</code></td>
+<td>quay <span class="arithmatex">\(\exp(q[\mathbf a]_\times)\)</span></td>
+<td>rad</td>
+</tr>
+<tr>
+<td><code>prismatic</code></td>
+<td>tịnh tiến <span class="arithmatex">\(q\,\mathbf a\)</span></td>
+<td>m</td>
+</tr>
+</tbody>
+</table>
+<p><span class="arithmatex">\(\mathbf a\)</span> là <code>&lt;axis&gt;</code>, viết trong frame của <strong>khớp</strong> (sau <code>origin</code>), không phải frame của cha. Khớp <code>fixed</code> lên <code>/tf_static</code> với <code>TRANSIENT_LOCAL</code>, nên node mở sau vẫn nhận được.</p>
+<h2 id="vi-du-so">6.1.4. Ví dụ số</h2>
+<p><strong>a) Repo A.</strong> <code>base_link</code> cao hơn <code>base_footprint</code> <span class="arithmatex">\(0.055\)</span> m; LiDAR ở <span class="arithmatex">\(x=0.128\)</span> m, cao <span class="arithmatex">\(0.1475\)</span> m so với sàn, tức <span class="arithmatex">\(0.0925\)</span> m so với <code>base_link</code> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_description/urdf/amr_3wd.urdf.xacro:4,6,7,52,103,366</code>). Điểm cách LiDAR 2 m phía trước:</p>
+<div class="arithmatex">\[
+\mathbf p_{bf}=(0,0,0.055)+(0.128,0,0.0925)+(2,0,0)=(2.128,\ 0,\ 0.1475)\ \text{m}
+\]</div>
+<p><strong>b) Repo C, <code>robot_state_publisher</code> thật.</strong> Khớp <span class="arithmatex">\((0.3,0.4,0.5,0.6,0.7)\)</span> rad, hỏi <code>base_link ← tool0</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Nguồn</th>
+<th><span class="arithmatex">\(x\)</span></th>
+<th><span class="arithmatex">\(y\)</span></th>
+<th><span class="arithmatex">\(z\)</span> (m)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TF từ <code>robot_state_publisher</code></td>
+<td>0.219989</td>
+<td>0.106126</td>
+<td>0.289731</td>
+</tr>
+<tr>
+<td><code>Chain.fk</code> của repo C</td>
+<td>0.219989</td>
+<td>0.106126</td>
+<td>0.289731</td>
+</tr>
+</tbody>
+</table>
+<p>Phần động học của tay máy này ở <a href="../../chuong/19/">chương 19</a>.</p>
+<p><strong>c) <code>rpy</code> của camera optical.</strong> Repo C đặt <code>camera_optical_frame</code> với <code>rpy="-π/2 0 -π/2"</code> so với <code>camera_link</code> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:225-228</code>): từ quy ước ROS (<span class="arithmatex">\(x\)</span> ra trước) sang quy ước ảnh (<span class="arithmatex">\(z\)</span> ra trước, <span class="arithmatex">\(x\)</span> sang phải).</p>
+<h2 id="bay-hay-gap">6.1.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>RViz trắng, "No transform from X to Y"</strong>: Fixed Frame không nằm trong cây, hoặc thiếu <code>/joint_states</code> nên mọi khớp động chưa có TF.</li>
+<li><strong>Robot chỉ hiện các link cố định</strong>: <code>/tf_static</code> có, <code>/joint_states</code> không.</li>
+<li><strong>Tên khớp trong <code>JointState</code> khác URDF</strong>: <code>robot_state_publisher</code> bỏ qua khớp đó.</li>
+<li><strong>Hiệu chỉnh ở firmware mà quên URDF</strong>: repo A có unit test bắt lỗi này (<code>_references/esp32-4wd-amr-ros2-humble/README.md:615</code>).</li>
+</ul>
+<h2 id="tu-kiem-tra">6.1.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Vì sao TF của khớp <code>fixed</code> không gây lỗi extrapolation?</summary>
+<p>Cạnh static chỉ có một tư thế, dùng cho mọi thời điểm, nên không thu hẹp khoảng thời gian hỏi được.</p>
+</details>
+<details>
+<summary>2. Khớp có <code>origin rpy="0 0 1.5708"</code> và <code>axis="1 0 0"</code>. Trục quay thật trong frame cha là gì?</summary>
+<p><code>axis</code> viết trong frame đã xoay 90° quanh <span class="arithmatex">\(z\)</span>: <span class="arithmatex">\(\mathbf R_z(90°)\hat{\mathbf x}=\hat{\mathbf y}\)</span> của cha.</p>
+</details>
+

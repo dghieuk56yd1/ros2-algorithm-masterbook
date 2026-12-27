@@ -1,0 +1,150 @@
+<h1>13.6. Bộ lọc Kalman unscented (UKF)</h1>
+<h2 id="tai-sao-can">13.6.1. Tại sao cần</h2>
+<p>Mục 13.2.5 cho thấy tuyến tính hóa hỏng khi bất định lớn. Ngoài ra có những <span class="arithmatex">\(h\)</span> khó lấy đạo hàm bằng tay. UKF bỏ Jacobian: nó <strong>thử</strong> hàm tại vài điểm chọn trước.</p>
+<h2 id="hinh-dung">13.6.2. Hình dung</h2>
+<p>Thay vì đo độ dốc tại một điểm rồi suy ra cả vùng, cử <span class="arithmatex">\(2n+1\)</span> trinh sát đứng quanh vùng bất định, cho mỗi người đi qua hàm thật, rồi tính lại trung bình và hiệp phương sai từ nơi họ đến.</p>
+<pre class="mermaid"><code>flowchart LR
+    A["x, P"] --&gt; B["2n+1 sigma points"]
+    B --&gt; C["Cho từng điểm qua f hoặc h"]
+    C --&gt; D["Trung bình và hiệp phương sai&lt;br/&gt;có trọng số"]
+    D --&gt; E["K = Cov(x,z) · S⁻¹"]</code></pre>
+<h2 id="giai-phau">13.6.3. Giải phẫu</h2>
+<p>Gọi <span class="arithmatex">\(\mathbf a_i\)</span> là cột <span class="arithmatex">\(i\)</span> của <span class="arithmatex">\(\sqrt{(n+\lambda)P}\)</span> (phân tích Cholesky, <span class="arithmatex">\(AA^\top=(n+\lambda)P\)</span>):</p>
+<div class="arithmatex">\[
+\mathcal X_0=\bar{\mathbf x},\qquad \mathcal X_i=\bar{\mathbf x}+\mathbf a_i,\qquad \mathcal X_{n+i}=\bar{\mathbf x}-\mathbf a_i,\qquad i=1..n
+\]</div>
+<div class="arithmatex">\[
+\lambda=\alpha^2(n+\kappa)-n,\qquad
+w_0^m=\frac{\lambda}{n+\lambda},\qquad w_0^c=w_0^m+1-\alpha^2+\beta,\qquad w_{i&gt;0}=\frac{1}{2(n+\lambda)}
+\]</div>
+<p><strong>Vì sao đúng các trọng số này.</strong> Hai điểm <span class="arithmatex">\(\pm\mathbf a_i\)</span> đối xứng nên trung bình là <span class="arithmatex">\(\bar{\mathbf x}\)</span>. Hiệp phương sai:</p>
+<div class="arithmatex">\[
+\sum_{i=1}^{n}2\cdot\frac{1}{2(n+\lambda)}\,\mathbf a_i\mathbf a_i^\top=\frac{AA^\top}{n+\lambda}=P
+\]</div>
+<p><strong>Unscented Transform</strong>: <span class="arithmatex">\(\mathcal Y_i=f(\mathcal X_i)\)</span>, <span class="arithmatex">\(\bar{\mathbf y}=\sum w_i^m\mathcal Y_i\)</span>, <span class="arithmatex">\(\Sigma_y=\sum w_i^c(\mathcal Y_i-\bar{\mathbf y})(\mathcal Y_i-\bar{\mathbf y})^\top\)</span>. Trung bình đúng đến bậc 2 của chuỗi Taylor (chính số hạng <span class="arithmatex">\(\frac12\operatorname{tr}\)</span> mà EKF bỏ).</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Ý nghĩa</th>
+<th>Hai cách đặt hay gặp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\alpha\)</span></td>
+<td>Độ xa của điểm</td>
+<td><span class="arithmatex">\(1\)</span> hoặc <span class="arithmatex">\(10^{-3}\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\kappa\)</span></td>
+<td>Bù mômen bậc 4</td>
+<td><span class="arithmatex">\(3-n\)</span> khi <span class="arithmatex">\(\alpha=1\)</span>; <span class="arithmatex">\(0\)</span> khi <span class="arithmatex">\(\alpha=10^{-3}\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\beta\)</span></td>
+<td>Bù cho <span class="arithmatex">\(w_0^c\)</span> khi điểm rất gần tâm</td>
+<td><span class="arithmatex">\(0\)</span> khi <span class="arithmatex">\(\alpha=1\)</span>; <span class="arithmatex">\(2\)</span> khi <span class="arithmatex">\(\alpha\ll1\)</span></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hiệu chỉnh</strong> không cần <span class="arithmatex">\(H\)</span>: <span class="arithmatex">\(K=C_{xz}S^{-1}\)</span> với <span class="arithmatex">\(C_{xz}=\sum w_i^c(\mathcal X_i-\bar{\mathbf x})(\mathcal Z_i-\bar{\mathbf z})^\top\)</span> và <span class="arithmatex">\(P^+=P^--KSK^\top\)</span>. Khi <span class="arithmatex">\(h\)</span> tuyến tính, <span class="arithmatex">\(C_{xz}=PH^\top\)</span> và UKF trùng KF (có test).</p>
+<h2 id="ma-gia-va-code">13.6.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a>X, wm, wc &lt;- sigma_points(x, P)
+</span><span id="__span-9-2"><a href="#__codelineno-9-2" id="__codelineno-9-2" name="__codelineno-9-2"></a>Z &lt;- h(X_i);  zbar &lt;- sum wm Z;  S &lt;- sum wc (Z-zbar)(Z-zbar)' + R
+</span><span id="__span-9-3"><a href="#__codelineno-9-3" id="__codelineno-9-3" name="__codelineno-9-3"></a>C &lt;- sum wc (X-x)(Z-zbar)';  K &lt;- C S^-1
+</span><span id="__span-9-4"><a href="#__codelineno-9-4" id="__codelineno-9-4" name="__codelineno-9-4"></a>x &lt;- x + K (z - zbar);  P &lt;- P - K S K'
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/estimation_ekf2d.py</span>
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">sigma_points</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">beta</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">kappa</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a><span class="w">    </span><span class="sd">"""2n+1 points with weights for the mean and for the covariance. Use beta = 2 only with alpha &lt;&lt; 1."""</span>
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a>    <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a>    <span class="n">kappa</span> <span class="o">=</span> <span class="mf">3.0</span> <span class="o">-</span> <span class="n">n</span> <span class="k">if</span> <span class="n">kappa</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">kappa</span>      <span class="c1"># n + kappa = 3 matches a Gaussian's 4th moment</span>
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a>    <span class="n">lam</span> <span class="o">=</span> <span class="n">alpha</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="n">kappa</span><span class="p">)</span> <span class="o">-</span> <span class="n">n</span>
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a>    <span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">cholesky</span><span class="p">((</span><span class="n">n</span> <span class="o">+</span> <span class="n">lam</span><span class="p">)</span> <span class="o">*</span> <span class="n">P</span><span class="p">)</span>            <span class="c1"># columns are the offsets</span>
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a>    <span class="n">pts</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">x</span><span class="p">,</span> <span class="n">x</span> <span class="o">+</span> <span class="n">A</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">x</span> <span class="o">-</span> <span class="n">A</span><span class="o">.</span><span class="n">T</span><span class="p">])</span>
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a>    <span class="n">wm</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="mf">0.5</span> <span class="o">/</span> <span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="n">lam</span><span class="p">))</span>
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a>    <span class="n">wm</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">lam</span> <span class="o">/</span> <span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="n">lam</span><span class="p">)</span>
+</span><span id="__span-10-10"><a href="#__codelineno-10-10" id="__codelineno-10-10" name="__codelineno-10-10"></a>    <span class="n">wc</span> <span class="o">=</span> <span class="n">wm</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+</span><span id="__span-10-11"><a href="#__codelineno-10-11" id="__codelineno-10-11" name="__codelineno-10-11"></a>    <span class="n">wc</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span> <span class="o">-</span> <span class="n">alpha</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">beta</span>
+</span><span id="__span-10-12"><a href="#__codelineno-10-12" id="__codelineno-10-12" name="__codelineno-10-12"></a>    <span class="k">return</span> <span class="n">pts</span><span class="p">,</span> <span class="n">wm</span><span class="p">,</span> <span class="n">wc</span>
+</span><span id="__span-10-13"><a href="#__codelineno-10-13" id="__codelineno-10-13" name="__codelineno-10-13"></a>
+</span><span id="__span-10-14"><a href="#__codelineno-10-14" id="__codelineno-10-14" name="__codelineno-10-14"></a>
+</span><span id="__span-10-15"><a href="#__codelineno-10-15" id="__codelineno-10-15" name="__codelineno-10-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">unscented</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">):</span>
+</span><span id="__span-10-16"><a href="#__codelineno-10-16" id="__codelineno-10-16" name="__codelineno-10-16"></a><span class="w">    </span><span class="sd">"""Push N(x, P) through f. Returns mean, covariance and cross-covariance Cov(x, f(x))."""</span>
+</span><span id="__span-10-17"><a href="#__codelineno-10-17" id="__codelineno-10-17" name="__codelineno-10-17"></a>    <span class="n">pts</span><span class="p">,</span> <span class="n">wm</span><span class="p">,</span> <span class="n">wc</span> <span class="o">=</span> <span class="n">sigma_points</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">)</span>
+</span><span id="__span-10-18"><a href="#__codelineno-10-18" id="__codelineno-10-18" name="__codelineno-10-18"></a>    <span class="n">y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">f</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">pts</span><span class="p">])</span>
+</span><span id="__span-10-19"><a href="#__codelineno-10-19" id="__codelineno-10-19" name="__codelineno-10-19"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">wm</span> <span class="o">@</span> <span class="n">y</span>
+</span><span id="__span-10-20"><a href="#__codelineno-10-20" id="__codelineno-10-20" name="__codelineno-10-20"></a>    <span class="n">dy</span><span class="p">,</span> <span class="n">dx</span> <span class="o">=</span> <span class="n">y</span> <span class="o">-</span> <span class="n">m</span><span class="p">,</span> <span class="n">pts</span> <span class="o">-</span> <span class="n">x</span>
+</span><span id="__span-10-21"><a href="#__codelineno-10-21" id="__codelineno-10-21" name="__codelineno-10-21"></a>    <span class="k">return</span> <span class="n">m</span><span class="p">,</span> <span class="p">(</span><span class="n">wc</span> <span class="o">*</span> <span class="n">dy</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">@</span> <span class="n">dy</span><span class="p">,</span> <span class="p">(</span><span class="n">wc</span> <span class="o">*</span> <span class="n">dx</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">@</span> <span class="n">dy</span>
+</span><span id="__span-10-22"><a href="#__codelineno-10-22" id="__codelineno-10-22" name="__codelineno-10-22"></a>
+</span><span id="__span-10-23"><a href="#__codelineno-10-23" id="__codelineno-10-23" name="__codelineno-10-23"></a>
+</span><span id="__span-10-24"><a href="#__codelineno-10-24" id="__codelineno-10-24" name="__codelineno-10-24"></a><span class="k">def</span><span class="w"> </span><span class="nf">ukf_update</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">):</span>
+</span><span id="__span-10-25"><a href="#__codelineno-10-25" id="__codelineno-10-25" name="__codelineno-10-25"></a>    <span class="n">zhat</span><span class="p">,</span> <span class="n">S</span><span class="p">,</span> <span class="n">C</span> <span class="o">=</span> <span class="n">unscented</span><span class="p">(</span><span class="n">h</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="o">**</span><span class="n">kw</span><span class="p">)</span>
+</span><span id="__span-10-26"><a href="#__codelineno-10-26" id="__codelineno-10-26" name="__codelineno-10-26"></a>    <span class="n">S</span> <span class="o">=</span> <span class="n">S</span> <span class="o">+</span> <span class="n">R</span>
+</span><span id="__span-10-27"><a href="#__codelineno-10-27" id="__codelineno-10-27" name="__codelineno-10-27"></a>    <span class="n">K</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">C</span><span class="o">.</span><span class="n">T</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>                    <span class="c1"># K = Cov(x, z) S^-1: no Jacobian</span>
+</span><span id="__span-10-28"><a href="#__codelineno-10-28" id="__codelineno-10-28" name="__codelineno-10-28"></a>    <span class="k">return</span> <span class="n">x</span> <span class="o">+</span> <span class="n">K</span> <span class="o">@</span> <span class="p">(</span><span class="n">z</span> <span class="o">-</span> <span class="n">zhat</span><span class="p">),</span> <span class="n">P</span> <span class="o">-</span> <span class="n">K</span> <span class="o">@</span> <span class="n">S</span> <span class="o">@</span> <span class="n">K</span><span class="o">.</span><span class="n">T</span>
+</span></code></pre></div>
+<p><strong>Độ phức tạp</strong>: Cholesky <span class="arithmatex">\(n^3/3\)</span>, cộng <span class="arithmatex">\(2n+1\)</span> lần gọi hàm và <span class="arithmatex">\(O(n^3)\)</span> cho hiệp phương sai: cùng bậc với EKF. <strong>Thất bại khi</strong> <span class="arithmatex">\(P\)</span> mất xác định dương (Cholesky báo lỗi) hoặc <span class="arithmatex">\(w_0&lt;0\)</span> làm <span class="arithmatex">\(\Sigma_y\)</span> có trị riêng âm.</p>
+<h2 id="vi-du-so">13.6.5. Ví dụ số</h2>
+<p><span class="arithmatex">\(r=1\)</span> m, <span class="arithmatex">\(\alpha=90°\)</span>, <span class="arithmatex">\(\sigma_r=0.02\)</span> m, <span class="arithmatex">\(\sigma_\alpha=15°\)</span>, dùng <span class="arithmatex">\(\alpha=1,\kappa=3-n,\beta=0\)</span> nên <span class="arithmatex">\(n+\lambda=3\)</span>.</p>
+<ol>
+<li>Độ dời: <span class="arithmatex">\(\sqrt3\cdot0.02=0.0346\)</span> m và <span class="arithmatex">\(\sqrt3\cdot15°=25.98°\)</span>.</li>
+<li>Năm điểm <span class="arithmatex">\((r,\alpha)\)</span>: <span class="arithmatex">\((1,90°)\)</span>, <span class="arithmatex">\((1.0346,90°)\)</span>, <span class="arithmatex">\((1,115.98°)\)</span>, <span class="arithmatex">\((0.9654,90°)\)</span>, <span class="arithmatex">\((1,64.02°)\)</span>.</li>
+<li>Trọng số: <span class="arithmatex">\(\frac13\)</span> cho điểm giữa, <span class="arithmatex">\(\frac16\)</span> cho mỗi điểm còn lại.</li>
+<li><span class="arithmatex">\(\bar y=\frac13\cdot1+\frac16(1.0346+0.9654)+\frac16\cdot2\cos25.98°=0.3333+0.3333+0.2997=0.9663\)</span> m.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><span class="arithmatex">\(\bar y\)</span></th>
+<th><span class="arithmatex">\(\sigma_x\)</span></th>
+<th><span class="arithmatex">\(\sigma_y\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tuyến tính hóa</td>
+<td>1.0000</td>
+<td>0.2618</td>
+<td>0.0200</td>
+</tr>
+<tr>
+<td>Unscented</td>
+<td><strong>0.9663</strong></td>
+<td>0.2529</td>
+<td>0.0517</td>
+</tr>
+<tr>
+<td>Monte Carlo <span class="arithmatex">\(10^6\)</span> mẫu</td>
+<td>0.9663</td>
+<td>0.2531</td>
+<td>0.0507</td>
+</tr>
+<tr>
+<td>Chính xác <span class="arithmatex">\(e^{-\sigma_\alpha^2/2}\)</span></td>
+<td>0.9663</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Đặt <span class="arithmatex">\(\beta=2\)</span> trong khi <span class="arithmatex">\(\alpha=1\)</span> cho <span class="arithmatex">\(\sigma_y=0.0703\)</span>: thừa 39 %. <span class="arithmatex">\(\beta=2\)</span> chỉ đi với <span class="arithmatex">\(\alpha\)</span> nhỏ.</p>
+<h2 id="bay-hay-gap">13.6.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Trọng số khổng lồ trong <code>float32</code>.</strong> <code>ukf.yaml</code> của <code>robot_localization</code> 3.5.5 đặt <span class="arithmatex">\(\alpha=0.001,\kappa=0,\beta=2\)</span> với <span class="arithmatex">\(n=15\)</span>: <span class="arithmatex">\(w_0^m=-999\,999\)</span>, <span class="arithmatex">\(w_i=33\,333\)</span>. Tổng bằng 1 nhưng là hiệu của hai số cỡ <span class="arithmatex">\(10^6\)</span>. Với bài toán 2 biến ở trên, <code>float64</code> ra 0.965731, <code>float32</code> ra 0.968750. Trên PC (<code>double</code>) không sao; trên MCU phải dùng <span class="arithmatex">\(\alpha=1\)</span>.</li>
+<li><strong>Trung bình các góc.</strong> <span class="arithmatex">\(\sum w_i\theta_i\)</span> sai khi các điểm nằm hai phía <span class="arithmatex">\(\pm180°\)</span>. Lấy trung bình <span class="arithmatex">\(\sin,\cos\)</span> hoặc đặt sai số trên manifold.</li>
+<li><strong>Tưởng UKF luôn hơn EKF.</strong> Khi bất định nhỏ (odometry 50 Hz), hai bộ lọc gần như trùng nhau. UKF chỉ đáng dùng khi bất định lớn hoặc khó lấy đạo hàm.</li>
+</ul>
+<h2 id="tu-kiem-tra">13.6.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Vì sao gọi là "không cần đạo hàm" mà vẫn chính xác hơn EKF?</summary>
+<p>Các điểm <span class="arithmatex">\(\pm\mathbf a_i\)</span> là sai phân trung tâm với bước bằng <span class="arithmatex">\(\sqrt{n+\lambda}\)</span> sigma. Tổng của chúng giữ cả thông tin bậc 1 (hiệu) và bậc 2 (tổng trừ hai lần tâm). EKF chỉ giữ bậc 1.</p>
+</details>
+<details>
+<summary>2. UKF khác bộ lọc hạt ở điểm nào?</summary>
+<p>Hạt lấy ngẫu nhiên, số lượng lớn, biểu diễn được phân phối nhiều đỉnh. Sigma points chọn cố định, chỉ <span class="arithmatex">\(2n+1\)</span> điểm, và kết quả vẫn bị ép về <strong>một</strong> Gauss. Robot bị nhấc đi (hai giả thuyết) thì UKF không biểu diễn được.</p>
+</details>
+

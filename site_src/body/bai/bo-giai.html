@@ -1,0 +1,157 @@
+<h1>25.4. Bộ giải: Newton, CG, PGS</h1>
+<h2 id="bai-toan">25.4.1. Bài toán</h2>
+<p>Có <span class="arithmatex">\(n_v\)</span> gia tốc chưa biết và <span class="arithmatex">\(n_c\)</span> ràng buộc bất đẳng thức (tiếp xúc chỉ <strong>đẩy</strong>, không kéo). Phải tìm <span class="arithmatex">\(\mathbf a\)</span> và <span class="arithmatex">\(\mathbf f\ge0\)</span> cùng lúc: lực phụ thuộc gia tốc, gia tốc phụ thuộc lực. Bộ giải là phần tốn thời gian nhất của một bước mô phỏng có tiếp xúc.</p>
+<p><strong>Hình dung.</strong> Đổ bi vào một cái bát trơn. Hình cái bát do quán tính, trọng lực và mọi tiếp xúc nặn thành. Bát <strong>lồi</strong> nên chỉ có một đáy, và bi luôn lăn tới đúng chỗ đó. Newton nhìn độ cong rồi nhảy thẳng tới đáy. PGS mỗi lần chỉ đi dọc một trục tọa độ, như leo cầu thang trong thung lũng hẹp.</p>
+<pre class="mermaid"><code>flowchart LR
+    P["Chi phí lồi&lt;br/&gt;theo gia tốc a"] --&gt; N["Newton&lt;br/&gt;dùng độ cong đầy đủ"]
+    P --&gt; C["CG&lt;br/&gt;dùng độ dốc"]
+    P --&gt;|"đối ngẫu"| D["Chi phí theo lực f ≥ 0"] --&gt; G["PGS&lt;br/&gt;từng lực một"]</code></pre>
+<h2 id="mo-hinh-toan-va-chung-minh">25.4.2. Mô hình toán và chứng minh</h2>
+<p>Bài toán gốc (primal) MuJoCo giải:</p>
+<div class="arithmatex">\[
+\min_{\mathbf a}\ \tfrac12(\mathbf a-\mathbf a_u)^\top\mathbf M(\mathbf a-\mathbf a_u)+\sum_{i=1}^{n_c}s_i(\mathbf J_i\mathbf a-a_{\text{ref},i}),\qquad s_i(x)=\begin{cases}\dfrac{x^2}{2R_i}&amp;x&lt;0\\0&amp;x\ge0\end{cases}
+\]</div>
+<p>Số hạng đầu là nguyên lý Gauss: gia tốc thật là gia tốc <strong>gần</strong> gia tốc tự do <span class="arithmatex">\(\mathbf a_u\)</span> nhất theo thước đo <span class="arithmatex">\(\mathbf M\)</span>. Số hạng sau phạt khi ràng buộc tăng tốc chậm hơn <span class="arithmatex">\(a_\text{ref}\)</span>.</p>
+<p><strong>Mệnh đề.</strong> Bài toán có nghiệm duy nhất, và tại nghiệm <span class="arithmatex">\(\mathbf M\mathbf a=\mathbf M\mathbf a_u+\mathbf J^\top\mathbf f\)</span> với <span class="arithmatex">\(f_i=\max\left(0,\ \dfrac{a_{\text{ref},i}-\mathbf J_i\mathbf a}{R_i}\right)\)</span>.</p>
+<p><em>Chứng minh.</em> <span class="arithmatex">\(\mathbf M\)</span> xác định dương nên số hạng đầu lồi chặt. <span class="arithmatex">\(s_i\)</span> lồi và có đạo hàm liên tục. Tổng lồi chặt và tiến ra vô cùng, nên có đúng một cực tiểu, tại đó gradient bằng 0: <span class="arithmatex">\(\mathbf M(\mathbf a-\mathbf a_u)+\sum_i\mathbf J_i^\top s_i'=0\)</span>. Đặt <span class="arithmatex">\(f_i=-s_i'(\mathbf J_i\mathbf a-a_{\text{ref},i})\)</span> thì được đúng hai công thức trên. Dòng thứ nhất là định luật Newton, dòng thứ hai là luật tiếp xúc mềm ở <a href="../../bai/tiep-xuc-mem/">bài 25.3</a>, và <span class="arithmatex">\(f_i\ge0\)</span> tự động. ∎</p>
+<p><strong>Newton.</strong> Trên tập ràng buộc đang hoạt động <span class="arithmatex">\(\mathcal A=\{i:\mathbf J_i\mathbf a&lt;a_{\text{ref},i}\}\)</span>, chi phí là hàm bậc hai với Hessian <span class="arithmatex">\(\mathbf H=\mathbf M+\mathbf J_\mathcal A^\top\mathbf R_\mathcal A^{-1}\mathbf J_\mathcal A\)</span>. Đoán đúng <span class="arithmatex">\(\mathcal A\)</span> thì <strong>một</strong> bước là tới đáy. Số vòng lặp vì thế là số lần đổi tập <span class="arithmatex">\(\mathcal A\)</span>, thường 2 đến 3.</p>
+<p><strong>PGS</strong> giải bài toán đối ngẫu <span class="arithmatex">\(\min_{\mathbf f\ge0}\tfrac12\mathbf f^\top(\mathbf A+\mathbf R)\mathbf f+\mathbf f^\top(\mathbf J\mathbf a_u-\mathbf a_\text{ref})\)</span>, <span class="arithmatex">\(\mathbf A=\mathbf J\mathbf M^{-1}\mathbf J^\top\)</span>, bằng cách tối ưu lần lượt từng <span class="arithmatex">\(f_i\)</span> rồi cắt về 0.</p>
+<h2 id="ma-gia">25.4.3. Mã giả</h2>
+<div class="arithmatex">\[
+\begin{array}{l}
+\textbf{Newton}(\mathbf M,\mathbf a_u,\mathbf J,\mathbf a_\text{ref},\mathbf R):\\
+\quad \mathbf a\leftarrow\mathbf a_u\ \text{(or warm start)}\\
+\quad \textbf{repeat}\\
+\qquad \mathcal A\leftarrow\{i:\mathbf J_i\mathbf a&lt;a_{\text{ref},i}\},\quad \mathbf f_\mathcal A\leftarrow\mathbf R_\mathcal A^{-1}(\mathbf a_{\text{ref}}-\mathbf J\mathbf a)_\mathcal A\\
+\qquad \mathbf g\leftarrow\mathbf M(\mathbf a-\mathbf a_u)-\mathbf J_\mathcal A^\top\mathbf f_\mathcal A;\quad \textbf{if }\lVert\mathbf g\rVert&lt;\varepsilon\ \textbf{return }\mathbf a\\
+\qquad \mathbf p\leftarrow-(\mathbf M+\mathbf J_\mathcal A^\top\mathbf R_\mathcal A^{-1}\mathbf J_\mathcal A)^{-1}\mathbf g\\
+\qquad \mathbf a\leftarrow\mathbf a+\alpha\,\mathbf p,\quad \alpha=\arg\min\ \text{along }\mathbf p\\[4pt]
+\textbf{PGS}: \textbf{for each sweep, for } i=1..n_c:\ f_i\leftarrow\max\left(0,\ f_i-\dfrac{[(\mathbf A+\mathbf R)\mathbf f]_i+b_i}{A_{ii}+R_i}\right)
+\end{array}
+\]</div>
+<h2 id="code-chay-duoc">25.4.4. Code chạy được</h2>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_contact_lab.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">newton</span><span class="p">(</span><span class="n">M</span><span class="p">,</span> <span class="n">a_u</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">a_ref</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">iterations</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-10</span><span class="p">):</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="w">    </span><span class="sd">"""min_a 1/2 (a - a_u)' M (a - a_u) + sum_i 1/(2 R_i) min(0, J_i a - aref_i)^2, inequality rows only."""</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>    <span class="n">a</span> <span class="o">=</span> <span class="n">a_u</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">slope</span><span class="p">(</span><span class="n">x</span><span class="p">):</span>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a>        <span class="n">residual</span> <span class="o">=</span> <span class="n">J</span> <span class="o">@</span> <span class="n">x</span> <span class="o">-</span> <span class="n">a_ref</span>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a>        <span class="n">f</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="o">-</span><span class="n">residual</span> <span class="o">/</span> <span class="n">R</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>                   <span class="c1"># constraint force, active rows only</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>        <span class="k">return</span> <span class="n">M</span> <span class="o">@</span> <span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">a_u</span><span class="p">)</span> <span class="o">-</span> <span class="n">J</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">f</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">residual</span> <span class="o">&lt;</span> <span class="mi">0</span>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">iterations</span><span class="p">):</span>
+</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a>        <span class="n">grad</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">active</span> <span class="o">=</span> <span class="n">slope</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+</span><span id="__span-4-12"><a href="#__codelineno-4-12" id="__codelineno-4-12" name="__codelineno-4-12"></a>        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">grad</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">tolerance</span><span class="p">:</span>
+</span><span id="__span-4-13"><a href="#__codelineno-4-13" id="__codelineno-4-13" name="__codelineno-4-13"></a>            <span class="k">break</span>
+</span><span id="__span-4-14"><a href="#__codelineno-4-14" id="__codelineno-4-14" name="__codelineno-4-14"></a>        <span class="n">H</span> <span class="o">=</span> <span class="n">M</span> <span class="o">+</span> <span class="n">J</span><span class="p">[</span><span class="n">active</span><span class="p">]</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="p">(</span><span class="n">J</span><span class="p">[</span><span class="n">active</span><span class="p">]</span> <span class="o">/</span> <span class="n">R</span><span class="p">[</span><span class="n">active</span><span class="p">,</span> <span class="kc">None</span><span class="p">])</span>
+</span><span id="__span-4-15"><a href="#__codelineno-4-15" id="__codelineno-4-15" name="__codelineno-4-15"></a>        <span class="n">step</span> <span class="o">=</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">H</span><span class="p">,</span> <span class="n">grad</span><span class="p">)</span>
+</span><span id="__span-4-16"><a href="#__codelineno-4-16" id="__codelineno-4-16" name="__codelineno-4-16"></a>        <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span>                                  <span class="c1"># exact line search: root of the slope along the step</span>
+</span><span id="__span-4-17"><a href="#__codelineno-4-17" id="__codelineno-4-17" name="__codelineno-4-17"></a>        <span class="k">while</span> <span class="n">slope</span><span class="p">(</span><span class="n">a</span> <span class="o">+</span> <span class="n">hi</span> <span class="o">*</span> <span class="n">step</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">@</span> <span class="n">step</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">hi</span> <span class="o">&lt;</span> <span class="mf">1e3</span><span class="p">:</span>
+</span><span id="__span-4-18"><a href="#__codelineno-4-18" id="__codelineno-4-18" name="__codelineno-4-18"></a>            <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="n">hi</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">hi</span>
+</span><span id="__span-4-19"><a href="#__codelineno-4-19" id="__codelineno-4-19" name="__codelineno-4-19"></a>        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">60</span><span class="p">):</span>
+</span><span id="__span-4-20"><a href="#__codelineno-4-20" id="__codelineno-4-20" name="__codelineno-4-20"></a>            <span class="n">mid</span> <span class="o">=</span> <span class="p">(</span><span class="n">lo</span> <span class="o">+</span> <span class="n">hi</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-4-21"><a href="#__codelineno-4-21" id="__codelineno-4-21" name="__codelineno-4-21"></a>            <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="p">(</span><span class="n">mid</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span> <span class="k">if</span> <span class="n">slope</span><span class="p">(</span><span class="n">a</span> <span class="o">+</span> <span class="n">mid</span> <span class="o">*</span> <span class="n">step</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="o">@</span> <span class="n">step</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">mid</span><span class="p">)</span>
+</span><span id="__span-4-22"><a href="#__codelineno-4-22" id="__codelineno-4-22" name="__codelineno-4-22"></a>        <span class="n">a</span> <span class="o">=</span> <span class="n">a</span> <span class="o">+</span> <span class="p">(</span><span class="n">lo</span> <span class="o">+</span> <span class="n">hi</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">step</span>
+</span><span id="__span-4-23"><a href="#__codelineno-4-23" id="__codelineno-4-23" name="__codelineno-4-23"></a>    <span class="k">return</span> <span class="n">a</span><span class="p">,</span> <span class="n">f</span><span class="p">,</span> <span class="n">k</span>
+</span><span id="__span-4-24"><a href="#__codelineno-4-24" id="__codelineno-4-24" name="__codelineno-4-24"></a>
+</span><span id="__span-4-25"><a href="#__codelineno-4-25" id="__codelineno-4-25" name="__codelineno-4-25"></a>
+</span><span id="__span-4-26"><a href="#__codelineno-4-26" id="__codelineno-4-26" name="__codelineno-4-26"></a><span class="k">def</span><span class="w"> </span><span class="nf">pgs</span><span class="p">(</span><span class="n">M</span><span class="p">,</span> <span class="n">a_u</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">a_ref</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">sweeps</span><span class="o">=</span><span class="mi">100</span><span class="p">):</span>
+</span><span id="__span-4-27"><a href="#__codelineno-4-27" id="__codelineno-4-27" name="__codelineno-4-27"></a><span class="w">    </span><span class="sd">"""The dual: min_f&gt;=0 1/2 f' (A + R) f + f' (J a_u - a_ref), one row at a time."""</span>
+</span><span id="__span-4-28"><a href="#__codelineno-4-28" id="__codelineno-4-28" name="__codelineno-4-28"></a>    <span class="n">A</span> <span class="o">=</span> <span class="n">J</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">M</span><span class="p">,</span> <span class="n">J</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">R</span><span class="p">)</span>
+</span><span id="__span-4-29"><a href="#__codelineno-4-29" id="__codelineno-4-29" name="__codelineno-4-29"></a>    <span class="n">b</span><span class="p">,</span> <span class="n">f</span> <span class="o">=</span> <span class="n">J</span> <span class="o">@</span> <span class="n">a_u</span> <span class="o">-</span> <span class="n">a_ref</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">R</span><span class="p">))</span>
+</span><span id="__span-4-30"><a href="#__codelineno-4-30" id="__codelineno-4-30" name="__codelineno-4-30"></a>    <span class="n">history</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-4-31"><a href="#__codelineno-4-31" id="__codelineno-4-31" name="__codelineno-4-31"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">sweeps</span><span class="p">):</span>
+</span><span id="__span-4-32"><a href="#__codelineno-4-32" id="__codelineno-4-32" name="__codelineno-4-32"></a>        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">f</span><span class="p">)):</span>
+</span><span id="__span-4-33"><a href="#__codelineno-4-33" id="__codelineno-4-33" name="__codelineno-4-33"></a>            <span class="n">f</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">f</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">-</span> <span class="p">(</span><span class="n">A</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">@</span> <span class="n">f</span> <span class="o">+</span> <span class="n">b</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="o">/</span> <span class="n">A</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="n">i</span><span class="p">])</span>
+</span><span id="__span-4-34"><a href="#__codelineno-4-34" id="__codelineno-4-34" name="__codelineno-4-34"></a>        <span class="n">history</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">copy</span><span class="p">())</span>
+</span><span id="__span-4-35"><a href="#__codelineno-4-35" id="__codelineno-4-35" name="__codelineno-4-35"></a>    <span class="k">return</span> <span class="n">a_u</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">M</span><span class="p">,</span> <span class="n">J</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">f</span><span class="p">),</span> <span class="n">f</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">history</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Mảng <code>efc_J</code>, <code>efc_aref</code>, <code>efc_R</code> của <code>mjData</code> là đúng <span class="arithmatex">\(\mathbf J,\mathbf a_\text{ref},\mathbf R\)</span> ở trên, nên có thể lấy bài toán thật ra giải lại và so.</p>
+<h2 id="phan-tich">25.4.5. Phân tích</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Newton</th>
+<th>CG</th>
+<th>PGS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mỗi vòng</td>
+<td><span class="arithmatex">\(O(n_cn_v^2+n_v^3)\)</span>, ít hơn nhiều nhờ ma trận thưa</td>
+<td><span class="arithmatex">\(O(n_cn_v)\)</span></td>
+<td><span class="arithmatex">\(O(n_c^2)\)</span></td>
+</tr>
+<tr>
+<td>Số vòng</td>
+<td>2–5</td>
+<td>10–100</td>
+<td>50 đến hàng nghìn</td>
+</tr>
+<tr>
+<td>Hợp với</td>
+<td>gần như mọi robot</td>
+<td>nghìn vật rời</td>
+<td>ít tiếp xúc, nhiều khớp</td>
+</tr>
+<tr>
+<td>Yếu ở</td>
+<td><span class="arithmatex">\(n_v\)</span> rất lớn</td>
+<td>điều kiện xấu</td>
+<td><strong>tỉ lệ khối lượng lớn</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Tham số</strong>: <code>iterations</code> (100) là trần, hiếm khi chạm. <code>tolerance</code> (<span class="arithmatex">\(10^{-8}\)</span>) quyết định lúc dừng. Muốn nhanh thì hạ <code>iterations</code> xuống 4–10.</li>
+<li><strong>Điều kiện thất bại</strong>: Newton không phân kỳ vì có tìm bước theo tia, nhưng nghiệm đúng của bài toán <strong>mềm</strong> vẫn có thể là thứ bạn không muốn (trượt chậm, lún). Đừng chữa bằng cách tăng <code>iterations</code>.</li>
+<li>Theo dõi <code>data.solver_niter</code>: tăng vọt là dấu hiệu <code>solimp</code> quá cứng hoặc mô hình thừa ràng buộc.</li>
+</ul>
+<h2 id="vi-du-tinh-so">25.4.6. Ví dụ tính số</h2>
+<p><strong>a) Một viên bi, một ràng buộc.</strong> <span class="arithmatex">\(m=1\)</span> kg, <span class="arithmatex">\(a_u=-9.81\)</span>, vừa chạm nên <span class="arithmatex">\(a_\text{ref}=0\)</span>, <span class="arithmatex">\(d=0.9\)</span>: <span class="arithmatex">\(R=\frac{0.1}{0.9}\cdot\frac1m=0.111\)</span>.</p>
+<ol>
+<li><span class="arithmatex">\(\mathcal A\)</span>: <span class="arithmatex">\(a_u=-9.81&lt;0\)</span>, đang hoạt động.</li>
+<li><span class="arithmatex">\(\mathbf H=m+\frac1R=1+9=10\)</span>. Gradient tại <span class="arithmatex">\(a_u\)</span>: <span class="arithmatex">\(-\frac{0-(-9.81)}{0.111}=-88.3\)</span>.</li>
+<li>Bước: <span class="arithmatex">\(a=-9.81+88.3/10=-0.981\)</span> m/s². Lực <span class="arithmatex">\(f=\frac{0.981}{0.111}=8.83\)</span> N. Đúng bằng <span class="arithmatex">\((1-d)a_u\)</span> và <span class="arithmatex">\(0.9mg\)</span>.</li>
+</ol>
+<p><strong>b) Hai hộp chồng nhau</strong>, hộp 5 kg đè lên hộp 0.5 kg, đẩy ngang 8 N: 8 điểm chạm, nón pyramidal, 32 ràng buộc, 12 ẩn.</p>
+<table>
+<thead>
+<tr>
+<th>Bộ giải</th>
+<th>Vòng</th>
+<th>Sai số gia tốc so với <code>qacc</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Newton tự viết</td>
+<td>2</td>
+<td><span class="arithmatex">\(1.4\cdot10^{-14}\)</span></td>
+</tr>
+<tr>
+<td>PGS</td>
+<td>10</td>
+<td>19 m/s²</td>
+</tr>
+<tr>
+<td>PGS</td>
+<td>100</td>
+<td>1.6 m/s²</td>
+</tr>
+<tr>
+<td>PGS</td>
+<td>1000</td>
+<td><span class="arithmatex">\(9\cdot10^{-10}\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Vật nặng đè vật nhẹ là ca khó kinh điển của PGS. Tay kẹp nhẹ gắp vật nặng cũng thuộc loại này.</p>
+<details>
+<summary>Tự kiểm tra: vì sao tay kẹp chạy ổn với PGS 50 vòng trong engine khác lại "rơi" vật khi đổi vật nặng gấp 10?</summary>
+<p>PGS dừng trước khi lực truyền hết qua chuỗi tiếp xúc, tổng lực còn thiếu so với trọng lượng. Thí nghiệm trên: sau 10 vòng tổng lực mới 60 N, trong khi nghiệm là 69 N. Vật nặng hơn cần nhiều vòng hơn. Newton không có hiện tượng này.</p>
+</details>
+

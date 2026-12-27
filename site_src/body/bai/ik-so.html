@@ -1,0 +1,325 @@
+<h1>19.5. Động học nghịch số: tới Levenberg-Marquardt</h1>
+<h2 id="tai-sao-can">19.5.1. Tại sao cần</h2>
+<p>Nhiều tay không có nghiệm giải tích, hoặc nhiệm vụ không phải một tư thế đầy đủ (chỉ vị trí, chỉ giữ vật ở giữa ảnh). IK số chỉ cần <span class="arithmatex">\(\mathbf J\)</span> và sai số, đổi nhiệm vụ là đổi vài hàng. Cái giá: phải lặp, có thể kẹt, và phải xử lý kỳ dị.</p>
+<h2 id="hinh-dung">19.5.2. Hình dung</h2>
+<p>Đứng trên đồi trong sương, muốn xuống đáy. <strong>Transpose</strong> đi theo hướng dốc nhất. <strong>Pseudo-inverse</strong> tin bản đồ phẳng quanh chân và nhảy thẳng tới đáy của bản đồ đó. <strong>DLS</strong> cũng nhảy nhưng buộc dây vào thắt lưng: dây <span class="arithmatex">\(\lambda\)</span> càng ngắn, bước càng nhỏ. <strong>LM</strong> tự nới dây khi nhảy trúng, tự thu lại khi nhảy hụt.</p>
+<pre class="mermaid"><code>flowchart TB
+    S["q hiện tại"] --&gt; E["e = p* − p(q)"]
+    E --&gt; T{"‖e‖ đủ nhỏ?"}
+    T --&gt;|có| D["Xong"]
+    T --&gt;|không| J["Tính J(q)"]
+    J --&gt; M["Δq = Jᵀ (J Jᵀ + λ² I)⁻¹ e"]
+    M --&gt; L["Giới hạn bước, giới hạn khớp"]
+    L --&gt; K{"LM: sai số giảm?"}
+    K --&gt;|"có: giảm λ"| S
+    K --&gt;|"không: bỏ bước, tăng λ"| J</code></pre>
+<h2 id="giai-phau">19.5.3. Giải phẫu</h2>
+<p>Khai triển bậc nhất: <span class="arithmatex">\(\mathbf p(\mathbf q+\Delta\mathbf q)\approx\mathbf p(\mathbf q)+\mathbf J\Delta\mathbf q\)</span>. Cần <span class="arithmatex">\(\mathbf J\Delta\mathbf q\approx\mathbf e\)</span>, với <span class="arithmatex">\(\mathbf e=\mathbf p^*-\mathbf p(\mathbf q)\)</span>.</p>
+<p><strong>Jacobian transpose.</strong> Giảm <span class="arithmatex">\(V=\frac12\|\mathbf e\|^2\)</span>. Gradient theo <span class="arithmatex">\(\mathbf q\)</span> là <span class="arithmatex">\(-\mathbf J^\top\mathbf e\)</span>, nên bước <span class="arithmatex">\(\Delta\mathbf q=\alpha\mathbf J^\top\mathbf e\)</span> luôn làm <span class="arithmatex">\(V\)</span> giảm khi <span class="arithmatex">\(\alpha\)</span> đủ nhỏ:</p>
+<div class="arithmatex">\[
+\Delta V\approx-\alpha\,\|\mathbf J^\top\mathbf e\|^2\le0
+\]</div>
+<p><span class="arithmatex">\(\alpha\)</span> tốt nhất làm <span class="arithmatex">\(\|\mathbf e-\alpha\mathbf J\mathbf J^\top\mathbf e\|\)</span> nhỏ nhất: <span class="arithmatex">\(\alpha=\frac{\mathbf e\cdot\mathbf J\mathbf J^\top\mathbf e}{\|\mathbf J\mathbf J^\top\mathbf e\|^2}\)</span>. Không cần nghịch đảo ma trận, nhưng hội tụ chậm.</p>
+<p><strong>Pseudo-inverse.</strong> Trong các nghiệm của <span class="arithmatex">\(\mathbf J\Delta\mathbf q=\mathbf e\)</span>, chọn nghiệm ngắn nhất: <span class="arithmatex">\(\Delta\mathbf q=\mathbf J^\#\mathbf e\)</span>. Khi đủ hạng, <span class="arithmatex">\(\mathbf J^\#=\mathbf J^\top(\mathbf J\mathbf J^\top)^{-1}\)</span>. Gần kỳ dị thì nổ như <span class="arithmatex">\(1/\sigma_{min}\)</span>.</p>
+<p><strong>Damped Least Squares.</strong> Phạt cả sai số lẫn độ dài bước:</p>
+<div class="arithmatex">\[
+\min_{\Delta\mathbf q}\ \|\mathbf J\Delta\mathbf q-\mathbf e\|^2+\lambda^2\|\Delta\mathbf q\|^2
+\]</div>
+<ol>
+<li>Đạo hàm bằng 0: <span class="arithmatex">\(\mathbf J^\top(\mathbf J\Delta\mathbf q-\mathbf e)+\lambda^2\Delta\mathbf q=\mathbf 0\)</span>, tức <span class="arithmatex">\((\mathbf J^\top\mathbf J+\lambda^2\mathbf I)\Delta\mathbf q=\mathbf J^\top\mathbf e\)</span>.</li>
+<li>Dùng đẳng thức <span class="arithmatex">\((\mathbf J^\top\mathbf J+\lambda^2\mathbf I)\mathbf J^\top=\mathbf J^\top(\mathbf J\mathbf J^\top+\lambda^2\mathbf I)\)</span> (khai triển hai vế thấy ngay) để đổi sang ma trận nhỏ <span class="arithmatex">\(m\times m\)</span>:</li>
+</ol>
+<div class="arithmatex">\[
+\boxed{\Delta\mathbf q=\mathbf J^\top(\mathbf J\mathbf J^\top+\lambda^2\mathbf I)^{-1}\mathbf e}
+\]</div>
+<p><span class="arithmatex">\(\lambda\)</span> có cùng đơn vị với <span class="arithmatex">\(\sigma\)</span> (m/rad). Viết bằng SVD:</p>
+<div class="arithmatex">\[
+\Delta\mathbf q=\sum_i\frac{\sigma_i}{\sigma_i^2+\lambda^2}(\mathbf u_i^\top\mathbf e)\,\mathbf v_i
+\]</div>
+<p><strong>Mệnh đề 1.</strong> <span class="arithmatex">\(\frac{\sigma}{\sigma^2+\lambda^2}\le\frac1{2\lambda}\)</span> với mọi <span class="arithmatex">\(\sigma\ge0\)</span>, nên <span class="arithmatex">\(\|\Delta\mathbf q\|\le\frac{\|\mathbf e\|}{2\lambda}\)</span>.
+<em>Chứng minh.</em> <span class="arithmatex">\((\sigma-\lambda)^2\ge0\)</span> cho <span class="arithmatex">\(\sigma^2+\lambda^2\ge2\sigma\lambda\)</span>. Dấu bằng tại <span class="arithmatex">\(\sigma=\lambda\)</span>. Các <span class="arithmatex">\(\mathbf v_i\)</span> trực chuẩn nên chặn từng hệ số là chặn được chuẩn. ∎</p>
+<p>Ba vùng: <span class="arithmatex">\(\sigma\gg\lambda\)</span> thì giống pseudo-inverse; <span class="arithmatex">\(\sigma=\lambda\)</span> thì hệ số lớn nhất; <span class="arithmatex">\(\sigma\ll\lambda\)</span> thì hệ số tiến về 0, tay <strong>bỏ</strong> hướng đó. Giá phải trả: mỗi bước chỉ sửa được phần <span class="arithmatex">\(\frac{\sigma^2}{\sigma^2+\lambda^2}\)</span> của sai số.</p>
+<p><strong>Chọn <span class="arithmatex">\(\lambda\)</span>.</strong> Muốn bước không vượt <span class="arithmatex">\(\Delta q_{max}\)</span> thì <span class="arithmatex">\(\lambda\ge\frac{\|\mathbf e\|}{2\Delta q_{max}}\)</span>. Với điều khiển vận tốc: <span class="arithmatex">\(\lambda\ge\frac{\|\mathbf v\|}{2\dot q_{max}}\)</span>. Có thể chỉ bật damping khi gần kỳ dị (Nakamura, Hanafusa): <span class="arithmatex">\(\lambda^2=\lambda_{max}^2\big(1-(\sigma_{min}/\sigma_0)^2\big)\)</span> khi <span class="arithmatex">\(\sigma_{min}&lt;\sigma_0\)</span>, ngược lại bằng 0.</p>
+<p><strong>Levenberg-Marquardt</strong> là DLS với <span class="arithmatex">\(\mu=\lambda^2\)</span> tự chỉnh: thử bước, sai số giảm thì nhận bước và giảm <span class="arithmatex">\(\mu\)</span>; sai số tăng thì bỏ bước và tăng <span class="arithmatex">\(\mu\)</span>. Khi <span class="arithmatex">\(\mu\to0\)</span> thành Gauss-Newton, khi <span class="arithmatex">\(\mu\)</span> lớn thành transpose.</p>
+<h2 id="ma-gia-va-code">19.5.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a>function IK(target, q):
+</span><span id="__span-9-2"><a href="#__codelineno-9-2" id="__codelineno-9-2" name="__codelineno-9-2"></a>    repeat up to N times:
+</span><span id="__span-9-3"><a href="#__codelineno-9-3" id="__codelineno-9-3" name="__codelineno-9-3"></a>        e &lt;- target - p(q);  if |e| &lt; tol: return q
+</span><span id="__span-9-4"><a href="#__codelineno-9-4" id="__codelineno-9-4" name="__codelineno-9-4"></a>        dq &lt;- J^T (J J^T + lambda^2 I)^-1 e
+</span><span id="__span-9-5"><a href="#__codelineno-9-5" id="__codelineno-9-5" name="__codelineno-9-5"></a>        trial &lt;- clamp(q + clip(dq, step_max), lower, upper)
+</span><span id="__span-9-6"><a href="#__codelineno-9-6" id="__codelineno-9-6" name="__codelineno-9-6"></a>        if LM: if |e(trial)| &lt; |e|: q &lt;- trial, mu &lt;- 0.3 mu   else: mu &lt;- 4 mu
+</span><span id="__span-9-7"><a href="#__codelineno-9-7" id="__codelineno-9-7" name="__codelineno-9-7"></a>        else:  q &lt;- trial
+</span><span id="__span-9-8"><a href="#__codelineno-9-8" id="__codelineno-9-8" name="__codelineno-9-8"></a>    restart from a random pose
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="__tabbed_2_1" name="__tabbed_2" type="radio"/><input id="__tabbed_2_2" name="__tabbed_2" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_2_1">DLS, giới hạn khớp, null space</label><label for="__tabbed_2_2">Bốn bộ giải</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/manipulator_dls_ik.py</span>
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a><span class="n">ACTIVE</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">]</span>                                       <span class="c1"># joint4 locked, like locked_joints in repo C</span>
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a>
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a>
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">dls_inverse</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">lam</span><span class="p">):</span>
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a><span class="w">    </span><span class="sd">"""J^T (J J^T + lam^2 I)^-1; lam = 0 gives the pseudo-inverse."""</span>
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a>    <span class="k">if</span> <span class="n">lam</span> <span class="o">==</span> <span class="mf">0.0</span><span class="p">:</span>
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a>        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">pinv</span><span class="p">(</span><span class="n">j</span><span class="p">)</span>
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a>    <span class="k">return</span> <span class="n">j</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">j</span> <span class="o">@</span> <span class="n">j</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">lam</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">j</span><span class="p">)))</span>
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a>
+</span><span id="__span-10-10"><a href="#__codelineno-10-10" id="__codelineno-10-10" name="__codelineno-10-10"></a>
+</span><span id="__span-10-11"><a href="#__codelineno-10-11" id="__codelineno-10-11" name="__codelineno-10-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">adaptive_lambda</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">sigma_0</span><span class="o">=</span><span class="mf">0.04</span><span class="p">,</span> <span class="n">lam_max</span><span class="o">=</span><span class="mf">0.04</span><span class="p">):</span>
+</span><span id="__span-10-12"><a href="#__codelineno-10-12" id="__codelineno-10-12" name="__codelineno-10-12"></a><span class="w">    </span><span class="sd">"""Damping only close to a singularity (sigma_min &lt; sigma_0), zero elsewhere."""</span>
+</span><span id="__span-10-13"><a href="#__codelineno-10-13" id="__codelineno-10-13" name="__codelineno-10-13"></a>    <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">svd</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">compute_uv</span><span class="o">=</span><span class="kc">False</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-10-14"><a href="#__codelineno-10-14" id="__codelineno-10-14" name="__codelineno-10-14"></a>    <span class="k">return</span> <span class="mf">0.0</span> <span class="k">if</span> <span class="n">s</span> <span class="o">&gt;=</span> <span class="n">sigma_0</span> <span class="k">else</span> <span class="n">lam_max</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="p">(</span><span class="n">s</span> <span class="o">/</span> <span class="n">sigma_0</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-10-15"><a href="#__codelineno-10-15" id="__codelineno-10-15" name="__codelineno-10-15"></a>
+</span><span id="__span-10-16"><a href="#__codelineno-10-16" id="__codelineno-10-16" name="__codelineno-10-16"></a>
+</span><span id="__span-10-17"><a href="#__codelineno-10-17" id="__codelineno-10-17" name="__codelineno-10-17"></a><span class="k">def</span><span class="w"> </span><span class="nf">dls_velocity</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">lam</span><span class="p">,</span> <span class="n">push</span><span class="p">):</span>
+</span><span id="__span-10-18"><a href="#__codelineno-10-18" id="__codelineno-10-18" name="__codelineno-10-18"></a><span class="w">    </span><span class="sd">"""Joint rates for tool velocity v (m/s) with joint limits and a null-space rate `push`.</span>
+</span><span id="__span-10-19"><a href="#__codelineno-10-19" id="__codelineno-10-19" name="__codelineno-10-19"></a>
+</span><span id="__span-10-20"><a href="#__codelineno-10-20" id="__codelineno-10-20" name="__codelineno-10-20"></a><span class="sd">    A joint that sits at a limit and wants to leave is removed and the rest is solved again.</span>
+</span><span id="__span-10-21"><a href="#__codelineno-10-21" id="__codelineno-10-21" name="__codelineno-10-21"></a><span class="sd">    """</span>
+</span><span id="__span-10-22"><a href="#__codelineno-10-22" id="__codelineno-10-22" name="__codelineno-10-22"></a>    <span class="n">free</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">i</span> <span class="ow">in</span> <span class="n">ACTIVE</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">5</span><span class="p">)])</span>
+</span><span id="__span-10-23"><a href="#__codelineno-10-23" id="__codelineno-10-23" name="__codelineno-10-23"></a>    <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+</span><span id="__span-10-24"><a href="#__codelineno-10-24" id="__codelineno-10-24" name="__codelineno-10-24"></a>        <span class="n">j</span> <span class="o">=</span> <span class="n">jacobian</span><span class="p">(</span><span class="n">q</span><span class="p">)[:</span><span class="mi">3</span><span class="p">]</span> <span class="o">*</span> <span class="n">free</span>
+</span><span id="__span-10-25"><a href="#__codelineno-10-25" id="__codelineno-10-25" name="__codelineno-10-25"></a>        <span class="n">ji</span> <span class="o">=</span> <span class="n">dls_inverse</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">adaptive_lambda</span><span class="p">(</span><span class="n">j</span><span class="p">)</span> <span class="k">if</span> <span class="n">lam</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">lam</span><span class="p">)</span>
+</span><span id="__span-10-26"><a href="#__codelineno-10-26" id="__codelineno-10-26" name="__codelineno-10-26"></a>        <span class="n">qd</span> <span class="o">=</span> <span class="n">ji</span> <span class="o">@</span> <span class="n">v</span> <span class="o">+</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">free</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">))</span> <span class="o">-</span> <span class="n">ji</span> <span class="o">@</span> <span class="n">j</span><span class="p">)</span> <span class="o">@</span> <span class="p">(</span><span class="n">push</span> <span class="o">*</span> <span class="n">free</span><span class="p">)</span>
+</span><span id="__span-10-27"><a href="#__codelineno-10-27" id="__codelineno-10-27" name="__codelineno-10-27"></a>        <span class="n">stuck</span> <span class="o">=</span> <span class="n">free</span> <span class="o">&amp;</span> <span class="p">(((</span><span class="n">q</span> <span class="o">&gt;=</span> <span class="n">UPPER</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">qd</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">))</span> <span class="o">|</span> <span class="p">((</span><span class="n">q</span> <span class="o">&lt;=</span> <span class="n">LOWER</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">qd</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">)))</span>
+</span><span id="__span-10-28"><a href="#__codelineno-10-28" id="__codelineno-10-28" name="__codelineno-10-28"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="n">stuck</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+</span><span id="__span-10-29"><a href="#__codelineno-10-29" id="__codelineno-10-29" name="__codelineno-10-29"></a>            <span class="k">return</span> <span class="n">qd</span>
+</span><span id="__span-10-30"><a href="#__codelineno-10-30" id="__codelineno-10-30" name="__codelineno-10-30"></a>        <span class="n">free</span> <span class="o">=</span> <span class="n">free</span> <span class="o">&amp;</span> <span class="o">~</span><span class="n">stuck</span>
+</span><span id="__span-10-31"><a href="#__codelineno-10-31" id="__codelineno-10-31" name="__codelineno-10-31"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="n">free</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+</span><span id="__span-10-32"><a href="#__codelineno-10-32" id="__codelineno-10-32" name="__codelineno-10-32"></a>            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
+</span><span id="__span-10-33"><a href="#__codelineno-10-33" id="__codelineno-10-33" name="__codelineno-10-33"></a>
+</span><span id="__span-10-34"><a href="#__codelineno-10-34" id="__codelineno-10-34" name="__codelineno-10-34"></a>
+</span><span id="__span-10-35"><a href="#__codelineno-10-35" id="__codelineno-10-35" name="__codelineno-10-35"></a><span class="k">def</span><span class="w"> </span><span class="nf">centering</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">gain</span><span class="p">):</span>
+</span><span id="__span-10-36"><a href="#__codelineno-10-36" id="__codelineno-10-36" name="__codelineno-10-36"></a><span class="w">    </span><span class="sd">"""Null-space rate that pushes every joint towards the middle of its range."""</span>
+</span><span id="__span-10-37"><a href="#__codelineno-10-37" id="__codelineno-10-37" name="__codelineno-10-37"></a>    <span class="k">return</span> <span class="o">-</span><span class="n">gain</span> <span class="o">*</span> <span class="p">(</span><span class="n">q</span> <span class="o">-</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">LOWER</span> <span class="o">+</span> <span class="n">UPPER</span><span class="p">))</span> <span class="o">/</span> <span class="p">(</span><span class="n">UPPER</span> <span class="o">-</span> <span class="n">LOWER</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/manipulator_dls_ik.py</span>
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">ik_numeric</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">q0</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"dls"</span><span class="p">,</span> <span class="n">lam</span><span class="o">=</span><span class="mf">0.02</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">,</span> <span class="n">max_iter</span><span class="o">=</span><span class="mi">200</span><span class="p">):</span>
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a><span class="w">    </span><span class="sd">"""Position IK with joints ACTIVE. Returns (q, iterations, final error in m)."""</span>
+</span><span id="__span-11-3"><a href="#__codelineno-11-3" id="__codelineno-11-3" name="__codelineno-11-3"></a>    <span class="n">q</span><span class="p">,</span> <span class="n">mu</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">q0</span><span class="p">,</span> <span class="nb">float</span><span class="p">),</span> <span class="mf">1e-3</span>
+</span><span id="__span-11-4"><a href="#__codelineno-11-4" id="__codelineno-11-4" name="__codelineno-11-4"></a>    <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">max_iter</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+</span><span id="__span-11-5"><a href="#__codelineno-11-5" id="__codelineno-11-5" name="__codelineno-11-5"></a>        <span class="n">e</span> <span class="o">=</span> <span class="n">target</span> <span class="o">-</span> <span class="n">tip</span><span class="p">(</span><span class="n">q</span><span class="p">)</span>
+</span><span id="__span-11-6"><a href="#__codelineno-11-6" id="__codelineno-11-6" name="__codelineno-11-6"></a>        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">tol</span> <span class="ow">or</span> <span class="n">k</span> <span class="o">==</span> <span class="n">max_iter</span><span class="p">:</span>
+</span><span id="__span-11-7"><a href="#__codelineno-11-7" id="__codelineno-11-7" name="__codelineno-11-7"></a>            <span class="k">return</span> <span class="n">q</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
+</span><span id="__span-11-8"><a href="#__codelineno-11-8" id="__codelineno-11-8" name="__codelineno-11-8"></a>        <span class="n">j</span> <span class="o">=</span> <span class="n">jacobian</span><span class="p">(</span><span class="n">q</span><span class="p">)[:</span><span class="mi">3</span><span class="p">][:,</span> <span class="n">ACTIVE</span><span class="p">]</span>
+</span><span id="__span-11-9"><a href="#__codelineno-11-9" id="__codelineno-11-9" name="__codelineno-11-9"></a>        <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"transpose"</span><span class="p">:</span>
+</span><span id="__span-11-10"><a href="#__codelineno-11-10" id="__codelineno-11-10" name="__codelineno-11-10"></a>            <span class="n">f</span> <span class="o">=</span> <span class="n">j</span> <span class="o">@</span> <span class="n">j</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">e</span>
+</span><span id="__span-11-11"><a href="#__codelineno-11-11" id="__codelineno-11-11" name="__codelineno-11-11"></a>            <span class="n">dq</span> <span class="o">=</span> <span class="p">(</span><span class="n">e</span> <span class="o">@</span> <span class="n">f</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">f</span> <span class="o">@</span> <span class="n">f</span><span class="p">,</span> <span class="mf">1e-12</span><span class="p">)</span> <span class="o">*</span> <span class="n">j</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">e</span>        <span class="c1"># best step along J^T e</span>
+</span><span id="__span-11-12"><a href="#__codelineno-11-12" id="__codelineno-11-12" name="__codelineno-11-12"></a>        <span class="k">elif</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"pinv"</span><span class="p">:</span>
+</span><span id="__span-11-13"><a href="#__codelineno-11-13" id="__codelineno-11-13" name="__codelineno-11-13"></a>            <span class="n">dq</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">pinv</span><span class="p">(</span><span class="n">j</span><span class="p">)</span> <span class="o">@</span> <span class="n">e</span>
+</span><span id="__span-11-14"><a href="#__codelineno-11-14" id="__codelineno-11-14" name="__codelineno-11-14"></a>        <span class="k">elif</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"dls"</span><span class="p">:</span>
+</span><span id="__span-11-15"><a href="#__codelineno-11-15" id="__codelineno-11-15" name="__codelineno-11-15"></a>            <span class="n">dq</span> <span class="o">=</span> <span class="n">dls_inverse</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">lam</span><span class="p">)</span> <span class="o">@</span> <span class="n">e</span>
+</span><span id="__span-11-16"><a href="#__codelineno-11-16" id="__codelineno-11-16" name="__codelineno-11-16"></a>        <span class="k">else</span><span class="p">:</span>                                                 <span class="c1"># Levenberg-Marquardt: adapt mu = lam^2</span>
+</span><span id="__span-11-17"><a href="#__codelineno-11-17" id="__codelineno-11-17" name="__codelineno-11-17"></a>            <span class="n">dq</span> <span class="o">=</span> <span class="n">dls_inverse</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">mu</span><span class="p">))</span> <span class="o">@</span> <span class="n">e</span>
+</span><span id="__span-11-18"><a href="#__codelineno-11-18" id="__codelineno-11-18" name="__codelineno-11-18"></a>        <span class="n">trial</span> <span class="o">=</span> <span class="n">q</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+</span><span id="__span-11-19"><a href="#__codelineno-11-19" id="__codelineno-11-19" name="__codelineno-11-19"></a>        <span class="n">trial</span><span class="p">[</span><span class="n">ACTIVE</span><span class="p">]</span> <span class="o">+=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">dq</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">)</span>
+</span><span id="__span-11-20"><a href="#__codelineno-11-20" id="__codelineno-11-20" name="__codelineno-11-20"></a>        <span class="n">trial</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">trial</span><span class="p">,</span> <span class="n">LOWER</span><span class="p">,</span> <span class="n">UPPER</span><span class="p">)</span>
+</span><span id="__span-11-21"><a href="#__codelineno-11-21" id="__codelineno-11-21" name="__codelineno-11-21"></a>        <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"lm"</span><span class="p">:</span>
+</span><span id="__span-11-22"><a href="#__codelineno-11-22" id="__codelineno-11-22" name="__codelineno-11-22"></a>            <span class="n">better</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">target</span> <span class="o">-</span> <span class="n">tip</span><span class="p">(</span><span class="n">trial</span><span class="p">))</span> <span class="o">&lt;</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+</span><span id="__span-11-23"><a href="#__codelineno-11-23" id="__codelineno-11-23" name="__codelineno-11-23"></a>            <span class="n">mu</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">mu</span> <span class="o">*</span> <span class="mf">0.3</span><span class="p">,</span> <span class="mf">1e-8</span><span class="p">)</span> <span class="k">if</span> <span class="n">better</span> <span class="k">else</span> <span class="nb">min</span><span class="p">(</span><span class="n">mu</span> <span class="o">*</span> <span class="mf">4.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-11-24"><a href="#__codelineno-11-24" id="__codelineno-11-24" name="__codelineno-11-24"></a>            <span class="k">if</span> <span class="ow">not</span> <span class="n">better</span><span class="p">:</span>
+</span><span id="__span-11-25"><a href="#__codelineno-11-25" id="__codelineno-11-25" name="__codelineno-11-25"></a>                <span class="k">continue</span>
+</span><span id="__span-11-26"><a href="#__codelineno-11-26" id="__codelineno-11-26" name="__codelineno-11-26"></a>        <span class="n">q</span> <span class="o">=</span> <span class="n">trial</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Độ phức tạp</strong> mỗi vòng: <span class="arithmatex">\(O(m^2n+m^3)\)</span>; <span class="arithmatex">\(m=3\)</span>, <span class="arithmatex">\(n=4\)</span> nên rất rẻ. <strong>Tham số</strong>: <span class="arithmatex">\(\lambda\)</span>, giới hạn bước, ngưỡng dừng, số lần khởi động lại.</p>
+<p><strong>Repo C</strong> dùng DLS ở hai nơi: <code>dls_pinv</code> với <code>damping: 0.03</code> cho IBVS (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/kinematics.py:102-105</code>, <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:9</code>), và planner với <span class="arithmatex">\(\lambda^2=10^{-6}\)</span> kèm giới hạn bước 0.1 rad (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/planner.py:57,64</code>). <span class="arithmatex">\(\lambda=10^{-3}\)</span> của planner gần như không giảm chấn; thứ giữ bước nhỏ là phần cắt bước. <span class="arithmatex">\(\lambda\)</span> của IBVS tính trên Jacobian ảnh nên không so được với các số trong bài này.</p>
+<h2 id="vi-du-so">19.5.5. Ví dụ số</h2>
+<p><strong>a) Một bước ở gần kỳ dị.</strong> Kẹp cách trục đế <span class="arithmatex">\(\rho=20\)</span> mm, cần chạy ngang <span class="arithmatex">\(0.1\)</span> m/s. Hướng <span class="arithmatex">\(y\)</span> có <span class="arithmatex">\(\sigma=0.02\)</span>:</p>
+<ul>
+<li>Pseudo-inverse: <span class="arithmatex">\(\frac{0.1}{0.02}=5\)</span> rad/s.</li>
+<li>DLS <span class="arithmatex">\(\lambda=0.02\)</span>: <span class="arithmatex">\(\frac{0.02}{0.02^2+0.02^2}\cdot0.1=2.5\)</span> rad/s, đúng bằng cận <span class="arithmatex">\(\frac{0.1}{2\cdot0.02}\)</span>. Kẹp chỉ đi được <span class="arithmatex">\(\frac{\sigma^2}{\sigma^2+\lambda^2}=50\,\%\)</span> vận tốc yêu cầu.</li>
+</ul>
+<p>Tốc độ khớp lớn nhất (rad/s) theo khoảng cách tới trục đế:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\rho\)</span> (mm)</th>
+<th>Pseudo-inverse</th>
+<th>DLS 0.02</th>
+<th>DLS 0.05</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100</td>
+<td>1.0</td>
+<td>0.96</td>
+<td>0.80</td>
+</tr>
+<tr>
+<td>50</td>
+<td>2.0</td>
+<td>1.72</td>
+<td>1.00</td>
+</tr>
+<tr>
+<td>20</td>
+<td>5.0</td>
+<td>2.50</td>
+<td>0.69</td>
+</tr>
+<tr>
+<td>10</td>
+<td>10</td>
+<td>2.00</td>
+<td>0.38</td>
+</tr>
+<tr>
+<td>1</td>
+<td>100</td>
+<td>0.25</td>
+<td>0.04</td>
+</tr>
+</tbody>
+</table>
+<p><strong>b) 150 đích với tới được</strong>, xuất phát từ tư thế tìm vật, dung sai 1 mm, tối đa 200 vòng:</p>
+<table>
+<thead>
+<tr>
+<th>Phương pháp</th>
+<th>Tìm được</th>
+<th>Số vòng: trung vị / 95 %</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Transpose</td>
+<td>77.3 %</td>
+<td>32 / 111</td>
+</tr>
+<tr>
+<td>Pseudo-inverse</td>
+<td>78.7 %</td>
+<td>5 / 10</td>
+</tr>
+<tr>
+<td>DLS, <span class="arithmatex">\(\lambda=0.02\)</span></td>
+<td>81.3 %</td>
+<td>6 / 11</td>
+</tr>
+<tr>
+<td>DLS, <span class="arithmatex">\(\lambda=0.1\)</span></td>
+<td>84.7 %</td>
+<td>13 / 58</td>
+</tr>
+<tr>
+<td>LM</td>
+<td>83.3 %</td>
+<td>5 / 15</td>
+</tr>
+<tr>
+<td>LM, khởi động lại ngẫu nhiên</td>
+<td><strong>100 %</strong> sau tối đa 3 lần</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Không phương pháp nào đạt 100 % từ một điểm xuất phát. Phần hỏng là kẹt ở giới hạn khớp, và <strong>khởi động lại</strong> hiệu quả hơn hẳn việc đổi thuật toán.</p>
+<p><strong>c) Đích ngoài tầm với 5 cm</strong>, bước tối đa 0.3 rad:</p>
+<table>
+<thead>
+<tr>
+<th>Phương pháp</th>
+<th>Sai số cuối (tốt nhất có thể: 50 mm)</th>
+<th>Khớp còn rung?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pseudo-inverse</td>
+<td>76.8 mm</td>
+<td>có, 17.2° mỗi vòng</td>
+</tr>
+<tr>
+<td>DLS 0.02</td>
+<td>74.2 mm</td>
+<td>có, 17.2° mỗi vòng</td>
+</tr>
+<tr>
+<td>DLS 0.1</td>
+<td>50.0 mm</td>
+<td>không</td>
+</tr>
+<tr>
+<td>LM</td>
+<td>50.0 mm</td>
+<td>không</td>
+</tr>
+</tbody>
+</table>
+<p>Quy tắc chọn <span class="arithmatex">\(\lambda\)</span> giải thích được: cần <span class="arithmatex">\(\lambda\ge\frac{0.05}{2\cdot0.3}=0.083\)</span>.</p>
+<h2 id="bay-hay-gap">19.5.6. Bẫy hay gặp</h2>
+<ul>
+<li>
+<p><strong>Tin DLS giữ được đường đi.</strong> DLS giới hạn tốc độ khớp bằng cách <strong>bỏ bớt chuyển động</strong>. Kẹp phải đi ngang 20 cm trong 2 s, qua điểm cách trục đế 20 mm, khớp tối đa 1.5 rad/s:</p>
+<table>
+<thead>
+<tr>
+<th>Cách làm</th>
+<th>Sai số lớn nhất</th>
+<th>Thời gian</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pseudo-inverse, không giới hạn (khớp đạt 5.26 rad/s)</td>
+<td>0.92 mm</td>
+<td>2.00 s</td>
+</tr>
+<tr>
+<td>Pseudo-inverse, cắt từng khớp</td>
+<td>53 mm</td>
+<td>2.00 s</td>
+</tr>
+<tr>
+<td>DLS 0.02, cắt từng khớp</td>
+<td>56 mm</td>
+<td>2.00 s</td>
+</tr>
+<tr>
+<td>DLS thích nghi, cắt từng khớp</td>
+<td>62 mm</td>
+<td>2.00 s</td>
+</tr>
+<tr>
+<td>DLS 0.02, <strong>chậm lại dọc đường</strong></td>
+<td>13 mm</td>
+<td>2.64 s</td>
+</tr>
+<tr>
+<td>Pseudo-inverse, <strong>chậm lại dọc đường</strong></td>
+<td><strong>0.44 mm</strong></td>
+<td>2.74 s</td>
+</tr>
+</tbody>
+</table>
+<p>Khi buộc phải bám đường, hãy đi chậm lại, đừng tăng damping. Đây là cùng một ý với việc nhân cả hai bánh với một hệ số ở <a href="../../bai/dong-hoc-vi-sai/#dong-hoc-vi-sai-va-gioi-han-toc-do-banh">mục 7.1.2</a>. Repo C cũng co cả vector khớp thay vì cắt từng khớp (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs.py:69-71</code>). DLS vẫn cần như lưới an toàn, cho lúc không biết trước đường.</p>
+</li>
+<li>
+<p><strong>Cắt từng khớp riêng</strong> (<code>np.clip</code>) đổi hướng chuyển động của kẹp.</p>
+</li>
+<li><strong>Damping cố định quá lớn</strong>: hội tụ chậm và còn sai số khi bám đường.</li>
+<li><strong>Dừng theo <span class="arithmatex">\(\|\Delta\mathbf q\|\)</span> nhỏ</strong>: ở kỳ dị, DLS cho <span class="arithmatex">\(\Delta\mathbf q\approx0\)</span> dù chưa tới đích.</li>
+<li><strong>Dùng <span class="arithmatex">\(\mathbf J^\#\)</span> tính bằng nghịch đảo thường</strong> ở tư thế dựng thẳng: ma trận suy biến, ra <code>inf</code>.</li>
+</ul>
+<h2 id="tu-kiem-tra">19.5.7. Tự kiểm tra</h2>
+<details>
+<summary>1. <span class="arithmatex">\(\|\mathbf v\|=0.15\)</span> m/s, khớp tối đa 1.5 rad/s. Chọn <span class="arithmatex">\(\lambda\)</span> nhỏ nhất đảm bảo không vượt tốc độ?</summary>
+<p><span class="arithmatex">\(\lambda=\frac{0.15}{2\cdot1.5}=0.05\)</span> m/rad.</p>
+</details>
+<details>
+<summary>2. Với <span class="arithmatex">\(\lambda\)</span> đó, ở hướng có <span class="arithmatex">\(\sigma=0.1\)</span> kẹp đạt bao nhiêu phần vận tốc yêu cầu?</summary>
+<p><span class="arithmatex">\(\frac{0.01}{0.01+0.0025}=80\,\%\)</span>. Damping làm chậm cả những hướng khỏe, nên damping thích nghi mới có ích.</p>
+</details>
+<details>
+<summary>3. Vì sao LM không cần chọn <span class="arithmatex">\(\lambda\)</span> mà DLS cần?</summary>
+<p>LM đo sai số thật sau mỗi bước và tự chỉnh. Đổi lại, nó cần thử bước trước khi nhận, nên hợp với bài toán tính trước; vòng điều khiển thời gian thực không có quyền "thử" trên robot.</p>
+</details>
+

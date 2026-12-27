@@ -1,0 +1,366 @@
+<h1>14.1. Khớp vòng quét: ICP, GICP, NDT</h1>
+<h2 id="tai-sao-can">14.1.1. Tại sao cần</h2>
+<p>Encoder trượt thì odometry sai, nhưng tường không di chuyển. So hai vòng quét liên tiếp cho biết xe đã đi đâu mà không cần bánh xe. Đây là khối xây của mọi hệ SLAM ở <a href="../../chuong/14/">chương 14</a>. Repo A và B không tự viết scan matching: <code>[Đề xuất mới - chưa có trong repo gốc]</code>. Khác với likelihood field của <a href="../../bai/amcl-toan/#mo-hinh-do-likelihood-field">AMCL</a>, ở đây không có bản đồ và cần <strong>một</strong> lời giải chính xác thay vì điểm số cho từng hạt.</p>
+<h2 id="hinh-dung">14.1.2. Hình dung</h2>
+<p>Hai tấm phim trong suốt in hai vòng quét. Xoay và trượt tấm trên cho tới khi các bức tường chồng khít. ICP làm việc này bằng cách lặp: "mỗi điểm chọn điểm gần nhất làm bạn", rồi "dời tấm phim để gần bạn nhất".</p>
+<pre class="mermaid"><code>flowchart LR
+    G["Phỏng đoán đầu&lt;br/&gt;từ odometry"] --&gt; M["Ghép cặp&lt;br/&gt;điểm gần nhất"]
+    M --&gt; F["Loại cặp quá xa"]
+    F --&gt; S["Tìm T tối thiểu hóa&lt;br/&gt;tổng sai số"]
+    S --&gt; C{"Bước dời&lt;br/&gt;đủ nhỏ?"}
+    C -- "chưa" --&gt; M
+    C -- "rồi" --&gt; K["T và Hessian H"]</code></pre>
+<h2 id="giai-phau">14.1.3. Giải phẫu</h2>
+<p>Cho đám điểm nguồn <span class="arithmatex">\(\mathbf p_i\)</span> (vòng quét mới) và đích <span class="arithmatex">\(\mathbf q_j\)</span> (vòng quét cũ), đơn vị m. Tìm <span class="arithmatex">\(T=(\mathbf t,\theta)\)</span> đưa điểm mới về frame của vòng quét cũ. Cả bốn phương pháp là một công thức với ma trận trọng số <span class="arithmatex">\(M_i\)</span> khác nhau:</p>
+<div class="arithmatex">\[
+\min_T\sum_i\mathbf d_i^\top M_i\,\mathbf d_i,\qquad \mathbf d_i=R\mathbf p_i+\mathbf t-\mathbf q_{c(i)}
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Phương pháp</th>
+<th><span class="arithmatex">\(M_i\)</span></th>
+<th>Ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Point-to-Point</td>
+<td><span class="arithmatex">\(I\)</span></td>
+<td>Khoảng cách thường tới điểm bạn</td>
+</tr>
+<tr>
+<td>Point-to-Plane</td>
+<td><span class="arithmatex">\(\mathbf n\mathbf n^\top\)</span></td>
+<td>Chỉ phạt độ lệch <strong>vuông góc</strong> với tường; <span class="arithmatex">\(\mathbf n\)</span> là pháp tuyến tại <span class="arithmatex">\(\mathbf q_{c(i)}\)</span></td>
+</tr>
+<tr>
+<td>GICP</td>
+<td><span class="arithmatex">\((C^q_{c(i)}+RC^p_iR^\top)^{-1}\)</span></td>
+<td>Cả hai phía đều là mảnh tường nhỏ: dẹt theo pháp tuyến, dài theo tường</td>
+</tr>
+<tr>
+<td>NDT</td>
+<td><span class="arithmatex">\(e^{-\frac12\mathbf d_i^\top\Sigma^{-1}\mathbf d_i}\,\Sigma^{-1}\)</span></td>
+<td>Không ghép điểm: mỗi ô lưới là một Gauss <span class="arithmatex">\((\boldsymbol\mu,\Sigma)\)</span>, <span class="arithmatex">\(\mathbf d_i\)</span> tính tới <span class="arithmatex">\(\boldsymbol\mu\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>GICP bao trùm hai dòng đầu: <span class="arithmatex">\(C^q=I,C^p=0\)</span> cho Point-to-Point; <span class="arithmatex">\(C^q=\mathbf t\mathbf t^\top+\epsilon\,\mathbf n\mathbf n^\top\)</span> với <span class="arithmatex">\(\epsilon\to0\)</span> và <span class="arithmatex">\(C^p=0\)</span> tiến tới Point-to-Plane (sau khi nhân <span class="arithmatex">\(\epsilon\)</span>).</p>
+<p><strong>Point-to-Point có nghiệm đóng.</strong> Đạo hàm theo <span class="arithmatex">\(\mathbf t\)</span> bằng 0 cho <span class="arithmatex">\(\mathbf t=\bar{\mathbf q}-R\bar{\mathbf p}\)</span>: khớp trọng tâm. Đặt <span class="arithmatex">\(\mathbf a_i=\mathbf p_i-\bar{\mathbf p}\)</span>, <span class="arithmatex">\(\mathbf b_i=\mathbf q_i-\bar{\mathbf q}\)</span>. Còn lại</p>
+<div class="arithmatex">\[
+\sum\|R\mathbf a_i-\mathbf b_i\|^2=\text{const}-2\sum\mathbf b_i^\top R\,\mathbf a_i
+=\text{const}-2\Big[\cos\theta\underbrace{\sum\mathbf a_i\cdot\mathbf b_i}_{A}+\sin\theta\underbrace{\sum(a_{ix}b_{iy}-a_{iy}b_{ix})}_{B}\Big]
+\]</div>
+<p>Ngoặc vuông lớn nhất khi <span class="arithmatex">\((\cos\theta,\sin\theta)\)</span> cùng hướng <span class="arithmatex">\((A,B)\)</span>, nên <span class="arithmatex">\(\boxed{\theta=\operatorname{atan2}(B,A)}\)</span>. Trong 3D dùng SVD của <span class="arithmatex">\(\sum\mathbf b_i\mathbf a_i^\top\)</span>, chứng minh ở <a href="../../bai/hand-eye/">bài 21.3, bước 7</a>.</p>
+<p><strong>Ba phương pháp còn lại</strong> dùng Gauss–Newton. Với <span class="arithmatex">\(\mathbf r_i=R\mathbf p_i\)</span>, đạo hàm của <span class="arithmatex">\(\mathbf d_i\)</span> theo <span class="arithmatex">\((t_x,t_y,\theta)\)</span>:</p>
+<div class="arithmatex">\[
+J_i=\begin{bmatrix}1&amp;0&amp;-r_{iy}\\0&amp;1&amp;r_{ix}\end{bmatrix},\qquad
+\underbrace{\Big(\sum J_i^\top M_iJ_i\Big)}_{H}\Delta T=-\sum J_i^\top M_i\mathbf d_i
+\]</div>
+<p><strong>Vì sao ICP hội tụ, và hội tụ về đâu.</strong> Với Point-to-Point, bước ghép cặp chọn bạn gần nhất nên không làm tổng tăng; bước giải <span class="arithmatex">\(T\)</span> là cực tiểu với cặp cố định nên cũng không làm tổng tăng. Dãy giảm và bị chặn dưới bởi 0 nên hội tụ. Chứng minh <strong>không</strong> nói đó là cực tiểu toàn cục: kết quả phụ thuộc phỏng đoán đầu. Muốn chắc chắn hơn cần tìm vét, xem Correlative Scan Matching ở <a href="../../bai/dong-vong/">bài 14.5</a>.</p>
+<p><strong>Suy biến.</strong> <span class="arithmatex">\(H\)</span> cho biết hướng nào được ràng buộc. Trong hành lang, mọi <span class="arithmatex">\(\mathbf n\)</span> vuông góc trục hành lang, nên <span class="arithmatex">\(\mathbf u^\top H\mathbf u\approx0\)</span> với <span class="arithmatex">\(\mathbf u\)</span> dọc hành lang: trượt dọc không tốn gì. Kiểm tra trị riêng nhỏ nhất của <span class="arithmatex">\(H/N\)</span>.</p>
+<h2 id="ma-gia-va-code">14.1.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-18-1"><a href="#__codelineno-18-1" id="__codelineno-18-1" name="__codelineno-18-1"></a>function REGISTER(P, Q, T0):
+</span><span id="__span-18-2"><a href="#__codelineno-18-2" id="__codelineno-18-2" name="__codelineno-18-2"></a>    precompute normals / covariances of Q (and P)
+</span><span id="__span-18-3"><a href="#__codelineno-18-3" id="__codelineno-18-3" name="__codelineno-18-3"></a>    repeat:
+</span><span id="__span-18-4"><a href="#__codelineno-18-4" id="__codelineno-18-4" name="__codelineno-18-4"></a>        c(i) &lt;- nearest point of Q to T p_i;  drop pairs farther than max_dist
+</span><span id="__span-18-5"><a href="#__codelineno-18-5" id="__codelineno-18-5" name="__codelineno-18-5"></a>        T &lt;- closed form (point) or one Gauss-Newton step (plane, GICP)
+</span><span id="__span-18-6"><a href="#__codelineno-18-6" id="__codelineno-18-6" name="__codelineno-18-6"></a>    until step &lt; tol
+</span><span id="__span-18-7"><a href="#__codelineno-18-7" id="__codelineno-18-7" name="__codelineno-18-7"></a>    check eigenvalues of H before trusting T
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="4:2"><input checked="checked" id="__tabbed_4_1" name="__tabbed_4" type="radio"/><input id="__tabbed_4_2" name="__tabbed_4" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_4_1">ICP và GICP</label><label for="__tabbed_4_2">NDT</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/estimation_ekf2d.py</span>
+<pre><span></span><code><span id="__span-19-1"><a href="#__codelineno-19-1" id="__codelineno-19-1" name="__codelineno-19-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">move</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">p</span><span class="p">):</span>
+</span><span id="__span-19-2"><a href="#__codelineno-19-2" id="__codelineno-19-2" name="__codelineno-19-2"></a><span class="w">    </span><span class="sd">"""Apply (x, y, theta) to points (n, 2)."""</span>
+</span><span id="__span-19-3"><a href="#__codelineno-19-3" id="__codelineno-19-3" name="__codelineno-19-3"></a>    <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">pose</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">pose</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-19-4"><a href="#__codelineno-19-4" id="__codelineno-19-4" name="__codelineno-19-4"></a>    <span class="k">return</span> <span class="n">p</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">c</span><span class="p">,</span> <span class="n">s</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">s</span><span class="p">,</span> <span class="n">c</span><span class="p">]])</span> <span class="o">+</span> <span class="n">pose</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span>
+</span><span id="__span-19-5"><a href="#__codelineno-19-5" id="__codelineno-19-5" name="__codelineno-19-5"></a>
+</span><span id="__span-19-6"><a href="#__codelineno-19-6" id="__codelineno-19-6" name="__codelineno-19-6"></a>
+</span><span id="__span-19-7"><a href="#__codelineno-19-7" id="__codelineno-19-7" name="__codelineno-19-7"></a><span class="k">def</span><span class="w"> </span><span class="nf">fit_rigid</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+</span><span id="__span-19-8"><a href="#__codelineno-19-8" id="__codelineno-19-8" name="__codelineno-19-8"></a><span class="w">    </span><span class="sd">"""Closed-form (x, y, theta) that minimizes sum |T p_i - q_i|^2 for known pairs."""</span>
+</span><span id="__span-19-9"><a href="#__codelineno-19-9" id="__codelineno-19-9" name="__codelineno-19-9"></a>    <span class="n">pm</span><span class="p">,</span> <span class="n">qm</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="n">q</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-19-10"><a href="#__codelineno-19-10" id="__codelineno-19-10" name="__codelineno-19-10"></a>    <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">p</span> <span class="o">-</span> <span class="n">pm</span><span class="p">,</span> <span class="n">q</span> <span class="o">-</span> <span class="n">qm</span>
+</span><span id="__span-19-11"><a href="#__codelineno-19-11" id="__codelineno-19-11" name="__codelineno-19-11"></a>    <span class="n">th</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">atan2</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">a</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">b</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">a</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">b</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">a</span> <span class="o">*</span> <span class="n">b</span><span class="p">))</span>
+</span><span id="__span-19-12"><a href="#__codelineno-19-12" id="__codelineno-19-12" name="__codelineno-19-12"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">qm</span> <span class="o">-</span> <span class="n">move</span><span class="p">((</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">th</span><span class="p">),</span> <span class="n">pm</span><span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">],</span> <span class="n">th</span><span class="p">)</span>
+</span><span id="__span-19-13"><a href="#__codelineno-19-13" id="__codelineno-19-13" name="__codelineno-19-13"></a>
+</span><span id="__span-19-14"><a href="#__codelineno-19-14" id="__codelineno-19-14" name="__codelineno-19-14"></a>
+</span><span id="__span-19-15"><a href="#__codelineno-19-15" id="__codelineno-19-15" name="__codelineno-19-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">nearest</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+</span><span id="__span-19-16"><a href="#__codelineno-19-16" id="__codelineno-19-16" name="__codelineno-19-16"></a><span class="w">    </span><span class="sd">"""Index of the closest point of q for every p, and the distance. O(N M); use a k-d tree for big clouds."""</span>
+</span><span id="__span-19-17"><a href="#__codelineno-19-17" id="__codelineno-19-17" name="__codelineno-19-17"></a>    <span class="n">d2</span> <span class="o">=</span> <span class="p">((</span><span class="n">p</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">-</span> <span class="n">q</span><span class="p">[</span><span class="kc">None</span><span class="p">])</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-19-18"><a href="#__codelineno-19-18" id="__codelineno-19-18" name="__codelineno-19-18"></a>    <span class="n">i</span> <span class="o">=</span> <span class="n">d2</span><span class="o">.</span><span class="n">argmin</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-19-19"><a href="#__codelineno-19-19" id="__codelineno-19-19" name="__codelineno-19-19"></a>    <span class="k">return</span> <span class="n">i</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">d2</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">p</span><span class="p">)),</span> <span class="n">i</span><span class="p">])</span>
+</span><span id="__span-19-20"><a href="#__codelineno-19-20" id="__codelineno-19-20" name="__codelineno-19-20"></a>
+</span><span id="__span-19-21"><a href="#__codelineno-19-21" id="__codelineno-19-21" name="__codelineno-19-21"></a>
+</span><span id="__span-19-22"><a href="#__codelineno-19-22" id="__codelineno-19-22" name="__codelineno-19-22"></a><span class="k">def</span><span class="w"> </span><span class="nf">local_covariance</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">6</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">1e-3</span><span class="p">):</span>
+</span><span id="__span-19-23"><a href="#__codelineno-19-23" id="__codelineno-19-23" name="__codelineno-19-23"></a><span class="w">    </span><span class="sd">"""Shape of the k-neighbourhood: unit variance along the wall, eps across it. Also returns the normals."""</span>
+</span><span id="__span-19-24"><a href="#__codelineno-19-24" id="__codelineno-19-24" name="__codelineno-19-24"></a>    <span class="n">d2</span> <span class="o">=</span> <span class="p">((</span><span class="n">q</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">-</span> <span class="n">q</span><span class="p">[</span><span class="kc">None</span><span class="p">])</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-19-25"><a href="#__codelineno-19-25" id="__codelineno-19-25" name="__codelineno-19-25"></a>    <span class="n">nb</span> <span class="o">=</span> <span class="n">q</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="n">d2</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)[:,</span> <span class="p">:</span><span class="n">k</span><span class="p">]]</span>
+</span><span id="__span-19-26"><a href="#__codelineno-19-26" id="__codelineno-19-26" name="__codelineno-19-26"></a>    <span class="n">c</span> <span class="o">=</span> <span class="n">nb</span> <span class="o">-</span> <span class="n">nb</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdims</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-19-27"><a href="#__codelineno-19-27" id="__codelineno-19-27" name="__codelineno-19-27"></a>    <span class="n">_</span><span class="p">,</span> <span class="n">u</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigh</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"nki,nkj-&gt;nij"</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">c</span><span class="p">))</span>                       <span class="c1"># ascending eigenvalues</span>
+</span><span id="__span-19-28"><a href="#__codelineno-19-28" id="__codelineno-19-28" name="__codelineno-19-28"></a>    <span class="n">n</span><span class="p">,</span> <span class="n">t</span> <span class="o">=</span> <span class="n">u</span><span class="p">[:,</span> <span class="p">:,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">u</span><span class="p">[:,</span> <span class="p">:,</span> <span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-19-29"><a href="#__codelineno-19-29" id="__codelineno-19-29" name="__codelineno-19-29"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"ni,nj-&gt;nij"</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="o">+</span> <span class="n">eps</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"ni,nj-&gt;nij"</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span> <span class="n">n</span>
+</span><span id="__span-19-30"><a href="#__codelineno-19-30" id="__codelineno-19-30" name="__codelineno-19-30"></a>
+</span><span id="__span-19-31"><a href="#__codelineno-19-31" id="__codelineno-19-31" name="__codelineno-19-31"></a>
+</span><span id="__span-19-32"><a href="#__codelineno-19-32" id="__codelineno-19-32" name="__codelineno-19-32"></a><span class="k">def</span><span class="w"> </span><span class="nf">gauss_newton_step</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">M</span><span class="p">):</span>
+</span><span id="__span-19-33"><a href="#__codelineno-19-33" id="__codelineno-19-33" name="__codelineno-19-33"></a><span class="w">    </span><span class="sd">"""One step for sum d_i^T M_i d_i, d_i = T p_i - target_i. Returns the new pose and the Hessian."""</span>
+</span><span id="__span-19-34"><a href="#__codelineno-19-34" id="__codelineno-19-34" name="__codelineno-19-34"></a>    <span class="n">y</span> <span class="o">=</span> <span class="n">move</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
+</span><span id="__span-19-35"><a href="#__codelineno-19-35" id="__codelineno-19-35" name="__codelineno-19-35"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">y</span> <span class="o">-</span> <span class="n">target</span>
+</span><span id="__span-19-36"><a href="#__codelineno-19-36" id="__codelineno-19-36" name="__codelineno-19-36"></a>    <span class="n">r</span> <span class="o">=</span> <span class="n">y</span> <span class="o">-</span> <span class="n">pose</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span>                                 <span class="c1"># d(y)/d(theta) = r turned by 90 deg</span>
+</span><span id="__span-19-37"><a href="#__codelineno-19-37" id="__codelineno-19-37" name="__codelineno-19-37"></a>    <span class="n">J</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+</span><span id="__span-19-38"><a href="#__codelineno-19-38" id="__codelineno-19-38" name="__codelineno-19-38"></a>    <span class="n">J</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">J</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span>
+</span><span id="__span-19-39"><a href="#__codelineno-19-39" id="__codelineno-19-39" name="__codelineno-19-39"></a>    <span class="n">J</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="n">J</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">r</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">r</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-19-40"><a href="#__codelineno-19-40" id="__codelineno-19-40" name="__codelineno-19-40"></a>    <span class="n">H</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"nia,nij,njb-&gt;ab"</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">J</span><span class="p">)</span>
+</span><span id="__span-19-41"><a href="#__codelineno-19-41" id="__codelineno-19-41" name="__codelineno-19-41"></a>    <span class="n">g</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"nia,nij,nj-&gt;a"</span><span class="p">,</span> <span class="n">J</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-19-42"><a href="#__codelineno-19-42" id="__codelineno-19-42" name="__codelineno-19-42"></a>    <span class="k">return</span> <span class="n">pose</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">H</span> <span class="o">+</span> <span class="mf">1e-9</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">g</span><span class="p">),</span> <span class="n">H</span>
+</span><span id="__span-19-43"><a href="#__codelineno-19-43" id="__codelineno-19-43" name="__codelineno-19-43"></a>
+</span><span id="__span-19-44"><a href="#__codelineno-19-44" id="__codelineno-19-44" name="__codelineno-19-44"></a>
+</span><span id="__span-19-45"><a href="#__codelineno-19-45" id="__codelineno-19-45" name="__codelineno-19-45"></a><span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">pose</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"plane"</span><span class="p">,</span> <span class="n">max_dist</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-5</span><span class="p">):</span>
+</span><span id="__span-19-46"><a href="#__codelineno-19-46" id="__codelineno-19-46" name="__codelineno-19-46"></a><span class="w">    </span><span class="sd">"""Align p to q starting at `pose`. method: point, plane or gicp. Returns pose, iterations, Hessian."""</span>
+</span><span id="__span-19-47"><a href="#__codelineno-19-47" id="__codelineno-19-47" name="__codelineno-19-47"></a>    <span class="n">pose</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>
+</span><span id="__span-19-48"><a href="#__codelineno-19-48" id="__codelineno-19-48" name="__codelineno-19-48"></a>    <span class="p">(</span><span class="n">Cq</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span> <span class="p">(</span><span class="n">Cp</span><span class="p">,</span> <span class="n">_</span><span class="p">)</span> <span class="o">=</span> <span class="n">local_covariance</span><span class="p">(</span><span class="n">q</span><span class="p">),</span> <span class="n">local_covariance</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+</span><span id="__span-19-49"><a href="#__codelineno-19-49" id="__codelineno-19-49" name="__codelineno-19-49"></a>    <span class="n">H</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+</span><span id="__span-19-50"><a href="#__codelineno-19-50" id="__codelineno-19-50" name="__codelineno-19-50"></a>    <span class="k">for</span> <span class="n">it</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">iters</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+</span><span id="__span-19-51"><a href="#__codelineno-19-51" id="__codelineno-19-51" name="__codelineno-19-51"></a>        <span class="n">i</span><span class="p">,</span> <span class="n">dist</span> <span class="o">=</span> <span class="n">nearest</span><span class="p">(</span><span class="n">move</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">p</span><span class="p">),</span> <span class="n">q</span><span class="p">)</span>
+</span><span id="__span-19-52"><a href="#__codelineno-19-52" id="__codelineno-19-52" name="__codelineno-19-52"></a>        <span class="n">ok</span> <span class="o">=</span> <span class="n">dist</span> <span class="o">&lt;</span> <span class="n">max_dist</span>                         <span class="c1"># drop pairs that are too far apart</span>
+</span><span id="__span-19-53"><a href="#__codelineno-19-53" id="__codelineno-19-53" name="__codelineno-19-53"></a>        <span class="k">if</span> <span class="n">ok</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mi">6</span><span class="p">:</span>
+</span><span id="__span-19-54"><a href="#__codelineno-19-54" id="__codelineno-19-54" name="__codelineno-19-54"></a>            <span class="k">return</span> <span class="n">pose</span><span class="p">,</span> <span class="n">it</span><span class="p">,</span> <span class="n">H</span>
+</span><span id="__span-19-55"><a href="#__codelineno-19-55" id="__codelineno-19-55" name="__codelineno-19-55"></a>        <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"point"</span><span class="p">:</span>
+</span><span id="__span-19-56"><a href="#__codelineno-19-56" id="__codelineno-19-56" name="__codelineno-19-56"></a>            <span class="n">new</span> <span class="o">=</span> <span class="n">fit_rigid</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="n">ok</span><span class="p">],</span> <span class="n">q</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="n">ok</span><span class="p">]])</span>
+</span><span id="__span-19-57"><a href="#__codelineno-19-57" id="__codelineno-19-57" name="__codelineno-19-57"></a>        <span class="k">elif</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"plane"</span><span class="p">:</span>
+</span><span id="__span-19-58"><a href="#__codelineno-19-58" id="__codelineno-19-58" name="__codelineno-19-58"></a>            <span class="n">new</span><span class="p">,</span> <span class="n">H</span> <span class="o">=</span> <span class="n">gauss_newton_step</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">p</span><span class="p">[</span><span class="n">ok</span><span class="p">],</span> <span class="n">q</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="n">ok</span><span class="p">]],</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"ni,nj-&gt;nij"</span><span class="p">,</span> <span class="n">n</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="n">ok</span><span class="p">]],</span> <span class="n">n</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="n">ok</span><span class="p">]]))</span>
+</span><span id="__span-19-59"><a href="#__codelineno-19-59" id="__codelineno-19-59" name="__codelineno-19-59"></a>        <span class="k">else</span><span class="p">:</span>                                        <span class="c1"># gicp: M = (C_q + R C_p R^T)^-1</span>
+</span><span id="__span-19-60"><a href="#__codelineno-19-60" id="__codelineno-19-60" name="__codelineno-19-60"></a>            <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">pose</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">pose</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-19-61"><a href="#__codelineno-19-61" id="__codelineno-19-61" name="__codelineno-19-61"></a>            <span class="n">R</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">c</span><span class="p">,</span> <span class="o">-</span><span class="n">s</span><span class="p">],</span> <span class="p">[</span><span class="n">s</span><span class="p">,</span> <span class="n">c</span><span class="p">]])</span>
+</span><span id="__span-19-62"><a href="#__codelineno-19-62" id="__codelineno-19-62" name="__codelineno-19-62"></a>            <span class="n">new</span><span class="p">,</span> <span class="n">H</span> <span class="o">=</span> <span class="n">gauss_newton_step</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">p</span><span class="p">[</span><span class="n">ok</span><span class="p">],</span> <span class="n">q</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="n">ok</span><span class="p">]],</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">Cq</span><span class="p">[</span><span class="n">i</span><span class="p">[</span><span class="n">ok</span><span class="p">]]</span> <span class="o">+</span> <span class="n">R</span> <span class="o">@</span> <span class="n">Cp</span><span class="p">[</span><span class="n">ok</span><span class="p">]</span> <span class="o">@</span> <span class="n">R</span><span class="o">.</span><span class="n">T</span><span class="p">))</span>
+</span><span id="__span-19-63"><a href="#__codelineno-19-63" id="__codelineno-19-63" name="__codelineno-19-63"></a>        <span class="n">step</span><span class="p">,</span> <span class="n">pose</span> <span class="o">=</span> <span class="n">new</span> <span class="o">-</span> <span class="n">pose</span><span class="p">,</span> <span class="n">new</span>
+</span><span id="__span-19-64"><a href="#__codelineno-19-64" id="__codelineno-19-64" name="__codelineno-19-64"></a>        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">step</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">tol</span><span class="p">:</span>
+</span><span id="__span-19-65"><a href="#__codelineno-19-65" id="__codelineno-19-65" name="__codelineno-19-65"></a>            <span class="k">break</span>
+</span><span id="__span-19-66"><a href="#__codelineno-19-66" id="__codelineno-19-66" name="__codelineno-19-66"></a>    <span class="k">return</span> <span class="n">pose</span><span class="p">,</span> <span class="n">it</span><span class="p">,</span> <span class="n">H</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/estimation_ekf2d.py</span>
+<pre><span></span><code><span id="__span-20-1"><a href="#__codelineno-20-1" id="__codelineno-20-1" name="__codelineno-20-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">Ndt</span><span class="p">:</span>
+</span><span id="__span-20-2"><a href="#__codelineno-20-2" id="__codelineno-20-2" name="__codelineno-20-2"></a><span class="w">    </span><span class="sd">"""Normal Distributions Transform: one Gaussian per cell instead of the raw points."""</span>
+</span><span id="__span-20-3"><a href="#__codelineno-20-3" id="__codelineno-20-3" name="__codelineno-20-3"></a>
+</span><span id="__span-20-4"><a href="#__codelineno-20-4" id="__codelineno-20-4" name="__codelineno-20-4"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">cell</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">min_points</span><span class="o">=</span><span class="mi">4</span><span class="p">):</span>
+</span><span id="__span-20-5"><a href="#__codelineno-20-5" id="__codelineno-20-5" name="__codelineno-20-5"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">cell</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">mean</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">info</span> <span class="o">=</span> <span class="n">cell</span><span class="p">,</span> <span class="p">{},</span> <span class="p">{}</span>
+</span><span id="__span-20-6"><a href="#__codelineno-20-6" id="__codelineno-20-6" name="__codelineno-20-6"></a>        <span class="k">for</span> <span class="n">shift</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">):</span>                     <span class="c1"># overlapping grids soften the jump at cell borders</span>
+</span><span id="__span-20-7"><a href="#__codelineno-20-7" id="__codelineno-20-7" name="__codelineno-20-7"></a>            <span class="n">keys</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">q</span> <span class="o">/</span> <span class="n">cell</span> <span class="o">+</span> <span class="n">shift</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">)</span>
+</span><span id="__span-20-8"><a href="#__codelineno-20-8" id="__codelineno-20-8" name="__codelineno-20-8"></a>            <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">keys</span><span class="p">}:</span>
+</span><span id="__span-20-9"><a href="#__codelineno-20-9" id="__codelineno-20-9" name="__codelineno-20-9"></a>                <span class="n">c</span> <span class="o">=</span> <span class="n">q</span><span class="p">[(</span><span class="n">keys</span> <span class="o">==</span> <span class="n">key</span><span class="p">)</span><span class="o">.</span><span class="n">all</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)]</span>
+</span><span id="__span-20-10"><a href="#__codelineno-20-10" id="__codelineno-20-10" name="__codelineno-20-10"></a>                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">min_points</span><span class="p">:</span>
+</span><span id="__span-20-11"><a href="#__codelineno-20-11" id="__codelineno-20-11" name="__codelineno-20-11"></a>                    <span class="k">continue</span>
+</span><span id="__span-20-12"><a href="#__codelineno-20-12" id="__codelineno-20-12" name="__codelineno-20-12"></a>                <span class="n">S</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cov</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">T</span><span class="p">)</span>
+</span><span id="__span-20-13"><a href="#__codelineno-20-13" id="__codelineno-20-13" name="__codelineno-20-13"></a>                <span class="n">lam</span><span class="p">,</span> <span class="n">U</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigh</span><span class="p">(</span><span class="n">S</span><span class="p">)</span>
+</span><span id="__span-20-14"><a href="#__codelineno-20-14" id="__codelineno-20-14" name="__codelineno-20-14"></a>                <span class="n">lam</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="n">lam</span><span class="p">,</span> <span class="mf">0.01</span> <span class="o">*</span> <span class="n">lam</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">+</span> <span class="mf">1e-6</span>                      <span class="c1"># a flat wall has a singular S</span>
+</span><span id="__span-20-15"><a href="#__codelineno-20-15" id="__codelineno-20-15" name="__codelineno-20-15"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">mean</span><span class="p">[(</span><span class="n">shift</span><span class="p">,</span> <span class="o">*</span><span class="n">key</span><span class="p">)]</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-20-16"><a href="#__codelineno-20-16" id="__codelineno-20-16" name="__codelineno-20-16"></a>                <span class="bp">self</span><span class="o">.</span><span class="n">info</span><span class="p">[(</span><span class="n">shift</span><span class="p">,</span> <span class="o">*</span><span class="n">key</span><span class="p">)]</span> <span class="o">=</span> <span class="n">U</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">lam</span><span class="p">)</span> <span class="o">@</span> <span class="n">U</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-20-17"><a href="#__codelineno-20-17" id="__codelineno-20-17" name="__codelineno-20-17"></a>
+</span><span id="__span-20-18"><a href="#__codelineno-20-18" id="__codelineno-20-18" name="__codelineno-20-18"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">match</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">pose</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">60</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-5</span><span class="p">):</span>
+</span><span id="__span-20-19"><a href="#__codelineno-20-19" id="__codelineno-20-19" name="__codelineno-20-19"></a><span class="w">        </span><span class="sd">"""Maximize sum exp(-d^T S^-1 d / 2) with weighted Gauss-Newton. No nearest-neighbour search."""</span>
+</span><span id="__span-20-20"><a href="#__codelineno-20-20" id="__codelineno-20-20" name="__codelineno-20-20"></a>        <span class="n">pose</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>
+</span><span id="__span-20-21"><a href="#__codelineno-20-21" id="__codelineno-20-21" name="__codelineno-20-21"></a>        <span class="k">for</span> <span class="n">it</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">iters</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+</span><span id="__span-20-22"><a href="#__codelineno-20-22" id="__codelineno-20-22" name="__codelineno-20-22"></a>            <span class="n">y</span> <span class="o">=</span> <span class="n">move</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span>
+</span><span id="__span-20-23"><a href="#__codelineno-20-23" id="__codelineno-20-23" name="__codelineno-20-23"></a>            <span class="n">rows</span> <span class="o">=</span> <span class="p">[(</span><span class="n">k</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span>
+</span><span id="__span-20-24"><a href="#__codelineno-20-24" id="__codelineno-20-24" name="__codelineno-20-24"></a>                <span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="o">*</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">y</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">cell</span> <span class="o">+</span> <span class="n">s</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">int</span><span class="p">))</span> <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">mean</span><span class="p">]</span>
+</span><span id="__span-20-25"><a href="#__codelineno-20-25" id="__codelineno-20-25" name="__codelineno-20-25"></a>            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">6</span><span class="p">:</span>
+</span><span id="__span-20-26"><a href="#__codelineno-20-26" id="__codelineno-20-26" name="__codelineno-20-26"></a>                <span class="k">break</span>
+</span><span id="__span-20-27"><a href="#__codelineno-20-27" id="__codelineno-20-27" name="__codelineno-20-27"></a>            <span class="n">idx</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">])</span>
+</span><span id="__span-20-28"><a href="#__codelineno-20-28" id="__codelineno-20-28" name="__codelineno-20-28"></a>            <span class="n">mean</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">mean</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">])</span>
+</span><span id="__span-20-29"><a href="#__codelineno-20-29" id="__codelineno-20-29" name="__codelineno-20-29"></a>            <span class="n">info</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">info</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">])</span>
+</span><span id="__span-20-30"><a href="#__codelineno-20-30" id="__codelineno-20-30" name="__codelineno-20-30"></a>            <span class="n">d</span> <span class="o">=</span> <span class="n">y</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span> <span class="o">-</span> <span class="n">mean</span>
+</span><span id="__span-20-31"><a href="#__codelineno-20-31" id="__codelineno-20-31" name="__codelineno-20-31"></a>            <span class="n">w</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"ni,nij,nj-&gt;n"</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">info</span><span class="p">,</span> <span class="n">d</span><span class="p">))</span>
+</span><span id="__span-20-32"><a href="#__codelineno-20-32" id="__codelineno-20-32" name="__codelineno-20-32"></a>            <span class="n">new</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">gauss_newton_step</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">p</span><span class="p">[</span><span class="n">idx</span><span class="p">],</span> <span class="n">mean</span><span class="p">,</span> <span class="n">w</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">info</span> <span class="o">+</span> <span class="mf">1e-9</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+</span><span id="__span-20-33"><a href="#__codelineno-20-33" id="__codelineno-20-33" name="__codelineno-20-33"></a>            <span class="n">step</span><span class="p">,</span> <span class="n">pose</span> <span class="o">=</span> <span class="n">new</span> <span class="o">-</span> <span class="n">pose</span><span class="p">,</span> <span class="n">new</span>
+</span><span id="__span-20-34"><a href="#__codelineno-20-34" id="__codelineno-20-34" name="__codelineno-20-34"></a>            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">step</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">tol</span><span class="p">:</span>
+</span><span id="__span-20-35"><a href="#__codelineno-20-35" id="__codelineno-20-35" name="__codelineno-20-35"></a>                <span class="k">break</span>
+</span><span id="__span-20-36"><a href="#__codelineno-20-36" id="__codelineno-20-36" name="__codelineno-20-36"></a>        <span class="k">return</span> <span class="n">pose</span><span class="p">,</span> <span class="n">it</span>
+</span><span id="__span-20-37"><a href="#__codelineno-20-37" id="__codelineno-20-37" name="__codelineno-20-37"></a>
+</span><span id="__span-20-38"><a href="#__codelineno-20-38" id="__codelineno-20-38" name="__codelineno-20-38"></a>
+</span><span id="__span-20-39"><a href="#__codelineno-20-39" id="__codelineno-20-39" name="__codelineno-20-39"></a><span class="k">def</span><span class="w"> </span><span class="nf">register_ndt</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">pose</span><span class="p">,</span> <span class="n">cells</span><span class="o">=</span><span class="p">(</span><span class="mf">2.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">)):</span>
+</span><span id="__span-20-40"><a href="#__codelineno-20-40" id="__codelineno-20-40" name="__codelineno-20-40"></a><span class="w">    </span><span class="sd">"""Coarse to fine: big cells pull from far away, small cells give the accuracy."""</span>
+</span><span id="__span-20-41"><a href="#__codelineno-20-41" id="__codelineno-20-41" name="__codelineno-20-41"></a>    <span class="n">total</span> <span class="o">=</span> <span class="mi">0</span>
+</span><span id="__span-20-42"><a href="#__codelineno-20-42" id="__codelineno-20-42" name="__codelineno-20-42"></a>    <span class="k">for</span> <span class="n">cell</span> <span class="ow">in</span> <span class="n">cells</span><span class="p">:</span>
+</span><span id="__span-20-43"><a href="#__codelineno-20-43" id="__codelineno-20-43" name="__codelineno-20-43"></a>        <span class="n">pose</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">Ndt</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">cell</span><span class="p">)</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">pose</span><span class="p">)</span>
+</span><span id="__span-20-44"><a href="#__codelineno-20-44" id="__codelineno-20-44" name="__codelineno-20-44"></a>        <span class="n">total</span> <span class="o">+=</span> <span class="n">n</span>
+</span><span id="__span-20-45"><a href="#__codelineno-20-45" id="__codelineno-20-45" name="__codelineno-20-45"></a>    <span class="k">return</span> <span class="n">pose</span><span class="p">,</span> <span class="n">total</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Độ phức tạp</strong> mỗi vòng lặp với <span class="arithmatex">\(N\)</span> điểm nguồn, <span class="arithmatex">\(M\)</span> điểm đích: ghép cặp vét cạn <span class="arithmatex">\(O(NM)\)</span>, k-d tree <span class="arithmatex">\(O(N\log M)\)</span>; NDT <span class="arithmatex">\(O(N)\)</span> vì chỉ tra ô.</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Giá trị</th>
+<th>Nếu tăng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_dist</code></td>
+<td>1.0 m</td>
+<td>Chịu được phỏng đoán xa hơn, nhưng nhận cả cặp sai</td>
+</tr>
+<tr>
+<td><code>k</code> (điểm tính pháp tuyến)</td>
+<td>6</td>
+<td>Pháp tuyến ít nhiễu, nhưng bo tròn góc tường</td>
+</tr>
+<tr>
+<td><code>cells</code> của NDT</td>
+<td>2 → 1 → 0.5 m</td>
+<td>Ô to: vùng hội tụ rộng. Ô nhỏ: chính xác</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-so">14.1.5. Ví dụ số</h2>
+<p><strong>Hai cặp điểm, tính tay.</strong> <span class="arithmatex">\(\mathbf p=(1,0),(0,1)\)</span> và <span class="arithmatex">\(\mathbf q=(1.366,0.700),(0,1.066)\)</span> m.</p>
+<ol>
+<li>Trọng tâm: <span class="arithmatex">\(\bar{\mathbf p}=(0.5,0.5)\)</span>, <span class="arithmatex">\(\bar{\mathbf q}=(0.683,0.883)\)</span>.</li>
+<li><span class="arithmatex">\(\mathbf a_1=(0.5,-0.5)\)</span>, <span class="arithmatex">\(\mathbf b_1=(0.683,-0.183)\)</span>; <span class="arithmatex">\(\mathbf a_2=-\mathbf a_1\)</span>, <span class="arithmatex">\(\mathbf b_2=-\mathbf b_1\)</span>.</li>
+<li><span class="arithmatex">\(A=2(0.3415+0.0915)=0.866\)</span>; <span class="arithmatex">\(B=2(-0.0915+0.3415)=0.500\)</span>.</li>
+<li><span class="arithmatex">\(\theta=\operatorname{atan2}(0.5,0.866)=30°\)</span>.</li>
+<li><span class="arithmatex">\(R\bar{\mathbf p}=(0.183,0.683)\)</span>, nên <span class="arithmatex">\(\mathbf t=(0.683-0.183,\ 0.883-0.683)=(0.5,0.2)\)</span> m.</li>
+</ol>
+<p><strong>Vì sao Point-to-Plane nhanh hơn.</strong> Điểm cách tường 3 cm, nhưng điểm bạn lệch 40 cm dọc tường, <span class="arithmatex">\(\mathbf n=(1,0)\)</span>, <span class="arithmatex">\(\mathbf d=(0.03,0.40)\)</span>. Point-to-Point phạt <span class="arithmatex">\(0.03^2+0.40^2=0.161\)</span>, 99 % là phần <strong>vô nghĩa</strong> dọc tường, nên nó kìm chuyển động trượt. Point-to-Plane phạt <span class="arithmatex">\(0.0009\)</span>.</p>
+<p><strong>Bốn phương pháp</strong>, phòng 6 m × 4 m của <a href="../../bai/tach-khung-lidar/#ky-hieu-frame-va-tham-so">mục 9.1.1</a>, 360 tia, nhiễu 15 mm, chuyển động thật <span class="arithmatex">\((0.30,-0.10)\)</span> m và 8°, bắt đầu từ 0:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Point</th>
+<th>Plane</th>
+<th>GICP</th>
+<th>NDT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Số vòng lặp</td>
+<td>28</td>
+<td>7</td>
+<td>6</td>
+<td>28 (cả 3 cỡ ô)</td>
+</tr>
+<tr>
+<td>Sai số</td>
+<td>4.3 mm, 0.10°</td>
+<td>2.1 mm, 0.04°</td>
+<td>2.3 mm, 0.05°</td>
+<td>2.4 mm, 0.05°</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Vùng hội tụ</strong>: tỉ lệ trong 16 lần bắt đầu lệch khác nhau mà kết thúc trong 5 cm và 1°:</p>
+<table>
+<thead>
+<tr>
+<th>Lệch ban đầu</th>
+<th>Point</th>
+<th>Plane</th>
+<th>GICP</th>
+<th>NDT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.5 m, 10°</td>
+<td>100 %</td>
+<td>100 %</td>
+<td>100 %</td>
+<td>100 %</td>
+</tr>
+<tr>
+<td>1.0 m, 10°</td>
+<td>100 %</td>
+<td>100 %</td>
+<td>100 %</td>
+<td>88 %</td>
+</tr>
+<tr>
+<td>1.5 m, 10°</td>
+<td>69 %</td>
+<td>69 %</td>
+<td>69 %</td>
+<td>69 %</td>
+</tr>
+<tr>
+<td>0.2 m, 30°</td>
+<td>100 %</td>
+<td>100 %</td>
+<td>100 %</td>
+<td>100 %</td>
+</tr>
+<tr>
+<td>0.2 m, 60°</td>
+<td>100 %</td>
+<td>100 %</td>
+<td>0 %</td>
+<td>0 %</td>
+</tr>
+<tr>
+<td>0.2 m, 75°</td>
+<td>62 %</td>
+<td>62 %</td>
+<td>6 %</td>
+<td>0 %</td>
+</tr>
+</tbody>
+</table>
+<p>Phòng nhỏ, trống, chữ nhật là trường hợp dễ. Nhà kho nhiều kệ giống nhau có vùng hội tụ hẹp hơn nhiều, cỡ nửa khoảng cách giữa hai kệ.</p>
+<p><strong>Hành lang.</strong> Xe đi 0.300 m dọc hành lang dài, Point-to-Plane trả lời <strong>0.010 m</strong>:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Trị riêng của <span class="arithmatex">\(H/N\)</span></th>
+<th>Kết quả</th>
+<th><span class="arithmatex">\(\sigma\)</span> tự báo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Phòng</td>
+<td>0.39, 0.61, 1.43</td>
+<td>0.301 m</td>
+<td>1.8 mm</td>
+</tr>
+<tr>
+<td>Hành lang</td>
+<td><strong>0.028</strong>, 0.97, 3.62</td>
+<td>0.010 m</td>
+<td>7.0 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Sai 290 mm mà tự báo 7 mm: <span class="arithmatex">\(\sigma^2H^{-1}\)</span> không phát hiện được suy biến, vì pháp tuyến nhiễu làm <span class="arithmatex">\(H\)</span> có vẻ có ràng buộc. Phải nhìn <strong>tỉ số</strong> trị riêng.</p>
+<h2 id="bay-hay-gap">14.1.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Không khử méo trước.</strong> Vòng quét méo do xe quay thì không phép dời cứng nào làm khít. Chạy <a href="../../bai/khu-meo/#deskew">de-skew</a> trước.</li>
+<li><strong>Bắt đầu từ 0 thay vì từ odometry.</strong> Quay nhanh 60° giữa hai lần so là ra ngoài vùng hội tụ của GICP và NDT.</li>
+<li><strong>Tin kết quả trong hành lang.</strong> Đặt ngưỡng trị riêng; dưới ngưỡng thì chỉ dùng hướng được ràng buộc, hướng còn lại lấy từ encoder.</li>
+<li><strong>Vật chuyển động.</strong> Người đi ngang tạo cặp sai. Giảm <code>max_dist</code> dần theo vòng lặp, hoặc dùng robust kernel (<a href="../../bai/dong-vong/">bài 14.5</a>).</li>
+<li><strong>Ghép vòng quét liên tiếp mãi mãi.</strong> Mỗi lần sai 2 mm, 1000 lần cộng lại thành trôi. Phải ghép với submap hoặc bản đồ.</li>
+</ul>
+<h2 id="tu-kiem-tra">14.1.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Robot đứng giữa một phòng tròn trống. H suy biến theo hướng nào?</summary>
+<p>Hướng xoay. Mọi pháp tuyến đi qua tâm nên <span class="arithmatex">\(\mathbf n\cdot\partial\mathbf d/\partial\theta=0\)</span>. Vị trí thì xác định tốt. Ngược với hành lang.</p>
+</details>
+<details>
+<summary>2. Vì sao NDT không cần tìm điểm gần nhất?</summary>
+<p>Đích được nén thành Gauss theo ô lưới. Với một điểm, chỉ số ô tính bằng phép chia và làm tròn, <span class="arithmatex">\(O(1)\)</span>. Đổi lại, hàm điểm nhảy ở biên ô, nên code dùng hai lưới lệch nhau nửa ô.</p>
+</details>
+<details>
+<summary>3. Point-to-Plane cho 2 vòng quét, tổng sai số bằng 0. Có chắc T đúng không?</summary>
+<p>Không. Trong hành lang, trượt dọc bất kỳ đoạn nào cũng cho tổng bằng 0. Tổng sai số nhỏ chỉ nói "khít", không nói "duy nhất".</p>
+</details>
+
