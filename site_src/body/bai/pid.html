@@ -1,0 +1,352 @@
+<h1>8.4. PID rời rạc và cách chọn hệ số</h1>
+<h2 id="bai-toan">8.4.1. Bài toán</h2>
+<h3 id="tai-sao-can_2">Tại sao cần</h3>
+<p>Đã có mô hình động cơ, sao không tính luôn duty rồi cấp? Vì mô hình đúng hôm nay, sai ngày mai. Duty 0.586 giữ 3.64 rad/s khi pin đầy. Pin tụt 20 % thì cùng duty đó chỉ còn 1.83 rad/s, tức mất một nửa tốc độ. Lên dốc, lên thảm, chở nặng cũng vậy.</p>
+<p>PID không cần biết vì sao chậm. Nó thấy chậm thì đẩy thêm.</p>
+<h3 id="hinh-dung_2">Hình dung</h3>
+<p>Lái ô tô, muốn giữ 50 km/h khi đường bắt đầu dốc:</p>
+<table>
+<thead>
+<tr>
+<th>Khâu</th>
+<th>Người lái nghĩ gì</th>
+<th>Nhìn vào</th>
+<th>Nếu quá tay</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>P</strong></td>
+<td>"Đang thiếu 10 km/h, đạp thêm"</td>
+<td>Sai số <strong>bây giờ</strong></td>
+<td>Rung, vọt lố</td>
+</tr>
+<tr>
+<td><strong>I</strong></td>
+<td>"Thiếu mãi 5 giây rồi, giữ ga sâu hơn"</td>
+<td>Sai số <strong>đã tích lại</strong></td>
+<td>Vọt lố, lâu ổn định</td>
+</tr>
+<tr>
+<td><strong>D</strong></td>
+<td>"Kim đang lao lên, nhả bớt ga"</td>
+<td>Sai số <strong>đang đổi nhanh cỡ nào</strong></td>
+<td>Giật theo nhiễu đo</td>
+</tr>
+</tbody>
+</table>
+<pre class="mermaid"><code>flowchart LR
+    R["ω* muốn"] --&gt; E["e = ω* − y"]
+    Y["y đo"] --&gt; E
+    E --&gt;|"bây giờ"| P["P = Kp · e"]
+    E --&gt;|"cộng dồn"| I["I = Ki · ∫e dt"]
+    Y --&gt;|"độ dốc"| D["D = −Kd · dy/dt"]
+    P --&gt; S(("+"))
+    I --&gt; S
+    D --&gt; S
+    S --&gt;|"duty"| M["Động cơ,&lt;br/&gt;encoder, lọc"]
+    M --&gt; Y2["y của&lt;br/&gt;chu kỳ sau"]</code></pre>
+<h3 id="vao-va-ra_2">Vào và ra</h3>
+<p>Tính duty <span class="arithmatex">\(u\)</span> từ <span class="arithmatex">\(\omega^*\)</span> và <span class="arithmatex">\(y\)</span> sao cho <span class="arithmatex">\(y\to\omega^*\)</span> dù tải thay đổi, đáp ứng nhanh, ít vọt lố và còn dự trữ ổn định.</p>
+<h2 id="mo-hinh-toan-va-dan-xuat">8.4.2. Mô hình toán và dẫn xuất</h2>
+<p><strong>Dạng rời rạc.</strong></p>
+<div class="arithmatex">\[
+u_k=K_pe_k+I_k+K_dD_k,\qquad I_k=I_{k-1}+K_iTe_k
+\]</div>
+<div class="arithmatex">\[
+D_k=D_{k-1}+\frac{T}{\tau_d+T}\left(-\frac{y_k-y_{k-1}}{T}-D_{k-1}\right)
+\]</div>
+<p>Tổng cộng dồn <span class="arithmatex">\(K_iTe\)</span> qua từng chu kỳ chính là tích phân viết cho máy tính. Quên nhân <span class="arithmatex">\(T\)</span> thì <span class="arithmatex">\(K_i\)</span> thật sự phụ thuộc tần số vòng lặp.</p>
+<p><span class="arithmatex">\(D\)</span> lấy đạo hàm của <span class="arithmatex">\(-y\)</span> thay vì của <span class="arithmatex">\(e\)</span>. Hai cách chỉ khác nhau khi <span class="arithmatex">\(\omega^*\)</span> thay đổi, và cách này không tạo xung lớn khi lệnh nhảy bậc. <span class="arithmatex">\(\tau_d\)</span> (s) là hằng số lọc của <span class="arithmatex">\(D\)</span>.</p>
+<p><strong>Sai số xác lập bằng 0.</strong> Nếu hệ ổn định và về trạng thái dừng thì <span class="arithmatex">\(I_k=I_{k-1}\)</span>, suy ra <span class="arithmatex">\(K_iTe=0\)</span>, tức <span class="arithmatex">\(e=0\)</span>, với mọi tải không đổi. Chỉ có <span class="arithmatex">\(P\)</span> thì cần <span class="arithmatex">\(e\ne0\)</span> để tạo duty.</p>
+<p><strong>Đặt cực.</strong> Bỏ qua trễ và ma sát (<span class="arithmatex">\(u_0\)</span> là nhiễu hằng, khâu <span class="arithmatex">\(I\)</span> tự bù), thay <span class="arithmatex">\(u=K_pe+K_i\int e\,dt\)</span> vào <span class="arithmatex">\(\tau\dot\omega+\omega=Ku\)</span>, với <span class="arithmatex">\(\omega^*\)</span> không đổi:</p>
+<ol>
+<li><span class="arithmatex">\(\tau\dot\omega+\omega=KK_pe+KK_i\int e\,dt\)</span>.</li>
+<li>Lấy đạo hàm hai vế để bỏ dấu tích phân. Vì <span class="arithmatex">\(\dot e=-\dot\omega\)</span>: <span class="arithmatex">\(\tau\ddot\omega+\dot\omega=-KK_p\dot\omega+KK_i(\omega^*-\omega)\)</span>. Mọi hằng số, kể cả ma sát <span class="arithmatex">\(u_0\)</span>, biến mất ở bước này.</li>
+<li>Gom về một vế: <span class="arithmatex">\(\tau\ddot\omega+(1+KK_p)\dot\omega+KK_i\,\omega=KK_i\,\omega^*\)</span>.</li>
+<li>Chia cho <span class="arithmatex">\(\tau\)</span> rồi so với dạng chuẩn của hệ bậc hai <span class="arithmatex">\(\ddot\omega+2\zeta\omega_n\dot\omega+\omega_n^2\omega\)</span>. Hệ số của <span class="arithmatex">\(\omega\)</span> cho <span class="arithmatex">\(\omega_n\)</span>, hệ số của <span class="arithmatex">\(\dot\omega\)</span> cho <span class="arithmatex">\(\zeta\)</span>.</li>
+</ol>
+<p>Trong đó <span class="arithmatex">\(\omega_n\)</span> là <strong>nhanh cỡ nào</strong>, còn <span class="arithmatex">\(\zeta\)</span> là <strong>có dao động không</strong>: <span class="arithmatex">\(\zeta=1\)</span> thì vào đích không vọt qua, <span class="arithmatex">\(\zeta\)</span> càng nhỏ thì lắc càng lâu. Viết gọn với <span class="arithmatex">\(s\)</span> thay cho phép lấy đạo hàm:</p>
+<div class="arithmatex">\[
+\tau s^2+(1+KK_p)s+KK_i=0
+\quad\Rightarrow\quad
+\omega_n=\sqrt{\frac{KK_i}{\tau}},\qquad
+\zeta=\frac{1+KK_p}{2\sqrt{KK_i\tau}}
+\]</div>
+<p>Giải ngược cho tần số riêng <span class="arithmatex">\(\omega_n\)</span> (rad/s) và hệ số tắt dần <span class="arithmatex">\(\zeta\)</span> mong muốn:</p>
+<div class="arithmatex">\[
+\boxed{K_p=\frac{2\zeta\omega_n\tau-1}{K},\qquad K_i=\frac{\omega_n^2\tau}{K}}
+\]</div>
+<p><span class="arithmatex">\(K_p&gt;0\)</span> đòi hỏi <span class="arithmatex">\(\omega_n&gt;\frac{1}{2\zeta\tau}\)</span>. Với <span class="arithmatex">\(\tau=80\)</span> ms và <span class="arithmatex">\(\zeta=1\)</span>, ngưỡng là 6.25 rad/s.</p>
+<p><strong>Giới hạn do trễ.</strong> Vòng kín có tổng trễ</p>
+<div class="arithmatex">\[
+T_d=\underbrace{\tfrac T2}_{\text{giữ duty}}+\underbrace{\tfrac T2}_{\text{lấy trung bình}}+\underbrace{T\tfrac{1-\alpha}{\alpha}}_{\text{EMA}}=10+10+20=40\ \text{ms}
+\]</div>
+<p>Trễ lấy đi khoảng <span class="arithmatex">\(\omega_nT_d\)</span> rad pha quanh tần số <span class="arithmatex">\(\omega_n\)</span>. Công thức đặt cực chỉ đáng tin khi <span class="arithmatex">\(\omega_nT_d\)</span> nhỏ, khoảng 0.4 trở xuống theo bảng ở mục 8.4.6.</p>
+<p><strong>Kiểm tra bằng mô hình rời rạc đầy đủ.</strong> Với <span class="arithmatex">\(a=e^{-T/\tau}\)</span>, <span class="arithmatex">\(m_1=\frac{\tau(1-a)}{T}\)</span>, <span class="arithmatex">\(v\)</span> là duty trừ phần hằng, một chu kỳ cho</p>
+<div class="arithmatex">\[
+\omega_{k+1}=a\,\omega_k+K(1-a)v_k,\qquad
+\bar\omega_{k+1}=m_1\omega_k+K(1-m_1)v_k
+\]</div>
+<div class="arithmatex">\[
+y_{k+1}=(1-\alpha)y_k+\alpha\bar\omega_{k+1},\qquad
+I_{k+1}=I_k-K_iTy_{k+1},\qquad v_k=I_k-K_py_k
+\]</div>
+<p>(<span class="arithmatex">\(\omega^*=0\)</span> khi xét ổn định.) Đây là hệ tuyến tính bậc 3 theo <span class="arithmatex">\((\omega,y,I)\)</span>. Hệ ổn định khi mọi trị riêng có <span class="arithmatex">\(|z|&lt;1\)</span>. Hàm <code>loop_poles</code> trong script tính các trị riêng này.</p>
+<h2 id="ma-gia">8.4.3. Mã giả</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-5-1"><a href="#__codelineno-5-1" id="__codelineno-5-1" name="__codelineno-5-1"></a>function PID(target, y, ff, lo, hi):
+</span><span id="__span-5-2"><a href="#__codelineno-5-2" id="__codelineno-5-2" name="__codelineno-5-2"></a>    e &lt;- target - y
+</span><span id="__span-5-3"><a href="#__codelineno-5-3" id="__codelineno-5-3" name="__codelineno-5-3"></a>    D &lt;- LOW_PASS( -(y - y_prev)/T );  y_prev &lt;- y
+</span><span id="__span-5-4"><a href="#__codelineno-5-4" id="__codelineno-5-4" name="__codelineno-5-4"></a>    base &lt;- ff + Kp*e + Kd*D
+</span><span id="__span-5-5"><a href="#__codelineno-5-5" id="__codelineno-5-5" name="__codelineno-5-5"></a>    I_new &lt;- CLAMP(I + Ki*e*T, -I_max, I_max)
+</span><span id="__span-5-6"><a href="#__codelineno-5-6" id="__codelineno-5-6" name="__codelineno-5-6"></a>    if base + I_new &gt; hi and e &gt; 0:  I_new &lt;- max(I, min(I_new, hi - base))
+</span><span id="__span-5-7"><a href="#__codelineno-5-7" id="__codelineno-5-7" name="__codelineno-5-7"></a>    if base + I_new &lt; lo and e &lt; 0:  I_new &lt;- min(I, max(I_new, lo - base))
+</span><span id="__span-5-8"><a href="#__codelineno-5-8" id="__codelineno-5-8" name="__codelineno-5-8"></a>    I &lt;- I_new
+</span><span id="__span-5-9"><a href="#__codelineno-5-9" id="__codelineno-5-9" name="__codelineno-5-9"></a>    return CLAMP(base + I, lo, hi)
+</span></code></pre></div>
+<p>Hai dòng <code>if</code> là chống windup, giải thích ở <a href="../../bai/feedforward-windup/#windup">mục 8.5.1</a>. Bài này dùng <code>ff = 0</code>, <code>lo = -1</code>, <code>hi = 1</code>.</p>
+<h2 id="code-chay-duoc">8.4.4. Code chạy được</h2>
+<div class="language-python highlight"><span class="filename">docs/scripts/wheel_pid.py</span>
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">Pid</span><span class="p">:</span>
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a><span class="w">    </span><span class="sd">"""Discrete PID: derivative on the measurement, conditional integration.</span>
+</span><span id="__span-6-3"><a href="#__codelineno-6-3" id="__codelineno-6-3" name="__codelineno-6-3"></a>
+</span><span id="__span-6-4"><a href="#__codelineno-6-4" id="__codelineno-6-4" name="__codelineno-6-4"></a><span class="sd">    With ff = 0 and limits -1, 1 this is PidController::update of repo A.</span>
+</span><span id="__span-6-5"><a href="#__codelineno-6-5" id="__codelineno-6-5" name="__codelineno-6-5"></a><span class="sd">    """</span>
+</span><span id="__span-6-6"><a href="#__codelineno-6-6" id="__codelineno-6-6" name="__codelineno-6-6"></a>
+</span><span id="__span-6-7"><a href="#__codelineno-6-7" id="__codelineno-6-7" name="__codelineno-6-7"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">kp</span><span class="o">=</span><span class="n">KP</span><span class="p">,</span> <span class="n">ki</span><span class="o">=</span><span class="n">KI</span><span class="p">,</span> <span class="n">kd</span><span class="o">=</span><span class="n">KD</span><span class="p">,</span> <span class="n">i_max</span><span class="o">=</span><span class="n">I_MAX</span><span class="p">,</span> <span class="n">d_tau</span><span class="o">=</span><span class="mf">0.02</span><span class="p">):</span>
+</span><span id="__span-6-8"><a href="#__codelineno-6-8" id="__codelineno-6-8" name="__codelineno-6-8"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">kp</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">ki</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">kd</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">i_max</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">d_tau</span> <span class="o">=</span> <span class="n">kp</span><span class="p">,</span> <span class="n">ki</span><span class="p">,</span> <span class="n">kd</span><span class="p">,</span> <span class="n">i_max</span><span class="p">,</span> <span class="n">d_tau</span>
+</span><span id="__span-6-9"><a href="#__codelineno-6-9" id="__codelineno-6-9" name="__codelineno-6-9"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">reset</span><span class="p">()</span>
+</span><span id="__span-6-10"><a href="#__codelineno-6-10" id="__codelineno-6-10" name="__codelineno-6-10"></a>
+</span><span id="__span-6-11"><a href="#__codelineno-6-11" id="__codelineno-6-11" name="__codelineno-6-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">reset</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-6-12"><a href="#__codelineno-6-12" id="__codelineno-6-12" name="__codelineno-6-12"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">i</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">prev</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="kc">None</span>
+</span><span id="__span-6-13"><a href="#__codelineno-6-13" id="__codelineno-6-13" name="__codelineno-6-13"></a>
+</span><span id="__span-6-14"><a href="#__codelineno-6-14" id="__codelineno-6-14" name="__codelineno-6-14"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">ff</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">lo</span><span class="o">=-</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">hi</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-6-15"><a href="#__codelineno-6-15" id="__codelineno-6-15" name="__codelineno-6-15"></a><span class="w">        </span><span class="sd">"""target, meas [rad/s] -&gt; duty. ff is added inside, so lo and hi bound the real duty."""</span>
+</span><span id="__span-6-16"><a href="#__codelineno-6-16" id="__codelineno-6-16" name="__codelineno-6-16"></a>        <span class="n">e</span> <span class="o">=</span> <span class="n">target</span> <span class="o">-</span> <span class="n">meas</span>
+</span><span id="__span-6-17"><a href="#__codelineno-6-17" id="__codelineno-6-17" name="__codelineno-6-17"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">prev</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-6-18"><a href="#__codelineno-6-18" id="__codelineno-6-18" name="__codelineno-6-18"></a>            <span class="n">d_raw</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="n">meas</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">prev</span><span class="p">)</span> <span class="o">/</span> <span class="n">dt</span>
+</span><span id="__span-6-19"><a href="#__codelineno-6-19" id="__codelineno-6-19" name="__codelineno-6-19"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">d</span> <span class="o">+=</span> <span class="n">dt</span> <span class="o">/</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">d_tau</span> <span class="o">+</span> <span class="n">dt</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">d_raw</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span><span class="p">)</span>
+</span><span id="__span-6-20"><a href="#__codelineno-6-20" id="__codelineno-6-20" name="__codelineno-6-20"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">prev</span> <span class="o">=</span> <span class="n">meas</span>
+</span><span id="__span-6-21"><a href="#__codelineno-6-21" id="__codelineno-6-21" name="__codelineno-6-21"></a>
+</span><span id="__span-6-22"><a href="#__codelineno-6-22" id="__codelineno-6-22" name="__codelineno-6-22"></a>        <span class="n">base</span> <span class="o">=</span> <span class="n">ff</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">kp</span> <span class="o">*</span> <span class="n">e</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">kd</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">d</span>
+</span><span id="__span-6-23"><a href="#__codelineno-6-23" id="__codelineno-6-23" name="__codelineno-6-23"></a>        <span class="n">i</span> <span class="o">=</span> <span class="n">clamp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">i</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">ki</span> <span class="o">*</span> <span class="n">e</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">i_max</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">i_max</span><span class="p">)</span>
+</span><span id="__span-6-24"><a href="#__codelineno-6-24" id="__codelineno-6-24" name="__codelineno-6-24"></a>        <span class="k">if</span> <span class="n">base</span> <span class="o">+</span> <span class="n">i</span> <span class="o">&gt;</span> <span class="n">hi</span> <span class="ow">and</span> <span class="n">e</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-6-25"><a href="#__codelineno-6-25" id="__codelineno-6-25" name="__codelineno-6-25"></a>            <span class="n">i</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">i</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">hi</span> <span class="o">-</span> <span class="n">base</span><span class="p">))</span>     <span class="c1"># integrate up to the limit, never past it</span>
+</span><span id="__span-6-26"><a href="#__codelineno-6-26" id="__codelineno-6-26" name="__codelineno-6-26"></a>        <span class="k">elif</span> <span class="n">base</span> <span class="o">+</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">lo</span> <span class="ow">and</span> <span class="n">e</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-6-27"><a href="#__codelineno-6-27" id="__codelineno-6-27" name="__codelineno-6-27"></a>            <span class="n">i</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">i</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">lo</span> <span class="o">-</span> <span class="n">base</span><span class="p">))</span>
+</span><span id="__span-6-28"><a href="#__codelineno-6-28" id="__codelineno-6-28" name="__codelineno-6-28"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">i</span> <span class="o">=</span> <span class="n">i</span>
+</span><span id="__span-6-29"><a href="#__codelineno-6-29" id="__codelineno-6-29" name="__codelineno-6-29"></a>        <span class="k">return</span> <span class="n">clamp</span><span class="p">(</span><span class="n">base</span> <span class="o">+</span> <span class="n">i</span><span class="p">,</span> <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Bản gốc C++: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_pid.cpp:32-64</code>. Khi <code>ff = 0</code>, code của sách cho cùng kết quả: lệch dưới <span class="arithmatex">\(2\cdot10^{-5}\)</span> qua 4000 bước ngẫu nhiên, trong đó bản gốc dùng <code>float</code>.</p>
+<h2 id="phan-tich">8.4.5. Phân tích</h2>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span> thời gian và bộ nhớ.</li>
+<li><strong>Quy trình chỉnh</strong>:<ol>
+<li>Nhận dạng <span class="arithmatex">\(K\)</span>, <span class="arithmatex">\(\tau\)</span> (<a href="../../bai/nhan-dang-dong-co/#identify">mục 8.2.2</a>).</li>
+<li>Chọn <span class="arithmatex">\(\zeta=1\)</span> và <span class="arithmatex">\(\omega_n\approx0.4/T_d\)</span>, tính <span class="arithmatex">\(K_p\)</span>, <span class="arithmatex">\(K_i\)</span>.</li>
+<li>Kiểm tra <span class="arithmatex">\(|z|&lt;1\)</span> với <span class="arithmatex">\(K\)</span> lớn hơn 2 lần, rồi mới thử trên robot.</li>
+</ol>
+</li>
+<li><strong>Vì sao <span class="arithmatex">\(K_d=0\)</span> là hợp lý</strong>: vòng <span class="arithmatex">\(PI\)</span> với động cơ bậc 1 đã đặt được cả hai cực. <span class="arithmatex">\(D\)</span> chỉ khuếch đại lượng tử hóa: với <span class="arithmatex">\(K_d=0.002\)</span>, một cạnh thừa làm duty nhảy <span class="arithmatex">\(K_d\cdot\alpha\frac{q}{T}\cdot\frac{T}{\tau_d+T}=0.02\)</span>.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Tăng <span class="arithmatex">\(K_i\)</span> để hết trễ bám</strong>: vượt ngưỡng thì dao động. Trong mô hình này, <span class="arithmatex">\(K_i\)</span> của repo A tăng được 7.8 lần trước khi mất ổn định.</li>
+<li><strong>Lọc mạnh hơn</strong> (<span class="arithmatex">\(\alpha\)</span> nhỏ) tăng <span class="arithmatex">\(T_d\)</span> và làm giảm dự trữ ổn định, dù số đo trông mượt hơn.</li>
+<li><strong>Lệnh vượt khả năng động cơ</strong>: không hệ số nào bù được. Theo mô hình trong cấu hình repo A, duty 1 chỉ cho 10 rad/s (0.55 m/s), trong khi <code>MAX_WHEEL_SPEED_RAD_S</code> là 15 (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:22</code>) và lệnh <span class="arithmatex">\((0.40,\ 3.0)\)</span> cần 13.35 rad/s. README của firmware khuyên đặt khoảng 80 % tốc độ tối đa thực đo (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/README.md:290</code>), tức 8 rad/s nếu con số 10 là đúng. Khi đó bộ giới hạn giữ độ cong ở chương 7 mới có tác dụng.</li>
+</ul>
+</li>
+</ul>
+<h2 id="vi-du-tinh-so">8.4.6. Ví dụ tính số</h2>
+<p><strong>Một bước tính tay</strong>, repo A, <span class="arithmatex">\(\omega^*=3.6364\)</span>, <span class="arithmatex">\(y=3.0\)</span>, <span class="arithmatex">\(I=0\)</span>:</p>
+<div class="arithmatex">\[
+e=0.6364,\quad P=0.05e=0.0318,\quad \Delta I=0.60\,e\cdot0.02=0.0076,\quad u=0.0395
+\]</div>
+<p><strong>Trích 12 chu kỳ đầu khi khởi động</strong>, chỉ PID, bánh đứng yên, <span class="arithmatex">\(\omega^*=3.6364\)</span> (chạy bằng động cơ giả lập của chương):</p>
+<table>
+<thead>
+<tr>
+<th>Chu kỳ</th>
+<th><span class="arithmatex">\(y\)</span></th>
+<th><span class="arithmatex">\(e\)</span></th>
+<th><span class="arithmatex">\(P\)</span></th>
+<th><span class="arithmatex">\(I\)</span></th>
+<th>Duty</th>
+<th>Bánh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>0</td>
+<td>3.636</td>
+<td>0.182</td>
+<td>0.044</td>
+<td>0.225</td>
+<td>đứng yên</td>
+</tr>
+<tr>
+<td>1</td>
+<td>0</td>
+<td>3.636</td>
+<td>0.182</td>
+<td>0.087</td>
+<td>0.269</td>
+<td>đứng yên</td>
+</tr>
+<tr>
+<td>2</td>
+<td>0</td>
+<td>3.636</td>
+<td>0.182</td>
+<td>0.131</td>
+<td>0.313</td>
+<td>đứng yên</td>
+</tr>
+<tr>
+<td>3</td>
+<td>0</td>
+<td>3.636</td>
+<td>0.182</td>
+<td>0.175</td>
+<td>0.356</td>
+<td>bắt đầu nhúc nhích</td>
+</tr>
+<tr>
+<td>7</td>
+<td>0.393</td>
+<td>3.244</td>
+<td>0.162</td>
+<td>0.344</td>
+<td>0.507</td>
+<td>0.83 rad/s</td>
+</tr>
+<tr>
+<td>11</td>
+<td>1.841</td>
+<td>1.796</td>
+<td>0.090</td>
+<td>0.461</td>
+<td>0.551</td>
+<td>2.14 rad/s</td>
+</tr>
+</tbody>
+</table>
+<p><span class="arithmatex">\(P\)</span> đứng yên ở 0.182, không đủ thắng ma sát 0.35. <span class="arithmatex">\(I\)</span> mỗi chu kỳ thêm <span class="arithmatex">\(0.60\cdot3.636\cdot0.02=0.0436\)</span> nên phải đợi tới chu kỳ 3 tổng mới vượt 0.35. Xe "ì" 60 ms rồi mới đi. Mục 8.5.1 xóa khoảng ì này bằng feedforward.</p>
+<p><strong>Kiểm tra hệ số của repo A</strong>: <span class="arithmatex">\(\omega_n=\sqrt{\frac{15.385\cdot0.60}{0.08}}=10.74\)</span> rad/s, <span class="arithmatex">\(\zeta=\frac{1+15.385\cdot0.05}{2\sqrt{15.385\cdot0.60\cdot0.08}}=1.029\)</span>, tức gần tới hạn. Cực rời rạc: <span class="arithmatex">\(0.842\)</span> và <span class="arithmatex">\(0.691\pm0.183i\)</span>. Cực chậm nhất ứng với hằng số thời gian 116 ms, khớp với mục tiêu "bám trong khoảng 0.3 s" mà tác giả nêu (<code>_references/esp32-4wd-amr-ros2-humble/README.md:475-476</code>). Dự trữ ổn định: <span class="arithmatex">\(K_p\)</span> được phép tăng 14.6 lần, hoặc <span class="arithmatex">\(K\)</span> của động cơ tăng 10.3 lần.</p>
+<p><strong>Đẩy nhanh hơn thì sao?</strong> Đặt cực với <span class="arithmatex">\(\zeta=1\)</span>, chỉ dùng PI, bước <span class="arithmatex">\(0\to3.636\)</span> rad/s:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\omega_n\)</span></th>
+<th><span class="arithmatex">\(\omega_nT_d\)</span></th>
+<th><span class="arithmatex">\(K_p\)</span></th>
+<th><span class="arithmatex">\(K_i\)</span></th>
+<th><span class="arithmatex">\(\zeta\)</span> thật (cực rời rạc)</th>
+<th>Vọt lố</th>
+<th>Vào hẳn ±5 %</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8</td>
+<td>0.32</td>
+<td>0.0182</td>
+<td>0.333</td>
+<td>0.93</td>
+<td>0 %</td>
+<td>0.70 s</td>
+</tr>
+<tr>
+<td>10</td>
+<td>0.40</td>
+<td>0.0390</td>
+<td>0.520</td>
+<td>0.90</td>
+<td>1 %</td>
+<td>0.46 s</td>
+</tr>
+<tr>
+<td>15</td>
+<td>0.60</td>
+<td>0.0910</td>
+<td>1.170</td>
+<td>0.53</td>
+<td>3 %</td>
+<td>0.24 s</td>
+</tr>
+<tr>
+<td>20</td>
+<td>0.80</td>
+<td>0.1430</td>
+<td>2.080</td>
+<td>0.34</td>
+<td>10 %</td>
+<td>1.10 s</td>
+</tr>
+<tr>
+<td>30</td>
+<td>1.20</td>
+<td>0.2470</td>
+<td>4.680</td>
+<td>0.12</td>
+<td>30 %</td>
+<td>không vào trong 3 s</td>
+</tr>
+</tbody>
+</table>
+<p>Ở <span class="arithmatex">\(\omega_n=20\)</span>, nhiễu lượng tử còn đẩy tốc độ ra khỏi dải ±5 % sau hơn 1 s; ở <span class="arithmatex">\(\omega_n=30\)</span> thì dao động không tắt trong 3 s mô phỏng. Muốn nhanh hơn thì phải giảm trễ trước, ví dụ dùng cách đo ở <a href="../../bai/do-toc-do/">bài 8.3</a>.</p>
+<h2 id="bay-hay-gap">8.4.7. Bẫy hay gặp</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vừa bật là bánh lao hết tốc</td>
+<td>Dấu tốc độ đo ngược với dấu duty: càng nhanh, PID càng tưởng là chậm</td>
+<td>Đảo cờ encoder hoặc động cơ. Repo A có bộ phát hiện bánh quay ngược duty (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:207</code>), nhưng nó chỉ có ích khi đọc đủ hai kênh, vì encoder một kênh lấy dấu từ lệnh</td>
+</tr>
+<tr>
+<td>Chép hệ số từ bài khác về thì không chạy</td>
+<td><span class="arithmatex">\(K_p\)</span> có đơn vị. Bài dùng PWM 0–255 cho <span class="arithmatex">\(K_p\)</span> lớn gấp 255 lần bài dùng duty 0–1</td>
+<td>Quy đổi đơn vị trước khi so</td>
+</tr>
+<tr>
+<td>Đổi tần số vòng lặp thì phải chỉnh lại <span class="arithmatex">\(K_i\)</span></td>
+<td>Code cộng <code>Ki*e</code> mà quên nhân <span class="arithmatex">\(T\)</span></td>
+<td>Nhân <span class="arithmatex">\(T\)</span> đo được</td>
+</tr>
+<tr>
+<td>Đứng yên mà duty vẫn khác 0</td>
+<td><span class="arithmatex">\(I\)</span> giữ giá trị cũ</td>
+<td>Xóa PID khi lệnh bằng 0</td>
+</tr>
+<tr>
+<td>Chỉnh mãi không xong</td>
+<td>Đổi cả ba hệ số cùng lúc</td>
+<td>Theo quy trình ở mục 8.4.5, mỗi lần một thứ, ghi lại đồ thị</td>
+</tr>
+</tbody>
+</table>
+<h2 id="tu-kiem-tra">8.4.8. Tự kiểm tra</h2>
+<details>
+<summary>1. Bỏ khâu I, chỉ dùng Kp = 0.05 với ω* = 3.636. Bánh của repo A chạy nhanh bao nhiêu?</summary>
+<p>Đứng yên. Lúc nghỉ <span class="arithmatex">\(u=0.05\cdot3.636=0.182\)</span>, nhỏ hơn <span class="arithmatex">\(u_0=0.35\)</span>, và sai số không đổi nên duty không bao giờ tăng. Khâu <span class="arithmatex">\(I\)</span> là thứ duy nhất ở đây làm bánh nhúc nhích.</p>
+</details>
+<details>
+<summary>2. Tính Kp, Ki cho ωₙ = 9 rad/s, ζ = 1. Đã nên thử ngay trên xe chưa?</summary>
+<p><span class="arithmatex">\(K_p=\frac{2\cdot9\cdot0.08-1}{15.385}=0.0286\)</span>, <span class="arithmatex">\(K_i=\frac{81\cdot0.08}{15.385}=0.421\)</span>. <span class="arithmatex">\(\omega_nT_d=0.36\)</span>, dưới 0.4 nên công thức còn tin được. Vẫn phải kiểm tra bằng <code>loop_poles</code> với <span class="arithmatex">\(K\)</span> lớn gấp đôi trước.</p>
+</details>
+<details>
+<summary>3. Giữ Kp, tăng Ki lên 4 lần. ωₙ và ζ đổi thế nào?</summary>
+<p><span class="arithmatex">\(\omega_n=\sqrt{KK_i/\tau}\)</span> gấp đôi, <span class="arithmatex">\(\zeta\)</span> còn một nửa. Hệ nhanh hơn nhưng dao động hơn. Muốn nhanh mà không lắc thì phải tăng cả <span class="arithmatex">\(K_p\)</span>.</p>
+</details>
+<details>
+<summary>4. Lệnh nhảy từ 0 lên 3.6 rad/s. Nếu D lấy đạo hàm của e thay vì của −y thì chuyện gì xảy ra?</summary>
+<p><span class="arithmatex">\(e\)</span> nhảy 3.6 rad/s trong 20 ms, tức "tốc độ đổi" 180 rad/s². <span class="arithmatex">\(D\)</span> sinh ra một xung duty dù bánh chưa kịp làm gì: với <span class="arithmatex">\(K_d=0.002\)</span>, xung đó là 0.36 trước khi lọc. <span class="arithmatex">\(y\)</span> thì không nhảy, nên <span class="arithmatex">\(D\)</span> trên <span class="arithmatex">\(-y\)</span> không có xung đó.</p>
+</details>
+

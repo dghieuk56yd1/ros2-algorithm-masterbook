@@ -1,0 +1,171 @@
+<h1>3.3. Logic tách khỏi ROS: cổng an toàn</h1>
+<h2 id="tai-sao-can">3.3.1. Tại sao cần</h2>
+<p>Xe phải dừng <strong>trước</strong> vật cản, không phải khi đã chạm. Câu hỏi có số cụ thể: còn cách 0.55 m thì được chạy nhanh tối đa bao nhiêu? Trả lời sai thì hỏng xe, nên phần này phải test được mà không cần robot, không cần cả ROS.</p>
+<h2 id="hinh-dung">3.3.2. Hình dung</h2>
+<p>Nhìn từ trên xuống, trước mặt xe có một <strong>hành lang</strong> rộng bằng thân xe. Chỉ vật nằm trong hành lang mới đáng lo. Bức tường bên hông thì không.</p>
+<pre class="mermaid"><code>flowchart LR
+    S["LaserScan"] --&gt;|"clearance"| D["khoảng trống d"]
+    D --&gt;|"speed_limit"| V["tốc độ trần"]
+    C["lệnh v, w"] --&gt; L["limit_twist"]
+    V --&gt; L --&gt; O["lệnh ra"]</code></pre>
+<p>Ba hộp này là ba <strong>hàm thuần</strong>: cùng đầu vào thì cùng đầu ra, không đụng tới ROS. Node chỉ làm việc nối dây. Repo A cũng tách như vậy: <code>select_stamp_ns</code> và <code>scan_to_msg</code> nằm ngoài class (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/amr_lidar_bridge/bridge_node.py:27,50</code>), nhờ đó test được không cần socket.</p>
+<h2 id="giai-phau">3.3.3. Giải phẫu</h2>
+<p><strong>Bước 1: từ tia quét ra khoảng trống.</strong> Tia thứ <span class="arithmatex">\(i\)</span> có góc <span class="arithmatex">\(\alpha_i\)</span> và độ dài <span class="arithmatex">\(r_i\)</span>, trong frame <code>laser_frame</code> (<span class="arithmatex">\(x\)</span> hướng trước, <span class="arithmatex">\(y\)</span> sang trái):</p>
+<div class="arithmatex">\[
+\alpha_i=\alpha_{min}+i\,\Delta\alpha,\qquad x_i=r_i\cos\alpha_i,\qquad y_i=r_i\sin\alpha_i
+\]</div>
+<div class="arithmatex">\[
+d=\min\{\,x_i \;:\; x_i&gt;0,\ |y_i|\le h\,\}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(\alpha_{min}\)</span>, <span class="arithmatex">\(\Delta\alpha\)</span> (rad): <code>angle_min</code>, <code>angle_increment</code> trong message.</li>
+<li><span class="arithmatex">\(h\)</span> (m): nửa bề rộng hành lang, tham số <code>half_width</code>.</li>
+<li><span class="arithmatex">\(d\)</span> (m): khoảng cách theo phương thẳng tới vật gần nhất trong hành lang. Không có vật nào thì <span class="arithmatex">\(d=\infty\)</span>.</li>
+</ul>
+<p><strong>Bước 2: từ khoảng trống ra tốc độ trần.</strong> Xe đang chạy <span class="arithmatex">\(v\)</span>. Từ lúc vật cản xuất hiện:</p>
+<ol>
+<li>Trong <span class="arithmatex">\(t_r\)</span> giây đầu xe chưa kịp phản ứng, vẫn chạy đều: đi thêm <span class="arithmatex">\(v\,t_r\)</span>.</li>
+<li>Sau đó phanh với gia tốc <span class="arithmatex">\(a\)</span> tới khi dừng. Quãng phanh là <span class="arithmatex">\(v^2/(2a)\)</span>, vì <span class="arithmatex">\(v^2=2as\)</span>.</li>
+<li>Tổng hai đoạn phải nằm gọn trong phần trống, chừa lại khoảng <span class="arithmatex">\(m\)</span>:</li>
+</ol>
+<div class="arithmatex">\[
+v\,t_r+\frac{v^2}{2a}\le d-m
+\]</div>
+<p>Đặt <span class="arithmatex">\(s=d-m\)</span> và nhân hai vế với <span class="arithmatex">\(2a\)</span>: <span class="arithmatex">\(v^2+2a\,t_r\,v-2a\,s\le0\)</span>. Đây là bất phương trình bậc hai theo <span class="arithmatex">\(v\)</span>; nghiệm không âm lớn nhất là</p>
+<div class="arithmatex">\[
+\boxed{v_{max}=\sqrt{(a\,t_r)^2+2a\,s}-a\,t_r},\qquad s=d-m&gt;0
+\]</div>
+<p>Khi <span class="arithmatex">\(s\le0\)</span> thì <span class="arithmatex">\(v_{max}=0\)</span>.</p>
+<table>
+<thead>
+<tr>
+<th>Ký hiệu</th>
+<th>Đơn vị</th>
+<th>Lấy từ đâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(m\)</span></td>
+<td>m</td>
+<td><code>margin</code>, đo từ <strong>LiDAR</strong> chứ không từ mũi xe</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(a\)</span></td>
+<td>m/s²</td>
+<td><code>decel</code>. Phải đo trên xe thật; giá trị trong trang là giả định</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(t_r\)</span></td>
+<td>s</td>
+<td><code>reaction</code> cộng <strong>tuổi của vòng quét</strong> đang dùng</td>
+</tr>
+</tbody>
+</table>
+<p><code>reaction</code> gộp những trễ mà node không tự thấy: tia đầu của một vòng quét đã cũ tới 0.2 s khi vòng đó được phát (LiDAR 5 Hz), chu kỳ timer 0.05 s, và khoảng 0.1 s để động cơ đáp ứng (giả định). Cộng lại 0.35 s. Phần chờ giữa hai vòng quét thì node đo được bằng <code>now - scan_time</code>, nên cộng thẳng vào: <strong>tin càng cũ, xe càng phải chậm</strong>.</p>
+<p><strong>Bước 3: giảm tốc mà không đổi đường đi.</strong> Xe đi theo cung có bán kính <span class="arithmatex">\(R=v/\omega\)</span>. Nhân cả <span class="arithmatex">\(v\)</span> và <span class="arithmatex">\(\omega\)</span> với cùng một hệ số thì <span class="arithmatex">\(R\)</span> giữ nguyên, xe chỉ đi chậm lại trên đúng cung đó. Vì sao <span class="arithmatex">\(R=v/\omega\)</span>: xem <a href="../../bai/dong-hoc-vi-sai/#dong-hoc-vi-sai-va-gioi-han-toc-do-banh">mục 7.1.2</a>.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/gate_logic.py</span>
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">clearance</span><span class="p">(</span><span class="n">ranges</span><span class="p">,</span> <span class="n">angle_min</span><span class="p">,</span> <span class="n">angle_increment</span><span class="p">,</span> <span class="n">range_min</span><span class="p">,</span> <span class="n">range_max</span><span class="p">,</span> <span class="n">half_width</span><span class="p">):</span>
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a><span class="w">    </span><span class="sd">"""Forward distance x [m] to the nearest return inside the corridor |y| &lt;= half_width.</span>
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a>
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a><span class="sd">    REP 117: +inf is "nothing there", nan is "failed", -inf is "too close to measure".</span>
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a><span class="sd">    Anything shorter than range_min in the front half counts as contact, 0 m: when unsure, stop.</span>
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a><span class="sd">    """</span>
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a>    <span class="n">nearest</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span>
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a>    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">ranges</span><span class="p">):</span>
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a>        <span class="n">angle</span> <span class="o">=</span> <span class="n">angle_min</span> <span class="o">+</span> <span class="n">i</span> <span class="o">*</span> <span class="n">angle_increment</span>
+</span><span id="__span-10-10"><a href="#__codelineno-10-10" id="__codelineno-10-10" name="__codelineno-10-10"></a>        <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="ow">or</span> <span class="n">r</span> <span class="o">&gt;</span> <span class="n">range_max</span> <span class="ow">or</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">angle</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-10-11"><a href="#__codelineno-10-11" id="__codelineno-10-11" name="__codelineno-10-11"></a>            <span class="k">continue</span>
+</span><span id="__span-10-12"><a href="#__codelineno-10-12" id="__codelineno-10-12" name="__codelineno-10-12"></a>        <span class="k">if</span> <span class="n">r</span> <span class="o">&lt;</span> <span class="n">range_min</span><span class="p">:</span>
+</span><span id="__span-10-13"><a href="#__codelineno-10-13" id="__codelineno-10-13" name="__codelineno-10-13"></a>            <span class="k">return</span> <span class="mf">0.0</span>
+</span><span id="__span-10-14"><a href="#__codelineno-10-14" id="__codelineno-10-14" name="__codelineno-10-14"></a>        <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="n">r</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">angle</span><span class="p">),</span> <span class="n">r</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">angle</span><span class="p">)</span>
+</span><span id="__span-10-15"><a href="#__codelineno-10-15" id="__codelineno-10-15" name="__codelineno-10-15"></a>        <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">y</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">half_width</span><span class="p">:</span>
+</span><span id="__span-10-16"><a href="#__codelineno-10-16" id="__codelineno-10-16" name="__codelineno-10-16"></a>            <span class="n">nearest</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">nearest</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+</span><span id="__span-10-17"><a href="#__codelineno-10-17" id="__codelineno-10-17" name="__codelineno-10-17"></a>    <span class="k">return</span> <span class="n">nearest</span>
+</span><span id="__span-10-18"><a href="#__codelineno-10-18" id="__codelineno-10-18" name="__codelineno-10-18"></a>
+</span><span id="__span-10-19"><a href="#__codelineno-10-19" id="__codelineno-10-19" name="__codelineno-10-19"></a>
+</span><span id="__span-10-20"><a href="#__codelineno-10-20" id="__codelineno-10-20" name="__codelineno-10-20"></a><span class="k">def</span><span class="w"> </span><span class="nf">speed_limit</span><span class="p">(</span><span class="n">distance</span><span class="p">,</span> <span class="n">margin</span><span class="p">,</span> <span class="n">reaction</span><span class="p">,</span> <span class="n">decel</span><span class="p">):</span>
+</span><span id="__span-10-21"><a href="#__codelineno-10-21" id="__codelineno-10-21" name="__codelineno-10-21"></a><span class="w">    </span><span class="sd">"""Largest speed [m/s] that still stops `margin` [m] before an obstacle `distance` [m] ahead."""</span>
+</span><span id="__span-10-22"><a href="#__codelineno-10-22" id="__codelineno-10-22" name="__codelineno-10-22"></a>    <span class="n">free</span> <span class="o">=</span> <span class="n">distance</span> <span class="o">-</span> <span class="n">margin</span>
+</span><span id="__span-10-23"><a href="#__codelineno-10-23" id="__codelineno-10-23" name="__codelineno-10-23"></a>    <span class="k">if</span> <span class="n">free</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-10-24"><a href="#__codelineno-10-24" id="__codelineno-10-24" name="__codelineno-10-24"></a>        <span class="k">return</span> <span class="mf">0.0</span>
+</span><span id="__span-10-25"><a href="#__codelineno-10-25" id="__codelineno-10-25" name="__codelineno-10-25"></a>    <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isinf</span><span class="p">(</span><span class="n">free</span><span class="p">):</span>
+</span><span id="__span-10-26"><a href="#__codelineno-10-26" id="__codelineno-10-26" name="__codelineno-10-26"></a>        <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span>
+</span><span id="__span-10-27"><a href="#__codelineno-10-27" id="__codelineno-10-27" name="__codelineno-10-27"></a>    <span class="n">b</span> <span class="o">=</span> <span class="n">decel</span> <span class="o">*</span> <span class="n">reaction</span>
+</span><span id="__span-10-28"><a href="#__codelineno-10-28" id="__codelineno-10-28" name="__codelineno-10-28"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">b</span> <span class="o">*</span> <span class="n">b</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">decel</span> <span class="o">*</span> <span class="n">free</span><span class="p">)</span> <span class="o">-</span> <span class="n">b</span>
+</span><span id="__span-10-29"><a href="#__codelineno-10-29" id="__codelineno-10-29" name="__codelineno-10-29"></a>
+</span><span id="__span-10-30"><a href="#__codelineno-10-30" id="__codelineno-10-30" name="__codelineno-10-30"></a>
+</span><span id="__span-10-31"><a href="#__codelineno-10-31" id="__codelineno-10-31" name="__codelineno-10-31"></a><span class="k">def</span><span class="w"> </span><span class="nf">limit_twist</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">v_max</span><span class="p">):</span>
+</span><span id="__span-10-32"><a href="#__codelineno-10-32" id="__codelineno-10-32" name="__codelineno-10-32"></a><span class="w">    </span><span class="sd">"""Slow down without leaving the arc: v and w share one factor. Turning and reversing pass."""</span>
+</span><span id="__span-10-33"><a href="#__codelineno-10-33" id="__codelineno-10-33" name="__codelineno-10-33"></a>    <span class="k">if</span> <span class="n">v</span> <span class="o">&lt;=</span> <span class="n">v_max</span><span class="p">:</span>
+</span><span id="__span-10-34"><a href="#__codelineno-10-34" id="__codelineno-10-34" name="__codelineno-10-34"></a>        <span class="k">return</span> <span class="n">v</span><span class="p">,</span> <span class="n">w</span>
+</span><span id="__span-10-35"><a href="#__codelineno-10-35" id="__codelineno-10-35" name="__codelineno-10-35"></a>    <span class="k">return</span> <span class="n">v_max</span><span class="p">,</span> <span class="n">w</span> <span class="o">*</span> <span class="n">v_max</span> <span class="o">/</span> <span class="n">v</span>
+</span></code></pre></div>
+<p>Và phần nối dây trong node:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/safety_gate.py</span>
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_cmd</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">msg</span><span class="p">):</span>
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a>        <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">linear</span><span class="o">.</span><span class="n">x</span><span class="p">)</span> <span class="ow">and</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">angular</span><span class="o">.</span><span class="n">z</span><span class="p">):</span>
+</span><span id="__span-11-3"><a href="#__codelineno-11-3" id="__codelineno-11-3" name="__codelineno-11-3"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">cmd</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">cmd_time</span> <span class="o">=</span> <span class="n">msg</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>  <span class="c1"># store and leave</span>
+</span><span id="__span-11-4"><a href="#__codelineno-11-4" id="__codelineno-11-4" name="__codelineno-11-4"></a>
+</span><span id="__span-11-5"><a href="#__codelineno-11-5" id="__codelineno-11-5" name="__codelineno-11-5"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_scan</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">msg</span><span class="p">):</span>
+</span><span id="__span-11-6"><a href="#__codelineno-11-6" id="__codelineno-11-6" name="__codelineno-11-6"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">distance</span> <span class="o">=</span> <span class="n">clearance</span><span class="p">(</span><span class="n">msg</span><span class="o">.</span><span class="n">ranges</span><span class="p">,</span> <span class="n">msg</span><span class="o">.</span><span class="n">angle_min</span><span class="p">,</span> <span class="n">msg</span><span class="o">.</span><span class="n">angle_increment</span><span class="p">,</span>
+</span><span id="__span-11-7"><a href="#__codelineno-11-7" id="__codelineno-11-7" name="__codelineno-11-7"></a>                                  <span class="n">msg</span><span class="o">.</span><span class="n">range_min</span><span class="p">,</span> <span class="n">msg</span><span class="o">.</span><span class="n">range_max</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">[</span><span class="s2">"half_width"</span><span class="p">])</span>
+</span><span id="__span-11-8"><a href="#__codelineno-11-8" id="__codelineno-11-8" name="__codelineno-11-8"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">scan_time</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">()</span>
+</span><span id="__span-11-9"><a href="#__codelineno-11-9" id="__codelineno-11-9" name="__codelineno-11-9"></a>
+</span><span id="__span-11-10"><a href="#__codelineno-11-10" id="__codelineno-11-10" name="__codelineno-11-10"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_timer</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-11-11"><a href="#__codelineno-11-11" id="__codelineno-11-11" name="__codelineno-11-11"></a>        <span class="n">now</span><span class="p">,</span> <span class="n">out</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">monotonic</span><span class="p">(),</span> <span class="n">Twist</span><span class="p">()</span>                <span class="c1"># out is a stop until proven otherwise</span>
+</span><span id="__span-11-12"><a href="#__codelineno-11-12" id="__codelineno-11-12" name="__codelineno-11-12"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">held</span><span class="p">:</span>
+</span><span id="__span-11-13"><a href="#__codelineno-11-13" id="__codelineno-11-13" name="__codelineno-11-13"></a>            <span class="n">state</span> <span class="o">=</span> <span class="s2">"held by the operator"</span>
+</span><span id="__span-11-14"><a href="#__codelineno-11-14" id="__codelineno-11-14" name="__codelineno-11-14"></a>        <span class="k">elif</span> <span class="n">now</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">cmd_time</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">[</span><span class="s2">"timeout"</span><span class="p">]:</span>
+</span><span id="__span-11-15"><a href="#__codelineno-11-15" id="__codelineno-11-15" name="__codelineno-11-15"></a>            <span class="n">state</span> <span class="o">=</span> <span class="s2">"no fresh command"</span>
+</span><span id="__span-11-16"><a href="#__codelineno-11-16" id="__codelineno-11-16" name="__codelineno-11-16"></a>        <span class="k">elif</span> <span class="n">now</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">scan_time</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">[</span><span class="s2">"timeout"</span><span class="p">]:</span>
+</span><span id="__span-11-17"><a href="#__codelineno-11-17" id="__codelineno-11-17" name="__codelineno-11-17"></a>            <span class="n">state</span> <span class="o">=</span> <span class="s2">"no fresh scan"</span>
+</span><span id="__span-11-18"><a href="#__codelineno-11-18" id="__codelineno-11-18" name="__codelineno-11-18"></a>        <span class="k">else</span><span class="p">:</span>
+</span><span id="__span-11-19"><a href="#__codelineno-11-19" id="__codelineno-11-19" name="__codelineno-11-19"></a>            <span class="n">delay</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">[</span><span class="s2">"reaction"</span><span class="p">]</span> <span class="o">+</span> <span class="n">now</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">scan_time</span>   <span class="c1"># the older the scan, the slower</span>
+</span><span id="__span-11-20"><a href="#__codelineno-11-20" id="__codelineno-11-20" name="__codelineno-11-20"></a>            <span class="n">v_max</span> <span class="o">=</span> <span class="n">speed_limit</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">distance</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">[</span><span class="s2">"margin"</span><span class="p">],</span> <span class="n">delay</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">p</span><span class="p">[</span><span class="s2">"decel"</span><span class="p">])</span>
+</span><span id="__span-11-21"><a href="#__codelineno-11-21" id="__codelineno-11-21" name="__codelineno-11-21"></a>            <span class="n">out</span><span class="o">.</span><span class="n">linear</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="n">out</span><span class="o">.</span><span class="n">angular</span><span class="o">.</span><span class="n">z</span> <span class="o">=</span> <span class="n">limit_twist</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">cmd</span><span class="o">.</span><span class="n">linear</span><span class="o">.</span><span class="n">x</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">cmd</span><span class="o">.</span><span class="n">angular</span><span class="o">.</span><span class="n">z</span><span class="p">,</span> <span class="n">v_max</span><span class="p">)</span>
+</span><span id="__span-11-22"><a href="#__codelineno-11-22" id="__codelineno-11-22" name="__codelineno-11-22"></a>            <span class="n">state</span> <span class="o">=</span> <span class="s2">"open"</span> <span class="k">if</span> <span class="n">out</span><span class="o">.</span><span class="n">linear</span><span class="o">.</span><span class="n">x</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">cmd</span><span class="o">.</span><span class="n">linear</span><span class="o">.</span><span class="n">x</span> <span class="k">else</span> <span class="n">SLOWED</span>
+</span><span id="__span-11-23"><a href="#__codelineno-11-23" id="__codelineno-11-23" name="__codelineno-11-23"></a>        <span class="k">if</span> <span class="n">state</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">state</span><span class="p">:</span>                             <span class="c1"># one line per change, not 20 per second</span>
+</span><span id="__span-11-24"><a href="#__codelineno-11-24" id="__codelineno-11-24" name="__codelineno-11-24"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">get_logger</span><span class="p">()</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
+</span><span id="__span-11-25"><a href="#__codelineno-11-25" id="__codelineno-11-25" name="__codelineno-11-25"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">state</span> <span class="o">=</span> <span class="n">state</span>
+</span><span id="__span-11-26"><a href="#__codelineno-11-26" id="__codelineno-11-26" name="__codelineno-11-26"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pub</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Để ý <code>out = Twist()</code> ở đầu <code>on_timer</code>: mặc định là dừng, chỉ khi qua hết các điều kiện mới được chạy. Viết ngược lại, mặc định là chạy, thì mỗi nhánh quên xử lý là một lần đâm.</p>
+<h2 id="vi-du-tung-buoc">3.3.4. Ví dụ từng bước</h2>
+<p><strong>Kích thước xe của repo A</strong> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_description/urdf/amr_3wd.urdf.xacro:5,7,12,15,28</code>):</p>
+<ol>
+<li>Mũi xe cách trục bánh <span class="arithmatex">\(0.092+0.28/2=0.232\)</span> m, LiDAR cách trục bánh 0.128 m. Mũi xe nhô ra trước LiDAR <span class="arithmatex">\(0.232-0.128=0.104\)</span> m.</li>
+<li>Với <code>margin</code> 0.25 m, xe dừng khi mũi còn cách vật <span class="arithmatex">\(0.25-0.104=0.146\)</span> m.</li>
+<li>Mép ngoài hai bánh cách nhau <span class="arithmatex">\(0.223+0.015=0.238\)</span> m, một nửa là 0.119 m. <code>half_width</code> 0.16 m chừa mỗi bên 4.1 cm.</li>
+</ol>
+<p><strong>Tốc độ trần</strong>, với <span class="arithmatex">\(a=0.4\)</span> m/s², <span class="arithmatex">\(m=0.25\)</span> m, vật cách LiDAR <span class="arithmatex">\(d=0.55\)</span> m:</p>
+<ol>
+<li><span class="arithmatex">\(s=0.55-0.25=0.30\)</span> m.</li>
+<li>Vòng quét vừa tới, <span class="arithmatex">\(t_r=0.35\)</span> s: <span class="arithmatex">\(a\,t_r=0.14\)</span>, <span class="arithmatex">\(v_{max}=\sqrt{0.14^2+2\cdot0.4\cdot0.30}-0.14=\sqrt{0.2596}-0.14=0.370\)</span> m/s.</li>
+<li>Kiểm tra lại: <span class="arithmatex">\(0.3695\cdot0.35+0.3695^2/0.8=0.129+0.171=0.300\)</span> m. Đúng bằng <span class="arithmatex">\(s\)</span>.</li>
+<li>Vòng quét đã cũ 0.2 s, <span class="arithmatex">\(t_r=0.55\)</span> s: <span class="arithmatex">\(a\,t_r=0.22\)</span>, <span class="arithmatex">\(v_{max}=\sqrt{0.2884}-0.22=0.317\)</span> m/s.</li>
+<li>Ở tốc độ tối đa 0.4 m/s, xe bắt đầu bị giảm tốc từ khoảng cách <span class="arithmatex">\(0.4\cdot0.55+0.4^2/0.8+0.25=0.67\)</span> m.</li>
+</ol>
+<p><strong>Chạy thử.</strong> Ra lệnh đi 9 m trong phòng mà tường ở <span class="arithmatex">\(x=4\)</span> m. Xe giả dừng ở <span class="arithmatex">\(x=3.622\)</span> m. LiDAR lúc đó ở <span class="arithmatex">\(3.622+0.128=3.750\)</span> m, cách tường đúng 0.250 m, bằng <code>margin</code>.</p>
+<h2 id="loi-va-bay-hay-gap">3.3.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong><code>nan</code> và <code>inf</code></strong>: <code>nan</code> so sánh với số nào cũng cho <code>False</code>, nên <code>if v &gt; v_max</code> để lọt <code>nan</code>. <code>on_cmd</code> bỏ qua lệnh không hữu hạn; có test cho trường hợp này.</li>
+<li><strong>Tia ngắn hơn <code>range_min</code></strong>: vật quá gần nên LiDAR không đo được. Bỏ qua tia đó là coi như đường trống, đúng lúc nguy hiểm nhất. Code coi là chạm.</li>
+<li><strong>Góc 0 không phải phía trước</strong>: nhiều LiDAR gắn xoay. Code này đúng khi trục <span class="arithmatex">\(x\)</span> của <code>laser_frame</code> hướng về trước, như repo A với <code>lidar_yaw</code> bằng 0 (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_description/urdf/amr_3wd.urdf.xacro:8,366</code>). Nếu không, phải đổi frame bằng TF trước, xem <a href="../../bai/tf2/">bài 5.2</a>.</li>
+<li><strong>Cổng này không nhìn phía sau và không chặn quay tại chỗ.</strong> Lùi và quay luôn được phép, để xe thoát ra khỏi góc. LiDAR 2D cũng không thấy vật thấp hơn hoặc cao hơn mặt phẳng quét.</li>
+<li><strong>Đây không phải thiết bị an toàn đạt chuẩn.</strong> Nó là phần mềm chạy trên máy tính thường. Robot lớn cần nút dừng khẩn cắt nguồn động cơ. Dùng thật với Nav2 thì xem <a href="https://github.com/ros-navigation/navigation2/tree/humble/nav2_collision_monitor"><code>nav2_collision_monitor</code></a>, có sẵn trong nhánh Humble.</li>
+</ul>
+<h2 id="tu-kiem-tra">3.3.6. Tự kiểm tra</h2>
+<details>
+<summary>1. LiDAR hỏng, <code>/scan</code> im hẳn. Xe còn chạy được bao lâu, và chạy thế nào trong lúc đó?</summary>
+<p>Tối đa <code>timeout</code>, 0.5 s. Trong lúc đó tuổi của vòng quét tăng dần nên tốc độ trần giảm dần, rồi về 0 khi quá hạn.</p>
+</details>
+<details>
+<summary>2. Lệnh vào v = 0.4, w = 1.0. Tốc độ trần là 0.1. Lệnh ra là gì?</summary>
+<p>Hệ số <span class="arithmatex">\(0.1/0.4=0.25\)</span>. Ra <span class="arithmatex">\(v=0.1\)</span> m/s, <span class="arithmatex">\(\omega=0.25\)</span> rad/s. Bán kính trước và sau đều là 0.4 m.</p>
+</details>
+<details>
+<summary>3. Đặt <code>margin</code> 0.10 m cho xe repo A. Chuyện gì xảy ra?</summary>
+<p>Mũi xe nhô trước LiDAR 0.104 m, nên khi cổng cho dừng thì mũi xe đã chạm vật.</p>
+</details><hr/>
+

@@ -1,0 +1,426 @@
+<h1>14.7. Ba hệ thật: SLAM Toolbox, Cartographer, FAST-LIO</h1>
+<h2 id="tai-sao-can">14.7.1. Tại sao cần</h2>
+<p>Tên tham số trong file YAML chỉ có nghĩa khi biết nó thuộc khối nào. Ba hệ thống dưới đây ghép cùng những viên gạch của bài 11.1, 14.3, 14.4 và 14.5 theo ba cách khác nhau.</p>
+<h2 id="hinh-dung">14.7.2. Hình dung</h2>
+<ul>
+<li><strong>SLAM Toolbox</strong> giữ <strong>ảnh chụp</strong>: mỗi vòng quét đã nhận là một nút, bản đồ được vẽ lại từ tất cả các ảnh.</li>
+<li><strong>Cartographer</strong> giữ <strong>mảnh ghép</strong>: gom vài chục vòng quét thành submap cứng, rồi xếp các mảnh.</li>
+<li><strong>FAST-LIO</strong> giữ <strong>trạng thái hiện tại</strong> và một đám mây điểm: bám rất nhanh, bản thân nó không đóng vòng.</li>
+</ul>
+<div class="tabbed-set tabbed-alternate" data-tabs="4:3"><input checked="checked" id="__tabbed_4_1" name="__tabbed_4" type="radio"/><input id="__tabbed_4_2" name="__tabbed_4" type="radio"/><input id="__tabbed_4_3" name="__tabbed_4" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_4_1">SLAM Toolbox</label><label for="__tabbed_4_2">Cartographer</label><label for="__tabbed_4_3">FAST-LIO</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<pre class="mermaid"><code>flowchart TB
+    subgraph F["Front-end: mỗi vòng quét"]
+        direction LR
+        S["/scan + TF odom"] --&gt; G{"Đi 0.2 m&lt;br/&gt;hoặc quay 0.1 rad?"}
+        G -- "có" --&gt; M["CorrelateScan&lt;br/&gt;với các scan vừa qua"]
+        M --&gt; E["AddEdges&lt;br/&gt;scan trước, chuỗi gần"]
+    end
+    subgraph B["Back-end: khi đóng vòng, khi vẽ"]
+        direction LR
+        L["TryCloseLoop&lt;br/&gt;chuỗi cũ trong 3 m"] --&gt; C["Ceres&lt;br/&gt;sparse Cholesky"]
+        C --&gt; P["Đếm hit/pass lại&lt;br/&gt;từ mọi scan"]
+        P --&gt; O["/map, map → odom"]
+    end
+    F --&gt; B</code></pre>
+</div>
+<div class="tabbed-block">
+<pre class="mermaid"><code>flowchart TB
+    subgraph F["Local SLAM"]
+        direction LR
+        S["Scan, IMU, odom"] --&gt; C["Ceres scan matcher&lt;br/&gt;với submap cũ hơn"]
+        C --&gt; M["Motion filter&lt;br/&gt;5 s, 0.2 m, 1°"]
+        M --&gt; I["Ghi vào 2 submap&lt;br/&gt;gối nhau 90 scan"]
+    end
+    subgraph B["Global SLAM"]
+        direction LR
+        D["Branch and bound&lt;br/&gt;scan với submap đã đóng băng"] --&gt; G["Tối ưu mỗi 90 nút&lt;br/&gt;Huber"]
+        G --&gt; O["Bản đồ, TF"]
+    end
+    F --&gt; B</code></pre>
+</div>
+<div class="tabbed-block">
+<pre class="mermaid"><code>flowchart LR
+    I["IMU 100 Hz+"] --&gt; F["Lan truyền tới&lt;br/&gt;trạng thái, P"]
+    F --&gt; B["Lan truyền ngược&lt;br/&gt;khử méo từng điểm"]
+    L["Điểm LiDAR"] --&gt; B
+    B --&gt; K["Tìm mặt phẳng gần nhất&lt;br/&gt;trong bản đồ"]
+    K --&gt; E["EKF lặp"]
+    E -- "chưa hội tụ" --&gt; K
+    E --&gt; M["Thêm điểm vào bản đồ"]
+    M --&gt; F</code></pre>
+</div>
+</div>
+</div>
+<h2 id="giai-phau">14.7.3. Giải phẫu</h2>
+<p><strong>SLAM Toolbox (Karto).</strong> Tham số của repo A trong <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Khối</th>
+<th>Tham số và dòng</th>
+<th>Ý nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nhận scan</td>
+<td><code>minimum_travel_distance</code> 0.2 (33), <code>minimum_travel_heading</code> 0.1 (34)</td>
+<td>Khoảng cách giữa hai nút</td>
+</tr>
+<tr>
+<td>Khớp cục bộ</td>
+<td><code>correlation_search_space_dimension</code> 0.5 (46), <code>..._resolution</code> 0.01 (47), <code>..._smear_deviation</code> 0.1 (48)</td>
+<td>Cửa sổ CSM và độ nhòe (m)</td>
+</tr>
+<tr>
+<td>Chuỗi</td>
+<td><code>scan_buffer_size</code> 10 (35), <code>link_scan_maximum_distance</code> 1.5 (38)</td>
+<td>Khớp với bao nhiêu scan, nối scan gần</td>
+</tr>
+<tr>
+<td>Đóng vòng</td>
+<td><code>loop_search_maximum_distance</code> 3.0 (39), <code>loop_match_minimum_chain_size</code> 10 (41), <code>loop_match_minimum_response_fine</code> 0.45 (44), <code>loop_search_space_dimension</code> 8.0 (50)</td>
+<td>Tìm đâu, cần chuỗi dài bao nhiêu, ngưỡng điểm</td>
+</tr>
+<tr>
+<td>Tối ưu</td>
+<td><code>ceres_linear_solver</code> (5), <code>ceres_loss_function</code> (9)</td>
+<td>Bài 14.4 và 14.5</td>
+</tr>
+<tr>
+<td>Vẽ</td>
+<td><code>resolution</code> 0.05 (22), <code>min_pass_through</code> 2 (63), <code>occupancy_threshold</code> 0.1 (64)</td>
+<td>Bài 11.1</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Đơn vị của nút là <strong>từng vòng quét</strong>, nên sau tối ưu có thể vẽ lại bản đồ chính xác, đổi lại phải lưu mọi vòng quét.</li>
+<li>Trên TF: nó phát <code>map → odom</code> và đọc <code>odom → base_footprint</code>, giống vai trò của AMCL. Không chạy cả hai cùng lúc.</li>
+<li>Đồ thị lưu lại được, nên repo A dùng chính nó để định vị khi không có encoder (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/slam.launch.py:51-53</code>).</li>
+<li>Tài liệu buổi 10 của repo A ghi ngưỡng quay 0.2 rad (<code>_references/esp32-4wd-amr-ros2-humble/buoi/buoi10_slam_ve_ban_do.md:61</code>), nhưng file YAML đặt 0.1. Lấy YAML làm chuẩn.</li>
+</ul>
+<p><strong>Cartographer.</strong> Giá trị mặc định đọc từ <code>pose_graph.lua</code> và <code>trajectory_builder_2d.lua</code> bản 2.0.0:</p>
+<ul>
+<li><strong>Submap</strong> là lưới xác suất. Mỗi vòng quét ghi vào <strong>hai</strong> submap: cái cũ dùng để khớp, cái mới đang được nạp. Khi cái mới đủ <code>num_range_data</code> (90) vòng quét, cái cũ đóng băng và cái mới thay chỗ nó. Một submap hoàn chỉnh vì vậy chứa 180 vòng quét.</li>
+<li>
+<p><strong>Khớp cục bộ</strong> là bài toán phi tuyến trên ảnh nội suy mượt, có hai lò xo giữ gần phỏng đoán đầu:</p>
+<div class="arithmatex">\[
+\min_{T}\ w_o\sum_i\big(1-\mathcal S(T\mathbf p_i)\big)^2+w_t\|\mathbf t-\mathbf t_0\|^2+w_r(\theta-\theta_0)^2
+\]</div>
+<p>với trọng số 1, 10, 40. Hai lò xo này cứu nó trong hành lang (bài 14.1), và cũng làm nó tin odometry sai.</p>
+</li>
+<li>
+<p><strong>Đóng vòng</strong> bằng đúng branch and bound của bài 14.5: cửa sổ 7 m và 30°, độ sâu 7, nhận khi điểm từ 0.55.</p>
+</li>
+<li><strong>Tối ưu</strong> mỗi 90 nút, biến gồm cả pose của nút và của submap, Huber với <code>huber_scale</code> 10.</li>
+<li><strong>Cập nhật ô</strong> nhân odds bằng bảng tra trên số nguyên 16 bit, kẹp <span class="arithmatex">\(p\)</span> trong <span class="arithmatex">\([0.1,0.9]\)</span>: cùng toán với log-odds. Hit 0.55 nhân odds với 1.222, miss 0.49 nhân 0.961. Từ 0.5 lên 0.9 cần 11 hit.</li>
+</ul>
+<p><strong>FAST-LIO.</strong> Trạng thái là pose, vận tốc, bias gyro, bias accelerometer, trọng lực: 18 biến sai số (<a href="https://arxiv.org/abs/2107.06829">FAST-LIO2</a> thêm 6 biến ngoại tham số LiDAR-IMU thành 24). Mỗi điểm LiDAR cho một số dư điểm tới mặt phẳng <span class="arithmatex">\(r_i=\mathbf n_i^\top(T\mathbf p_i)+d_i\)</span> (m).</p>
+<p><em>Khó khăn 1: hàng nghìn phép đo.</em> Công thức Kalman thường nghịch đảo <span class="arithmatex">\(S\)</span> cỡ <span class="arithmatex">\(m\times m\)</span>. Từ đẳng thức</p>
+<div class="arithmatex">\[
+(H^\top R^{-1}H+P^{-1})\,PH^\top=H^\top R^{-1}(HPH^\top+R)
+\]</div>
+<p>nhân nghịch đảo hai phía:</p>
+<div class="arithmatex">\[
+\boxed{K=PH^\top(HPH^\top+R)^{-1}=(H^\top R^{-1}H+P^{-1})^{-1}H^\top R^{-1}}
+\]</div>
+<p>Vế phải chỉ nghịch đảo ma trận cỡ <strong>số trạng thái</strong> (18), và <span class="arithmatex">\(H^\top R^{-1}H\)</span> cộng dồn từng điểm một.</p>
+<p><em>Khó khăn 2: phi tuyến.</em> EKF tuyến tính hóa một lần tại phỏng đoán từ IMU. EKF <strong>lặp</strong> tuyến tính hóa lại tại nghiệm vừa tìm được, và nhớ khoảng cách tới phỏng đoán ban đầu <span class="arithmatex">\(\boldsymbol\delta_0=\operatorname{Log}(T_0^{-1}T)\)</span>:</p>
+<div class="arithmatex">\[
+\boldsymbol\delta=-K\mathbf r-(I-KH)J^{-1}\boldsymbol\delta_0,\qquad J=J_r^{-1}(\boldsymbol\delta_0),\quad P_k=J^{-1}PJ^{-\top}
+\]</div>
+<p>Đây chính là Gauss–Newton cho bài toán <span class="arithmatex">\(\|\boldsymbol\delta_0\|^2_{P^{-1}}+\sum r_i^2/\sigma^2\)</span>. Có test xác nhận gradient bằng 0 tại điểm dừng.</p>
+<p><em>Dự đoán bằng IMU.</em> Giữa hai vòng quét, mỗi mẫu gyro <span class="arithmatex">\(\tilde{\boldsymbol\omega}\)</span> (rad/s) và accelerometer <span class="arithmatex">\(\tilde{\mathbf a}\)</span> (m/s²) đẩy trạng thái đi <span class="arithmatex">\(\Delta t\)</span>. Đặt <span class="arithmatex">\(\mathbf a=\tilde{\mathbf a}-\mathbf b_a\)</span>, <span class="arithmatex">\(\boldsymbol\omega=\tilde{\boldsymbol\omega}-\mathbf b_g\)</span>:</p>
+<div class="arithmatex">\[
+R^+=R\operatorname{Exp}(\boldsymbol\omega\Delta t),\qquad
+\mathbf v^+=\mathbf v+(R\mathbf a+\mathbf g)\Delta t,\qquad
+\mathbf p^+=\mathbf p+\tfrac12(\mathbf v+\mathbf v^+)\Delta t
+\]</div>
+<p>Sai số hướng đặt bên phải, <span class="arithmatex">\(R_{true}=R\operatorname{Exp}(\delta\boldsymbol\theta)\)</span>. Thay vào phương trình vận tốc, giữ bậc nhất và dùng <span class="arithmatex">\([\delta\boldsymbol\theta]_\times\mathbf a=-[\mathbf a]_\times\delta\boldsymbol\theta\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\begin{aligned}
+\delta\boldsymbol\theta^+&amp;=\operatorname{Exp}(-\boldsymbol\omega\Delta t)\,\delta\boldsymbol\theta-J_r(\boldsymbol\omega\Delta t)\,\Delta t\,\delta\mathbf b_g\\
+\delta\mathbf v^+&amp;=\delta\mathbf v-R[\mathbf a]_\times\Delta t\,\delta\boldsymbol\theta-R\,\Delta t\,\delta\mathbf b_a+\Delta t\,\delta\mathbf g\\
+\delta\mathbf p^+&amp;=\delta\mathbf p+\tfrac{\Delta t}2(\delta\mathbf v+\delta\mathbf v^+)
+\end{aligned}}
+\]</div>
+<p>Dòng đầu đã có ở <a href="../../bai/eskf/">ESKF, bài 13.8</a>. Dòng hai là chỗ nguy hiểm: xe đứng yên có <span class="arithmatex">\(\lVert\mathbf a\rVert=g\)</span>, nên sai hướng 1° lập tức thành gia tốc ma <span class="arithmatex">\(9.81\sin1°=0.17\)</span> m/s².</p>
+<p><em>Tightly-coupled nghĩa là gì.</em> <strong>Loosely</strong>: chạy scan matching trước, được một pose, rồi trộn pose đó với IMU. <strong>Tightly</strong>: từng số dư <span class="arithmatex">\(r_i\)</span> vào thẳng bộ lọc, IMU là prior. Khác nhau khi hình học thiếu ràng buộc. Trong hành lang, scan matching riêng lẻ không có nghiệm duy nhất, nên cách loosely phải bỏ cả vòng quét hoặc nhận một pose bịa. Cách tightly dùng đủ các hướng đo được, còn hướng dọc hành lang tự động do IMU giữ, vì <span class="arithmatex">\(H^\top R^{-1}H\)</span> bằng 0 theo hướng đó và công thức trong khung trả về đúng prior.</p>
+<p><em>Khó khăn 3: xe di chuyển trong lúc quét.</em> Lan truyền ngược từ IMU đưa từng điểm về cuối vòng quét: cùng ý với <a href="../../bai/khu-meo/#deskew">de-skew ở mục 9.4.1</a>, nhưng dùng IMU thay cho encoder.</p>
+<h2 id="ma-gia-va-code">14.7.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-16-1"><a href="#__codelineno-16-1" id="__codelineno-16-1" name="__codelineno-16-1"></a>function LIO_UPDATE(T0, P, points):                      # after IMU propagation and de-skew
+</span><span id="__span-16-2"><a href="#__codelineno-16-2" id="__codelineno-16-2" name="__codelineno-16-2"></a>    T &lt;- T0
+</span><span id="__span-16-3"><a href="#__codelineno-16-3" id="__codelineno-16-3" name="__codelineno-16-3"></a>    repeat:
+</span><span id="__span-16-4"><a href="#__codelineno-16-4" id="__codelineno-16-4" name="__codelineno-16-4"></a>        for each point: find nearest plane (n, d) at T p
+</span><span id="__span-16-5"><a href="#__codelineno-16-5" id="__codelineno-16-5" name="__codelineno-16-5"></a>        r, H &lt;- point-to-plane residuals and Jacobian at T
+</span><span id="__span-16-6"><a href="#__codelineno-16-6" id="__codelineno-16-6" name="__codelineno-16-6"></a>        K &lt;- (H'H / s^2 + Pk^-1)^-1 H' / s^2             # inverts 18 x 18, not m x m
+</span><span id="__span-16-7"><a href="#__codelineno-16-7" id="__codelineno-16-7" name="__codelineno-16-7"></a>        T &lt;- T Exp(-K r - (I - K H) J^-1 Log(T0^-1 T))
+</span><span id="__span-16-8"><a href="#__codelineno-16-8" id="__codelineno-16-8" name="__codelineno-16-8"></a>    until converged
+</span><span id="__span-16-9"><a href="#__codelineno-16-9" id="__codelineno-16-9" name="__codelineno-16-9"></a>    P &lt;- (I - K H) Pk;  add points to the map
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="5:2"><input checked="checked" id="__tabbed_5_1" name="__tabbed_5" type="radio"/><input id="__tabbed_5_2" name="__tabbed_5" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_5_1">EKF lặp</label><label for="__tabbed_5_2">Dự đoán bằng IMU, 18 biến</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/slam_occupancy_posegraph.py</span>
+<pre><span></span><code><span id="__span-17-1"><a href="#__codelineno-17-1" id="__codelineno-17-1" name="__codelineno-17-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">iterated_ekf</span><span class="p">(</span><span class="n">T0</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">sigma</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">):</span>
+</span><span id="__span-17-2"><a href="#__codelineno-17-2" id="__codelineno-17-2" name="__codelineno-17-2"></a><span class="w">    </span><span class="sd">"""Pose update from point-to-plane residuals n . (T p) + d, prior N(T0, P) on the right tangent space.</span>
+</span><span id="__span-17-3"><a href="#__codelineno-17-3" id="__codelineno-17-3" name="__codelineno-17-3"></a>
+</span><span id="__span-17-4"><a href="#__codelineno-17-4" id="__codelineno-17-4" name="__codelineno-17-4"></a><span class="sd">    The gain inverts a 6x6 matrix whatever the number of points. iters=1 is the plain EKF.</span>
+</span><span id="__span-17-5"><a href="#__codelineno-17-5" id="__codelineno-17-5" name="__codelineno-17-5"></a><span class="sd">    """</span>
+</span><span id="__span-17-6"><a href="#__codelineno-17-6" id="__codelineno-17-6" name="__codelineno-17-6"></a>    <span class="n">T</span><span class="p">,</span> <span class="n">used</span> <span class="o">=</span> <span class="n">T0</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="mi">0</span>
+</span><span id="__span-17-7"><a href="#__codelineno-17-7" id="__codelineno-17-7" name="__codelineno-17-7"></a>    <span class="k">for</span> <span class="n">used</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">iters</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+</span><span id="__span-17-8"><a href="#__codelineno-17-8" id="__codelineno-17-8" name="__codelineno-17-8"></a>        <span class="n">R</span> <span class="o">=</span> <span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span>
+</span><span id="__span-17-9"><a href="#__codelineno-17-9" id="__codelineno-17-9" name="__codelineno-17-9"></a>        <span class="n">r</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"ni,ni-&gt;n"</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">p</span> <span class="o">@</span> <span class="n">R</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span> <span class="o">+</span> <span class="n">d</span>
+</span><span id="__span-17-10"><a href="#__codelineno-17-10" id="__codelineno-17-10" name="__codelineno-17-10"></a>        <span class="n">nb</span> <span class="o">=</span> <span class="n">n</span> <span class="o">@</span> <span class="n">R</span>                                   <span class="c1"># plane normals in the body frame</span>
+</span><span id="__span-17-11"><a href="#__codelineno-17-11" id="__codelineno-17-11" name="__codelineno-17-11"></a>        <span class="n">H</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">nb</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">nb</span><span class="p">)])</span>         <span class="c1"># d r / d [v, w]</span>
+</span><span id="__span-17-12"><a href="#__codelineno-17-12" id="__codelineno-17-12" name="__codelineno-17-12"></a>        <span class="n">dx0</span> <span class="o">=</span> <span class="n">log_se3</span><span class="p">(</span><span class="n">inv_se3</span><span class="p">(</span><span class="n">T0</span><span class="p">)</span> <span class="o">@</span> <span class="n">T</span><span class="p">)</span>               <span class="c1"># how far this iterate is from the prior</span>
+</span><span id="__span-17-13"><a href="#__codelineno-17-13" id="__codelineno-17-13" name="__codelineno-17-13"></a>        <span class="n">Ji</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">jr_inv</span><span class="p">(</span><span class="n">dx0</span><span class="p">))</span>
+</span><span id="__span-17-14"><a href="#__codelineno-17-14" id="__codelineno-17-14" name="__codelineno-17-14"></a>        <span class="n">Pk</span> <span class="o">=</span> <span class="n">Ji</span> <span class="o">@</span> <span class="n">P</span> <span class="o">@</span> <span class="n">Ji</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-17-15"><a href="#__codelineno-17-15" id="__codelineno-17-15" name="__codelineno-17-15"></a>        <span class="n">K</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">H</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">H</span> <span class="o">/</span> <span class="n">sigma</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">Pk</span><span class="p">),</span> <span class="n">H</span><span class="o">.</span><span class="n">T</span> <span class="o">/</span> <span class="n">sigma</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-17-16"><a href="#__codelineno-17-16" id="__codelineno-17-16" name="__codelineno-17-16"></a>        <span class="n">step</span> <span class="o">=</span> <span class="o">-</span><span class="n">K</span> <span class="o">@</span> <span class="n">r</span> <span class="o">-</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span> <span class="o">-</span> <span class="n">K</span> <span class="o">@</span> <span class="n">H</span><span class="p">)</span> <span class="o">@</span> <span class="n">Ji</span> <span class="o">@</span> <span class="n">dx0</span>
+</span><span id="__span-17-17"><a href="#__codelineno-17-17" id="__codelineno-17-17" name="__codelineno-17-17"></a>        <span class="n">T</span> <span class="o">=</span> <span class="n">T</span> <span class="o">@</span> <span class="n">exp_se3</span><span class="p">(</span><span class="n">step</span><span class="p">)</span>
+</span><span id="__span-17-18"><a href="#__codelineno-17-18" id="__codelineno-17-18" name="__codelineno-17-18"></a>        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">step</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">tol</span><span class="p">:</span>
+</span><span id="__span-17-19"><a href="#__codelineno-17-19" id="__codelineno-17-19" name="__codelineno-17-19"></a>            <span class="k">break</span>
+</span><span id="__span-17-20"><a href="#__codelineno-17-20" id="__codelineno-17-20" name="__codelineno-17-20"></a>    <span class="k">return</span> <span class="n">T</span><span class="p">,</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span> <span class="o">-</span> <span class="n">K</span> <span class="o">@</span> <span class="n">H</span><span class="p">)</span> <span class="o">@</span> <span class="n">Pk</span><span class="p">,</span> <span class="n">used</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/slam_occupancy_posegraph.py</span>
+<pre><span></span><code><span id="__span-18-1"><a href="#__codelineno-18-1" id="__codelineno-18-1" name="__codelineno-18-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">imu_step</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">acc</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-18-2"><a href="#__codelineno-18-2" id="__codelineno-18-2" name="__codelineno-18-2"></a><span class="w">    </span><span class="sd">"""One IMU step of state (R, p, v, bg, ba, g) and F: d(error next) / d(error).</span>
+</span><span id="__span-18-3"><a href="#__codelineno-18-3" id="__codelineno-18-3" name="__codelineno-18-3"></a>
+</span><span id="__span-18-4"><a href="#__codelineno-18-4" id="__codelineno-18-4" name="__codelineno-18-4"></a><span class="sd">    Error order: theta (right, body frame), p, v, bg, ba, g. Gyro rad/s, accelerometer m/s^2.</span>
+</span><span id="__span-18-5"><a href="#__codelineno-18-5" id="__codelineno-18-5" name="__codelineno-18-5"></a><span class="sd">    """</span>
+</span><span id="__span-18-6"><a href="#__codelineno-18-6" id="__codelineno-18-6" name="__codelineno-18-6"></a>    <span class="n">R</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">bg</span><span class="p">,</span> <span class="n">ba</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">state</span>
+</span><span id="__span-18-7"><a href="#__codelineno-18-7" id="__codelineno-18-7" name="__codelineno-18-7"></a>    <span class="n">w</span><span class="p">,</span> <span class="n">a</span> <span class="o">=</span> <span class="p">(</span><span class="n">gyro</span> <span class="o">-</span> <span class="n">bg</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="n">acc</span> <span class="o">-</span> <span class="n">ba</span>
+</span><span id="__span-18-8"><a href="#__codelineno-18-8" id="__codelineno-18-8" name="__codelineno-18-8"></a>    <span class="n">dv</span><span class="p">,</span> <span class="n">F</span> <span class="o">=</span> <span class="p">(</span><span class="n">R</span> <span class="o">@</span> <span class="n">a</span> <span class="o">+</span> <span class="n">g</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">18</span><span class="p">)</span>
+</span><span id="__span-18-9"><a href="#__codelineno-18-9" id="__codelineno-18-9" name="__codelineno-18-9"></a>    <span class="n">W</span> <span class="o">=</span> <span class="n">hat</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
+</span><span id="__span-18-10"><a href="#__codelineno-18-10" id="__codelineno-18-10" name="__codelineno-18-10"></a>    <span class="n">F</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="n">exp_so3</span><span class="p">(</span><span class="o">-</span><span class="n">w</span><span class="p">)</span>
+</span><span id="__span-18-11"><a href="#__codelineno-18-11" id="__codelineno-18-11" name="__codelineno-18-11"></a>    <span class="n">F</span><span class="p">[</span><span class="mi">0</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">9</span><span class="p">:</span><span class="mi">12</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">dt</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="o">-</span> <span class="n">W</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">W</span> <span class="o">@</span> <span class="n">W</span> <span class="o">/</span> <span class="mi">6</span><span class="p">)</span>                                <span class="c1"># right Jacobian, small |w|</span>
+</span><span id="__span-18-12"><a href="#__codelineno-18-12" id="__codelineno-18-12" name="__codelineno-18-12"></a>    <span class="n">F</span><span class="p">[</span><span class="mi">6</span><span class="p">:</span><span class="mi">9</span><span class="p">,</span> <span class="mi">0</span><span class="p">:</span><span class="mi">3</span><span class="p">],</span> <span class="n">F</span><span class="p">[</span><span class="mi">6</span><span class="p">:</span><span class="mi">9</span><span class="p">,</span> <span class="mi">12</span><span class="p">:</span><span class="mi">15</span><span class="p">],</span> <span class="n">F</span><span class="p">[</span><span class="mi">6</span><span class="p">:</span><span class="mi">9</span><span class="p">,</span> <span class="mi">15</span><span class="p">:</span><span class="mi">18</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">R</span> <span class="o">@</span> <span class="n">hat</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="o">-</span><span class="n">R</span> <span class="o">*</span> <span class="n">dt</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt</span>
+</span><span id="__span-18-13"><a href="#__codelineno-18-13" id="__codelineno-18-13" name="__codelineno-18-13"></a>    <span class="n">F</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">6</span><span class="p">]</span> <span class="o">+=</span> <span class="n">F</span><span class="p">[</span><span class="mi">6</span><span class="p">:</span><span class="mi">9</span><span class="p">]</span> <span class="o">*</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span>                        <span class="c1"># p moves with the mean of the old and new velocity</span>
+</span><span id="__span-18-14"><a href="#__codelineno-18-14" id="__codelineno-18-14" name="__codelineno-18-14"></a>    <span class="n">F</span><span class="p">[</span><span class="mi">3</span><span class="p">:</span><span class="mi">6</span><span class="p">,</span> <span class="mi">6</span><span class="p">:</span><span class="mi">9</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="o">*</span> <span class="n">dt</span>
+</span><span id="__span-18-15"><a href="#__codelineno-18-15" id="__codelineno-18-15" name="__codelineno-18-15"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">R</span> <span class="o">@</span> <span class="n">exp_so3</span><span class="p">(</span><span class="n">w</span><span class="p">),</span> <span class="n">p</span> <span class="o">+</span> <span class="n">v</span> <span class="o">*</span> <span class="n">dt</span> <span class="o">+</span> <span class="n">dv</span> <span class="o">*</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">v</span> <span class="o">+</span> <span class="n">dv</span><span class="p">,</span> <span class="n">bg</span><span class="p">,</span> <span class="n">ba</span><span class="p">,</span> <span class="n">g</span><span class="p">),</span> <span class="n">F</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p>Code EKF lặp là bản rút gọn: 6 trạng thái, biết sẵn điểm nào thuộc mặt nào. Hệ thật phải tìm mặt phẳng gần nhất ở mỗi vòng lặp.</p>
+<p><strong>Độ phức tạp</strong>: <code>iterated_ekf</code> <span class="arithmatex">\(O(m\,n^2+n^3)\)</span> mỗi vòng lặp.</p>
+<h2 id="vi-du-so">14.7.5. Ví dụ số</h2>
+<p><strong>EKF một lần và EKF lặp</strong>, 300 điểm trên 6 mặt của nhà xưởng 10 × 8 × 3 m, nhiễu 2 cm, phỏng đoán lệch 0.3 m mỗi trục:</p>
+<table>
+<thead>
+<tr>
+<th>Lệch hướng mỗi trục</th>
+<th>EKF một lần</th>
+<th>EKF lặp 5 lần</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2°</td>
+<td>11.9 mm, 0.07°</td>
+<td>4.0 mm, 0.06°</td>
+</tr>
+<tr>
+<td>10°</td>
+<td>83.7 mm, 1.9°</td>
+<td>3.8 mm, 0.07°</td>
+</tr>
+<tr>
+<td>30°</td>
+<td>745 mm, 23°</td>
+<td>3.4 mm, 0.07°</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hai dạng của độ lợi Kalman</strong>, 18 trạng thái, đo trên máy tính:</p>
+<table>
+<thead>
+<tr>
+<th>Số điểm</th>
+<th>Nghịch đảo <span class="arithmatex">\(m\times m\)</span></th>
+<th>Nghịch đảo <span class="arithmatex">\(18\times18\)</span></th>
+<th>Lệch nhau</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>300</td>
+<td>2.2 ms</td>
+<td>0.17 ms</td>
+<td><span class="arithmatex">\(10^{-12}\)</span></td>
+</tr>
+<tr>
+<td>1200</td>
+<td>29 ms</td>
+<td>0.57 ms</td>
+<td><span class="arithmatex">\(3\cdot10^{-12}\)</span></td>
+</tr>
+<tr>
+<td>3000</td>
+<td>206 ms</td>
+<td>1.1 ms</td>
+<td><span class="arithmatex">\(9\cdot10^{-12}\)</span></td>
+</tr>
+</tbody>
+</table>
+<p><strong>IMU tự chạy được bao lâu.</strong> Lệch vị trí do sai hướng <span class="arithmatex">\(\theta\)</span> là <span class="arithmatex">\(\frac12g\sin\theta\,t^2\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th>Sai hướng</th>
+<th>0.1 s (LiDAR 10 Hz)</th>
+<th>1 s</th>
+<th>10 s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1°</td>
+<td>0.9 mm</td>
+<td>86 mm</td>
+<td><strong>8.6 m</strong></td>
+</tr>
+<tr>
+<td>0.1°</td>
+<td>0.09 mm</td>
+<td>8.6 mm</td>
+<td>0.86 m</td>
+</tr>
+</tbody>
+</table>
+<p>IMU là cầu nối tuyệt vời giữa hai vòng quét và vô dụng sau vài giây.</p>
+<p><strong>Hành lang, tightly-coupled.</strong> Nhà xưởng ở trên, bỏ hai bức tường đầu. Prior lệch 5 cm mỗi trục, <span class="arithmatex">\(\sigma=5\)</span> cm:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Sai số <span class="arithmatex">\((x,y,z)\)</span> sau cập nhật</th>
+<th><span class="arithmatex">\(\sigma\)</span> tự báo</th>
+<th>Trị riêng nhỏ nhất của <span class="arithmatex">\(H^\top H/m\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đủ sáu mặt</td>
+<td><span class="arithmatex">\((-1.0,-1.0,0.3)\)</span> mm</td>
+<td>1.0, 1.0, 1.0 mm</td>
+<td>0.33</td>
+</tr>
+<tr>
+<td>Hành lang dọc <span class="arithmatex">\(x\)</span></td>
+<td><span class="arithmatex">\((\mathbf{50},-1.0,0.3)\)</span> mm</td>
+<td><strong>50</strong>, 1.0, 1.0 mm</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Hướng <span class="arithmatex">\(x\)</span> giữ nguyên prior và bộ lọc <strong>biết</strong> là mình không biết. Ví dụ này dùng pháp tuyến đúng tuyệt đối. Pháp tuyến ước lượng từ điểm nhiễu tạo ràng buộc giả như ở <a href="../../bai/khop-vong-quet/">bài 14.1</a>, và tightly-coupled không tự chữa được lỗi đó: vẫn phải kiểm tra trị riêng.</p>
+<p><strong><code>slam_toolbox</code> thật với tham số của repo A.</strong> Robot giả lập đi 2 vòng trong phòng 6 m × 4 m, odometry sai 2 % và 3 %:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Vị trí cuối</th>
+<th>Hướng cuối</th>
+<th>Nút</th>
+<th>Cạnh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Odometry</td>
+<td>370 mm</td>
+<td>21.6°</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>SLAM Toolbox, tham số repo A</td>
+<td><strong>12 mm</strong></td>
+<td><strong>0.2°</strong></td>
+<td>106</td>
+<td>105</td>
+</tr>
+<tr>
+<td>Như trên, tắt <code>do_loop_closing</code></td>
+<td>12 mm</td>
+<td>0.2°</td>
+<td>106</td>
+<td>105</td>
+</tr>
+<tr>
+<td>Như trên, bật đóng vòng, <code>loop_search_maximum_distance</code> 1.0</td>
+<td>5 mm</td>
+<td>0.4°</td>
+<td>106</td>
+<td>166</td>
+</tr>
+</tbody>
+</table>
+<p>Bản đồ có 639 ô bị chiếm (599 ở dòng cuối), 100 % nằm sát tường thật. Đọc hai cột cuối:</p>
+<ul>
+<li>106 nút với 105 cạnh là một <strong>chuỗi</strong>: với tham số của repo A, node <strong>không đóng vòng lần nào</strong>, dù xe đã đi 2 vòng. Tắt <code>do_loop_closing</code> vì thế cho đúng cùng kết quả.</li>
+<li>Lý do: trước khi tìm vòng, Karto lấy các scan nối với scan hiện tại qua đồ thị và nằm trong <code>loop_search_maximum_distance</code> (hàm <code>FindNearLinkedScans</code>), rồi loại chúng khỏi danh sách ứng viên. Phòng 6 m × 4 m nằm gần trọn trong bán kính 3 m. Giảm còn 1 m thì có thêm 61 cạnh.</li>
+<li>Bản đồ vẫn đúng vì LiDAR luôn thấy đủ bốn tường: khớp với các scan gần đã giữ được pose. Bán kính 3 m hợp với nơi rộng hơn, không phải với một phòng.</li>
+</ul>
+<p><strong>Chạy lâu hơn thì khác hẳn.</strong> Cùng node, 10 vòng (110 m), odometry cuối lệch 1.6 m và 108°:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Vị trí cuối</th>
+<th>Hướng cuối</th>
+<th>Nút, cạnh</th>
+<th>Ô nằm sát tường thật</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tham số repo A</td>
+<td>75 mm</td>
+<td>1.22°</td>
+<td>527, 526</td>
+<td>76 %</td>
+</tr>
+<tr>
+<td><code>loop_search_maximum_distance</code> 1.0</td>
+<td><strong>6 mm</strong></td>
+<td><strong>0.30°</strong></td>
+<td>500, 2541</td>
+<td>100 %</td>
+</tr>
+</tbody>
+</table>
+<p>Sau 2 vòng hai cấu hình gần như nhau (12 và 5 mm). Sau 10 vòng, chuỗi không đóng vòng trôi dần và tường bắt đầu dày lên. Đề xuất cho phòng nhỏ: giảm còn 1.0 <code>[Đề xuất mới - chưa có trong repo gốc]</code>, mới thử trên robot giả lập.</p>
+<h2 id="bay-hay-gap">14.7.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Đổi hệ SLAM để chữa odometry tệ.</strong> Cả ba đều cần phỏng đoán đầu tốt. Hiệu chỉnh <a href="../../bai/hieu-chinh-banh/#calibration">bánh xe</a> và dấu của LiDAR trước.</li>
+<li><strong>Tưởng <code>do_loop_closing: true</code> là có đóng vòng.</strong> Đếm cạnh trên <code>/slam_toolbox/graph_visualization</code>: số cạnh bằng số nút trừ 1 nghĩa là chưa có vòng nào.</li>
+<li><strong>Chạy SLAM Toolbox và AMCL cùng lúc.</strong> Hai node cùng phát <code>map → odom</code>.</li>
+<li><strong>Cartographer 2D không có IMU mà quên khai.</strong> Đặt <code>use_imu_data = false</code>; nếu không, node đứng chờ IMU.</li>
+<li><strong>Dùng LIO với IMU không đồng bộ giờ.</strong> Lệch 10 ms khi quay 1 rad/s là 0.6°, đủ làm điểm ở 10 m lệch 10 cm.</li>
+<li><strong>Tưởng FAST-LIO đóng vòng.</strong> Đó là odometry rất tốt. Muốn đóng vòng phải ghép thêm Scan Context và pose graph.</li>
+</ul>
+<h2 id="tu-kiem-tra">14.7.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Repo A có dùng được FAST-LIO không?</summary>
+<p>Không. LDS-006 là LiDAR 2D 4.8 Hz, xe chưa có IMU. FAST-LIO cần LiDAR 3D có mốc thời gian từng điểm và IMU từ khoảng 100 Hz.</p>
+</details>
+<details>
+<summary>2. Vì sao Cartographer ghi mỗi vòng quét vào hai submap?</summary>
+<p>Để submap mới không bắt đầu từ trống rỗng. Khi submap cũ đóng băng, submap đang mở đã có một nửa nội dung, nên khớp cục bộ luôn có đủ tường để bám.</p>
+</details>
+<details>
+<summary>3. Vì sao SLAM Toolbox lưu cả .posegraph lẫn .pgm?</summary>
+<p><code>.pgm</code> là ảnh cuối cho AMCL và Nav2: không sửa tiếp được. <code>.posegraph</code> với <code>.data</code> giữ các nút, cạnh và vòng quét gốc, nên vẽ tiếp hoặc định vị bằng scan matching được. Script của repo A lưu cả hai (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/scripts/save_map.sh:9,13</code>).</p>
+</details>
+

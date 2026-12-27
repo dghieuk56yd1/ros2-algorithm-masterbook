@@ -28,9 +28,11 @@ setup(
             "heartbeat = my_robot.heartbeat:main",
             "pulse = my_robot.pulse:main",
             "safety_gate = my_robot.safety_gate:main",
+            "gate_view = my_robot.gate_view:main",
             "hold = my_robot.hold:main",
             "drive_distance = my_robot.drive_distance:main",
             "stuck_detector = my_robot.stuck_detector:main",
+            "turtle_hunter = my_robot.turtle_hunter:main",
         ],
     },
     # --8<-- [end:entry]

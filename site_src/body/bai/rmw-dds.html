@@ -1,0 +1,148 @@
+<h1>4.1. Từ callback đến dây mạng: RMW, DDS, RTPS</h1>
+<h2 id="tai-sao-can">4.1.1. Tại sao cần</h2>
+<p>Hai node chạy trên hai máy phải tự tìm thấy nhau, thống nhất kiểu dữ liệu rồi trao đổi message, không có máy chủ trung tâm. Khi <code>ros2 topic list</code> không thấy topic của robot, lỗi nằm ở tầng này chứ không ở code của node.</p>
+<h2 id="hinh-dung">4.1.2. Hình dung</h2>
+<p>Mỗi tiến trình ROS 2 giống một người bước vào phòng họp. Người đó đọc to tên mình (<strong>SPDP</strong>), trao danh sách "tôi nói về chủ đề gì, muốn nghe chủ đề gì" cho từng người (<strong>SEDP</strong>), rồi mới nói chuyện (<strong>RTPS user data</strong>).</p>
+<pre class="mermaid"><code>flowchart TB
+    U["Code của bạn"] --&gt; CL["rclcpp / rclpy&lt;br/&gt;node, executor, callback"]
+    CL --&gt; RCL["rcl&lt;br/&gt;phần chung viết bằng C"]
+    RCL --&gt; RMW["rmw&lt;br/&gt;giao diện chọn được DDS"]
+    RMW --&gt; F["rmw_fastrtps_cpp&lt;br/&gt;mặc định của Humble"]
+    RMW --&gt; C["rmw_cyclonedds_cpp"]
+    F --&gt; W["RTPS trên UDP&lt;br/&gt;hoặc shared memory"]
+    C --&gt; W</code></pre>
+<pre class="mermaid"><code>sequenceDiagram
+    participant A as Participant A (publisher /scan)
+    participant B as Participant B (subscription /scan)
+    A-&gt;&gt;B: SPDP multicast: tôi tồn tại, gọi tôi ở cổng 7410
+    B-&gt;&gt;A: SPDP multicast: tôi tồn tại, gọi tôi ở cổng 7412
+    A-&gt;&gt;B: SEDP: tôi có DataWriter rt/scan, kiểu LaserScan_, QoS ...
+    B-&gt;&gt;A: SEDP: tôi có DataReader rt/scan, kiểu LaserScan_, QoS ...
+    Note over A,B: Trùng tên, trùng kiểu, QoS tương thích thì nối
+    A-&gt;&gt;B: DATA (seq 1), DATA (seq 2)
+    A-&gt;&gt;B: HEARTBEAT: tôi có seq 1 đến 2
+    B-&gt;&gt;A: ACKNACK: thiếu seq 2
+    A-&gt;&gt;B: DATA (seq 2) gửi lại</code></pre>
+<p>HEARTBEAT và ACKNACK chỉ có khi cả hai phía dùng <code>RELIABLE</code>.</p>
+<h2 id="giai-phau">4.1.3. Giải phẫu</h2>
+<p><strong>Ánh xạ khái niệm.</strong> Các dòng "đã đo" lấy từ thử nghiệm thật với Fast DDS.</p>
+<table>
+<thead>
+<tr>
+<th>ROS 2</th>
+<th>DDS</th>
+<th>Ghi chú</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rclcpp::Context</code></td>
+<td>DomainParticipant</td>
+<td>Hai node chung context dùng <strong>chung</strong> participant (đã đo: thêm node không mở thêm cổng)</td>
+</tr>
+<tr>
+<td>Publisher, Subscription</td>
+<td>DataWriter, DataReader</td>
+<td></td>
+</tr>
+<tr>
+<td>Topic <code>/scan</code></td>
+<td>Topic <code>rt/scan</code></td>
+<td>Tiền tố <code>rt/</code> (đã đo)</td>
+</tr>
+<tr>
+<td>Service <code>/go</code></td>
+<td>Hai topic <code>rq/goRequest</code>, <code>rr/goReply</code></td>
+<td>(đã đo)</td>
+</tr>
+<tr>
+<td><code>sensor_msgs/msg/LaserScan</code></td>
+<td><code>sensor_msgs::msg::dds_::LaserScan_</code></td>
+<td>Khác kiểu thì không nối (đã đo tên)</td>
+</tr>
+<tr>
+<td><code>ROS_DOMAIN_ID</code></td>
+<td>Domain ID</td>
+<td>Quyết định số cổng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Công thức cổng UDP.</strong> Với <span class="arithmatex">\(d\)</span> là <code>ROS_DOMAIN_ID</code>, <span class="arithmatex">\(i\)</span> là số thứ tự participant trên máy (từ 0):</p>
+<div class="arithmatex">\[
+\begin{aligned}
+P_{\text{SPDP, multicast}}&amp;=7400+250\,d &amp;\qquad P_{\text{SPDP, unicast}}&amp;=7400+250\,d+10+2i\\
+P_{\text{data, multicast}}&amp;=7400+250\,d+1 &amp;\qquad P_{\text{data, unicast}}&amp;=7400+250\,d+11+2i
+\end{aligned}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(7400\)</span> là cổng gốc, <span class="arithmatex">\(250\)</span> là khoảng cách giữa hai domain, <span class="arithmatex">\(2\)</span> là số cổng mỗi participant cần thêm.</li>
+<li>Cổng phải nhỏ hơn 65536, nên <span class="arithmatex">\(d\le232\)</span>.</li>
+<li>Linux cấp cổng tạm từ 32768. Domain 101 dùng cổng 32650 trở lên, domain 102 dùng 32900 nên có thể đụng cổng tạm. Dùng <span class="arithmatex">\(d\in[0,101]\)</span> là an toàn.</li>
+</ul>
+<p><strong>Chi phí discovery.</strong> <span class="arithmatex">\(n\)</span> participant, mỗi cái có <span class="arithmatex">\(e\)</span> endpoint: mỗi participant phải nhận thông tin của <span class="arithmatex">\(n-1\)</span> participant kia, tổng cộng <span class="arithmatex">\(n(n-1)e=O(n^2e)\)</span> bản tin SEDP. Đội 40 robot của repo B dùng một node <code>sim_bridge</code> duy nhất nên không gặp vấn đề này (<code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:85</code>).</p>
+<p><strong>Message lớn bị cắt.</strong> Message <span class="arithmatex">\(S\)</span> byte đi qua mạng có phần tải mỗi gói <span class="arithmatex">\(s\approx1472\)</span> byte (MTU 1500 trừ header IP và UDP) cần <span class="arithmatex">\(m=\lceil S/s\rceil\)</span> gói. Nếu mỗi gói mất độc lập với xác suất <span class="arithmatex">\(p\)</span> và không gửi lại, message chỉ dùng được khi đủ mọi gói. Xác suất mất cả message là <span class="arithmatex">\(P_{loss}\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{P_{loss}=1-(1-p)^m}
+\]</div>
+<p><strong>micro-ROS không phải DDS.</strong> ESP32 của repo A nói giao thức XRCE-DDS với một agent, agent mới tạo participant thay cho nó. Vì vậy firmware phải tự khai <code>ROS_DOMAIN_ID</code> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:167</code>), tự ping agent (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:312</code>) và tạo lại mọi entity khi agent khởi động lại (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:348</code>).</p>
+<h2 id="vi-du-so">4.1.4. Ví dụ số</h2>
+<p><strong>Cổng của repo A</strong>, <span class="arithmatex">\(d=14\)</span> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:43</code>):</p>
+<ol>
+<li>SPDP multicast: <span class="arithmatex">\(7400+250\cdot14=10900\)</span>.</li>
+<li>Participant đầu tiên trên laptop: <span class="arithmatex">\(10910\)</span> và <span class="arithmatex">\(10911\)</span>.</li>
+<li>Participant thứ hai: <span class="arithmatex">\(10912\)</span> và <span class="arithmatex">\(10913\)</span>.</li>
+</ol>
+<p>Đọc <code>/proc/net/udp</code> khi chạy hai context với Fast DDS trên domain 14 thấy đúng năm cổng này. Fast DDS không mở cổng data multicast 10901. Cyclone DDS mở 10900 và 10901, còn cổng unicast lấy từ dải cổng tạm, nên mở tường lửa theo công thức trên sẽ chặn mất Cyclone.</p>
+<p><strong>Mất gói</strong>, giả sử Wi-Fi mất <span class="arithmatex">\(p=1\,\%\)</span> số gói và dùng best effort:</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th><span class="arithmatex">\(S\)</span></th>
+<th><span class="arithmatex">\(m\)</span></th>
+<th><span class="arithmatex">\(P_{loss}\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LaserScan</code> 360 tia, có intensity</td>
+<td>khoảng 3 kB</td>
+<td>3</td>
+<td>3.0 %</td>
+</tr>
+<tr>
+<td>Ảnh nén (giả định)</td>
+<td>50 kB</td>
+<td>34</td>
+<td>29 %</td>
+</tr>
+<tr>
+<td>Ảnh thô 640×480 RGB</td>
+<td>921 600 byte</td>
+<td>627</td>
+<td><strong>99.8 %</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Repo C gặp đúng hiện tượng này: nhật ký ghi ảnh thô làm nhận dạng chậm, cách sửa là dùng topic <code>compressed</code> và chỉ xử lý khung mới nhất (<code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:208</code>).</p>
+<h2 id="bay-hay-gap">4.1.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Khác <code>ROS_DOMAIN_ID</code></strong>: hai máy không thấy nhau và không có thông báo lỗi nào.</li>
+<li><strong>Mạng chặn multicast</strong> (Wi-Fi công ty, máy ảo, WSL2 ở chế độ NAT): SPDP không tới nơi. Ping được không có nghĩa là discovery chạy được.</li>
+<li><strong>Đặt domain trên 101</strong>: chạy được lúc thử, thỉnh thoảng hỏng khi trùng cổng tạm.</li>
+<li><strong>Hai nhóm cùng phòng lab dùng domain 0</strong>: robot nhận <code>/cmd_vel</code> của nhóm khác.</li>
+</ul>
+<h2 id="tu-kiem-tra">4.1.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Domain 5, participant thứ ba trên máy dùng hai cổng unicast nào?</summary>
+<p><span class="arithmatex">\(i=2\)</span>: <span class="arithmatex">\(7400+1250+10+4=8664\)</span> và <span class="arithmatex">\(8665\)</span>.</p>
+</details>
+<details>
+<summary>2. Hai node trong cùng một tiến trình, cùng context, tạo ra mấy DomainParticipant?</summary>
+<p>Một. Participant gắn với context, không gắn với node. Hai node vẫn có endpoint riêng.</p>
+</details>
+<details>
+<summary>3. Mất gói 1 %. Vì sao scan vẫn dùng được còn ảnh thô gần như không bao giờ tới?</summary>
+<p>Message chỉ hợp lệ khi đủ mọi gói. Scan cần 3 gói, ảnh thô cần 627 gói, và <span class="arithmatex">\(0.99^{627}\approx0.002\)</span>.</p>
+</details>
+

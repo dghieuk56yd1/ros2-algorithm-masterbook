@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chapter 05: costmap, graph search, sampling planners and path tracking for a differential-drive robot.
+"""Chapters 15 and 16: costmap, graph search, sampling planners and path tracking for a differential-drive robot.
 
 Run from the repo root to print every number used in the chapter (about 60 s):
     python3 docs/scripts/planning_control.py
@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from ch04_amcl import Field, wrap  # noqa: E402
+from amcl_localization import Field, wrap  # noqa: E402
 
 SQRT2 = math.sqrt(2.0)
 LETHAL, INSCRIBED = 254, 253             # nav2_costmap_2d/cost_values.hpp
@@ -832,7 +832,7 @@ def max_curvature(poses):
 
 def show_cost():
     r_in, r_out = footprint_radii(FOOTPRINT)
-    print(f"05.1 footprint of repo A: inscribed {r_in:.3f} m, circumscribed {r_out:.3f} m, half width 0.130 m")
+    print(f"15.1 footprint of repo A: inscribed {r_in:.3f} m, circumscribed {r_out:.3f} m, half width 0.130 m")
     occ = np.zeros((41, 41), bool)
     occ[20, 20] = True
     print("  distance [m]          : " + " ".join(f"{d * RES:5.2f}" for d in range(0, 13)))
@@ -851,7 +851,7 @@ def show_cost():
 
 
 def show_graph():
-    print("05.2 graph search in the S-shaped room, from (0.6, 0.6) to (5.4, 3.4) m")
+    print("15.2 graph search in the S-shaped room, from (0.6, 0.6) to (5.4, 3.4) m")
     r_in, _ = footprint_radii(FOOTPRINT)
     cost, _ = inflate(room(), RES, r_in, 0.45, 4.0)
     s, g = cell_of(0.6, 0.6), cell_of(5.4, 3.4)
@@ -893,7 +893,7 @@ def small_astar(edges, h, start, goal, reopen):
 
 
 def show_replan():
-    print("05.2 replanning: the robot walks along its plan and finds one 5 x 5 blocked patch at a time")
+    print("15.2 replanning: the robot walks along its plan and finds one 5 x 5 blocked patch at a time")
     r_in, _ = footprint_radii(FOOTPRINT)
     cost, _ = inflate(room(), RES, r_in, 0.45, 4.0)
     blocked = cost >= INSCRIBED
@@ -925,7 +925,7 @@ def hybrid_scene():
 
 
 def show_hybrid():
-    print("05.2 A* against Hybrid A* (R = 0.5 m, forward only), start yaw 0, goal yaw 90 deg")
+    print("15.2 A* against Hybrid A* (R = 0.5 m, forward only), start yaw 0, goal yaw 90 deg")
     occ, cost, dist, checker = hybrid_scene()
     s, g = (0.6, 0.6, 0.0), (5.4, 3.0, math.pi / 2)
     t = time.perf_counter()
@@ -952,7 +952,7 @@ def rrt_world():
 def show_sampling(seeds=10):
     world, s, g = rrt_world()
     best = visibility_optimum(world, s, g)
-    print(f"05.3 sampling planners, true optimum {best:.4f} m, median of {seeds} seeds: excess length after n samples")
+    print(f"15.3 sampling planners, true optimum {best:.4f} m, median of {seeds} seeds: excess length after n samples")
     marks = (250, 500, 1000, 2000)
     for name, kw in (("RRT, keep the best", dict(star=False)), ("RRT*", {}), ("Informed RRT*", dict(informed=True))):
         t = time.perf_counter()
@@ -980,13 +980,13 @@ def show_sampling(seeds=10):
 
 
 def show_theory():
-    print("05.1 spatio-temporal voxel, 5 Hz updates: seconds until an unseen voxel disappears")
+    print("15.1 spatio-temporal voxel, 5 Hz updates: seconds until an unseen voxel disappears")
     for model in ("linear", "exponential"):
         print(f"  {model:11s} decay 15: out of view {voxel_lifetime(15, 15, model, False):.1f}, "
               + ", ".join(f"in view a = {a:g}: {voxel_lifetime(15, a, model):.1f}" for a in (0, 1, 5, 15)))
     m, p, n = completeness_samples(8.0, 0.2, 0.3, 24.0)
     first = [int(np.isfinite(rrt(*rrt_world(), 2000, star=False, seed=s)[0]).argmax()) + 1 for s in range(20)]
-    print(f"05.3 RRT, path of 8 m with 0.2 m clearance in 24 m^2: {m} balls, hit rate {p:.2e}, "
+    print(f"15.3 RRT, path of 8 m with 0.2 m clearance in 24 m^2: {m} balls, hit rate {p:.2e}, "
           f"proof needs {n} samples for 99 %; measured first path: median {np.median(first):.0f}, worst of 20 {max(first)}")
     for d in (2, 3, 6, 7):
         v = informed_volume(1.1, 1.0, d)
@@ -998,7 +998,7 @@ def show_theory():
         e = np.random.default_rng(0).normal(size=(200000, 28)) * std
         w = np.exp(-(e @ g - (e @ g).min()) / lam)
         w /= w.sum()
-        print(f"05.5 MPPI, linear cost, 28 steps, lambda {lam}: shift {shift[0]:.4f}, sampled {(w @ e).mean():.4f}; "
+        print(f"16.5 MPPI, linear cost, 28 steps, lambda {lam}: shift {shift[0]:.4f}, sampled {(w @ e).mean():.4f}; "
               f"effective share {share:.2e}, sampled {1 / (w ** 2).sum() / len(w):.2e}")
     for steps in (14, 28, 56):
         for lam in (0.1, 0.3, 1.0):
@@ -1015,11 +1015,11 @@ def show_theory():
     x = np.linspace(0, 4, 81)
     left, right = (np.column_stack([x, side * 0.4 * np.sin(np.pi * x / 4)]) for side in (1, -1))
     a, b = swept_angle(left, (2.0, 0.05)), swept_angle(right, (2.0, 0.05))
-    print(f"05.5 angle swept around the post: left {a:.4f}, right {b:.4f}, difference / 2 pi = {(b - a) / (2 * math.pi):.6f}")
+    print(f"16.5 angle swept around the post: left {a:.4f}, right {b:.4f}, difference / 2 pi = {(b - a) / (2 * math.pi):.6f}")
 
 
 def show_pursuit():
-    print("05.5 Pure Pursuit, linearised: wn = sqrt(2) v / L, damping 0.707; repo A lookahead time 1.5 s")
+    print("16.5 Pure Pursuit, linearised: wn = sqrt(2) v / L, damping 0.707; repo A lookahead time 1.5 s")
     print(f"  wn = {SQRT2 / 1.5:.3f} rad/s while 0.25 <= 1.5 v <= 0.7 m; at v = 0.2 m/s L = 0.30 m")
     x2 = 2 + 2 * SQRT2
     x = math.sqrt(x2)
@@ -1066,7 +1066,7 @@ def densify(xy, step=0.02):
 
 
 def show_track():
-    print("05.5 Pure Pursuit (fixed speed, L = 0.40 or 0.30) against Regulated Pure Pursuit, limits of repo A")
+    print("16.5 Pure Pursuit (fixed speed, L = 0.40 or 0.30) against Regulated Pure Pursuit, limits of repo A")
     occ, cost, dist, checker = hybrid_scene()
     s, g = (0.6, 0.6, 0.0), (5.4, 3.0, math.pi / 2)
     a = densify(to_metres(grid_search(cost, cell_of(*s[:2]), cell_of(*g[:2]))[0]))
@@ -1122,7 +1122,7 @@ def drive_local(kind, seconds=40.0, dt=0.1, robot=0.18, **options):
 
 
 def show_local():
-    print("05.5 a post of radius 0.10 m stands on the path; robot radius 0.18 m; 0.30 m/s, 1.0 rad/s")
+    print("16.5 a post of radius 0.10 m stands on the path; robot radius 0.18 m; 0.30 m/s, 1.0 rad/s")
     timid = dict(weights=(1.0, 0.8, 0.15))
     for kind, name, kw in (("pp", "Pure Pursuit", {}), ("dwa", "DWA, path first", timid), ("dwa", "DWA", {}),
                            ("mppi", "MPPI", {})):

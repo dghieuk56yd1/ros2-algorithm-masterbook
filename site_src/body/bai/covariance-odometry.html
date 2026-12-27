@@ -1,0 +1,190 @@
+<h1>7.3. Lan truyền covariance</h1>
+<h2 id="bai-toan">7.3.1. Bài toán</h2>
+<h3 id="tai-sao-can_2">Tại sao cần</h3>
+<p>Odometry nói xe ở <span class="arithmatex">\(x=2.00\)</span> m, LiDAR nói <span class="arithmatex">\(x=2.05\)</span> m. Tin ai? Nếu odometry đang sai cỡ 3 mm thì nên nghi LiDAR. Nếu odometry đang sai cỡ 10 cm thì nên nghe LiDAR.</p>
+<p>Vì vậy một pose không kèm <strong>độ sai dự kiến</strong> thì gần như vô dụng với bộ lọc phía sau. <a href="../../chuong/13/">Chương 13</a> dùng đúng con số này để trộn các cảm biến.</p>
+<h3 id="hinh-dung_2">Hình dung</h3>
+<p>Cho xe chạy cùng một lệnh "thẳng 2 m" một trăm lần, mỗi lần chấm một điểm ở chỗ xe dừng. Các chấm tạo thành một <strong>đám mây</strong>. Đám mây dẹt: hẹp theo chiều dọc, rộng theo chiều ngang, vì lệch hướng một chút ở đầu đường thành lệch ngang nhiều ở cuối đường.</p>
+<p>Ma trận <span class="arithmatex">\(P\)</span> là bản mô tả gọn của đám mây đó: đường chéo cho độ rộng, phần ngoài đường chéo cho biết hai sai số có đi cùng nhau không.</p>
+<pre class="mermaid"><code>flowchart LR
+    P0["Đám mây cũ&lt;br/&gt;P"] --&gt;|"F: sai hướng cũ&lt;br/&gt;kéo rộng thêm"| A["F P Fᵀ"]
+    Q["Nhiễu hai bánh&lt;br/&gt;trong bước này: Q"] --&gt;|"G: đổi từ bánh&lt;br/&gt;sang pose"| B["G Q Gᵀ"]
+    A --&gt; S["Cộng lại"]
+    B --&gt; S
+    S --&gt; P1["Đám mây mới, rộng hơn&lt;br/&gt;là P của bước sau"]</code></pre>
+<h3 id="vao-va-ra_2">Vào và ra</h3>
+<p>Tính ma trận hiệp phương sai <span class="arithmatex">\(P\in\mathbb R^{3\times3}\)</span> của sai số pose <span class="arithmatex">\((x,y,\theta)\)</span> trong <span class="arithmatex">\(\{O\}\)</span> sau mỗi bước. Repo A gửi hằng số: <span class="arithmatex">\(10^{-3}\)</span> m² cho <span class="arithmatex">\(x,y\)</span> và <span class="arithmatex">\(10^{-2}\)</span> rad² cho yaw (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:57,58</code>), dù robot vừa khởi động hay đã chạy 100 m. Phần tính <span class="arithmatex">\(P\)</span> dưới đây là <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</p>
+<h2 id="mo-hinh-toan-va-dan-xuat">7.3.2. Mô hình toán và dẫn xuất</h2>
+<p><strong>Ba khái niệm cần có.</strong> Phương sai <span class="arithmatex">\(\sigma^2\)</span> là trung bình của bình phương sai số, đơn vị m² hoặc rad². Độ lệch chuẩn <span class="arithmatex">\(\sigma\)</span> là căn của nó, cùng đơn vị với đại lượng gốc nên dễ hình dung hơn. Hiệp phương sai <span class="arithmatex">\(P_{y\theta}\)</span> là trung bình của tích hai sai số <span class="arithmatex">\(e_ye_\theta\)</span>: dương nghĩa là hai sai số thường cùng dấu.</p>
+<p><strong>Mô hình nhiễu.</strong> Quãng đường đo của mỗi bánh có nhiễu trung bình 0, độc lập giữa hai bánh và giữa các bước, phương sai tỉ lệ với quãng đường:</p>
+<div class="arithmatex">\[
+Q=\operatorname{diag}\big(k|\Delta s_l|,\ k|\Delta s_r|\big),\qquad [k]=\text{m}
+\]</div>
+<p>Phương sai tỉ lệ với quãng đường là điều cần có để kết quả không phụ thuộc cách chia bước: tổng phương sai của <span class="arithmatex">\(n\)</span> đoạn dài <span class="arithmatex">\(d/n\)</span> bằng <span class="arithmatex">\(n\cdot k\frac dn=kd\)</span>.</p>
+<p><strong>Tuyến tính hóa.</strong> Đặt <span class="arithmatex">\(\beta=\theta_k+\frac{\Delta\theta}{2}\)</span>, <span class="arithmatex">\(c=\cos\beta\)</span>, <span class="arithmatex">\(s=\sin\beta\)</span>, xấp xỉ <span class="arithmatex">\(\operatorname{sinc}\approx1\)</span>. Đạo hàm theo pose và theo <span class="arithmatex">\((\Delta s_l,\Delta s_r)\)</span>, với <span class="arithmatex">\(\frac{\partial\beta}{\partial\Delta s_l}=-\frac1{2L}\)</span>, <span class="arithmatex">\(\frac{\partial\beta}{\partial\Delta s_r}=\frac1{2L}\)</span>:</p>
+<div class="arithmatex">\[
+F=\begin{bmatrix}1&amp;0&amp;-\Delta s\,s\\0&amp;1&amp;\Delta s\,c\\0&amp;0&amp;1\end{bmatrix},\qquad
+G=\begin{bmatrix}
+\frac c2+\frac{\Delta s}{2L}s&amp;\frac c2-\frac{\Delta s}{2L}s\\
+\frac s2-\frac{\Delta s}{2L}c&amp;\frac s2+\frac{\Delta s}{2L}c\\
+-\frac1L&amp;\frac1L
+\end{bmatrix}
+\]</div>
+<p>Từng ô đến từ đâu:</p>
+<ul>
+<li><strong>Cột 3 của <span class="arithmatex">\(F\)</span></strong>: <span class="arithmatex">\(x'=x+\Delta s\cos\beta\)</span>, đạo hàm theo <span class="arithmatex">\(\theta\)</span> là <span class="arithmatex">\(-\Delta s\,s\)</span>. Nghĩa là sai hướng <span class="arithmatex">\(e_\theta\)</span> đẩy điểm đến lệch <span class="arithmatex">\(\Delta s\,e_\theta\)</span>, vuông góc với đường đi.</li>
+<li><strong>Ô đầu của <span class="arithmatex">\(G\)</span></strong>: <span class="arithmatex">\(\Delta s_l\)</span> tác động hai đường. Qua <span class="arithmatex">\(\Delta s=\frac{\Delta s_r+\Delta s_l}2\)</span> được <span class="arithmatex">\(\frac c2\)</span>. Qua <span class="arithmatex">\(\beta\)</span> được <span class="arithmatex">\(-\Delta s\,s\cdot\big(-\frac1{2L}\big)=\frac{\Delta s}{2L}s\)</span>. Cộng lại là ô đó. Các ô khác làm tương tự.</li>
+<li><strong>Hàng 3 của <span class="arithmatex">\(G\)</span></strong>: <span class="arithmatex">\(\Delta\theta=\frac{\Delta s_r-\Delta s_l}L\)</span>, nên hai bánh góp ngược dấu.</li>
+</ul>
+<p>Sai số bậc nhất là <span class="arithmatex">\(\mathbf e_{k+1}=F\mathbf e_k+G\mathbf w_k\)</span>, với <span class="arithmatex">\(\mathbf w_k\)</span> là nhiễu hai bánh trong bước này.</p>
+<p>Với một biến, nhân sai số với <span class="arithmatex">\(a\)</span> thì phương sai nhân <span class="arithmatex">\(a^2\)</span>. Với vector, "nhân <span class="arithmatex">\(a^2\)</span>" trở thành <span class="arithmatex">\(F(\cdot)F^\top\)</span>. Hai nguồn độc lập thì phương sai cộng lại. Do <span class="arithmatex">\(\mathbf w_k\)</span> độc lập với <span class="arithmatex">\(\mathbf e_k\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{P_{k+1}=F P_k F^\top+G Q G^\top}
+\]</div>
+<p><strong>Nghiệm đóng khi đi thẳng.</strong> Đi quãng <span class="arithmatex">\(D\)</span> dọc trục <span class="arithmatex">\(x\)</span> của <span class="arithmatex">\(\{O\}\)</span>, mỗi mét tạo nhiễu hướng có cường độ <span class="arithmatex">\(q=\frac{2k}{L^2}\)</span>. Nhiễu hướng sinh tại vị trí <span class="arithmatex">\(u\)</span> gây lệch ngang <span class="arithmatex">\((D-u)\)</span> lần nó, vì vậy</p>
+<div class="arithmatex">\[
+\begin{aligned}
+P_{\theta\theta}&amp;=qD=\frac{2kD}{L^2},&amp;\qquad
+P_{yy}&amp;=\int_0^D q(D-u)^2\,du=\frac{2kD^3}{3L^2}\\
+P_{xx}&amp;=\frac{kD}{2},&amp;\qquad
+P_{y\theta}&amp;=\int_0^D q(D-u)\,du=\frac{kD^2}{L^2}
+\end{aligned}
+\]</div>
+<p>Độ lệch chuẩn ngang tăng theo <span class="arithmatex">\(D^{3/2}\)</span>, còn dọc chỉ theo <span class="arithmatex">\(D^{1/2}\)</span>: <strong>sai số hướng là nguồn chính của sai số vị trí</strong>.</p>
+<h2 id="ma-gia">7.3.3. Mã giả</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-5-1"><a href="#__codelineno-5-1" id="__codelineno-5-1" name="__codelineno-5-1"></a>function COVARIANCE_STEP(P, theta, dl, dr):        # call before theta is updated
+</span><span id="__span-5-2"><a href="#__codelineno-5-2" id="__codelineno-5-2" name="__codelineno-5-2"></a>    ds, dtheta &lt;- (dr + dl)/2, (dr - dl)/L
+</span><span id="__span-5-3"><a href="#__codelineno-5-3" id="__codelineno-5-3" name="__codelineno-5-3"></a>    build F, G at heading theta + dtheta/2
+</span><span id="__span-5-4"><a href="#__codelineno-5-4" id="__codelineno-5-4" name="__codelineno-5-4"></a>    Q &lt;- diag(k*|dl|, k*|dr|)
+</span><span id="__span-5-5"><a href="#__codelineno-5-5" id="__codelineno-5-5" name="__codelineno-5-5"></a>    return F*P*F^T + G*Q*G^T
+</span></code></pre></div>
+<h2 id="code-chay-duoc">7.3.4. Code chạy được</h2>
+<div class="language-python highlight"><span class="filename">docs/scripts/diff_drive.py</span>
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">cov_step</span><span class="p">(</span><span class="n">P</span><span class="p">,</span> <span class="n">th</span><span class="p">,</span> <span class="n">dl</span><span class="p">,</span> <span class="n">dr</span><span class="p">,</span> <span class="n">k</span><span class="p">,</span> <span class="n">l</span><span class="o">=</span><span class="n">L</span><span class="p">):</span>
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a><span class="w">    </span><span class="sd">"""Propagate the 3x3 pose covariance over one step.</span>
+</span><span id="__span-6-3"><a href="#__codelineno-6-3" id="__codelineno-6-3" name="__codelineno-6-3"></a>
+</span><span id="__span-6-4"><a href="#__codelineno-6-4" id="__codelineno-6-4" name="__codelineno-6-4"></a><span class="sd">    P: covariance of (x, y, theta); th: heading before the step.</span>
+</span><span id="__span-6-5"><a href="#__codelineno-6-5" id="__codelineno-6-5" name="__codelineno-6-5"></a><span class="sd">    k [m]: wheel travel variance per metre, Var(dl) = k*|dl|, Var(dr) = k*|dr|.</span>
+</span><span id="__span-6-6"><a href="#__codelineno-6-6" id="__codelineno-6-6" name="__codelineno-6-6"></a><span class="sd">    """</span>
+</span><span id="__span-6-7"><a href="#__codelineno-6-7" id="__codelineno-6-7" name="__codelineno-6-7"></a>    <span class="n">ds</span><span class="p">,</span> <span class="n">dth</span> <span class="o">=</span> <span class="p">(</span><span class="n">dr</span> <span class="o">+</span> <span class="n">dl</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="p">(</span><span class="n">dr</span> <span class="o">-</span> <span class="n">dl</span><span class="p">)</span> <span class="o">/</span> <span class="n">l</span>
+</span><span id="__span-6-8"><a href="#__codelineno-6-8" id="__codelineno-6-8" name="__codelineno-6-8"></a>    <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">th</span> <span class="o">+</span> <span class="n">dth</span> <span class="o">/</span> <span class="mi">2</span><span class="p">),</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">th</span> <span class="o">+</span> <span class="n">dth</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-6-9"><a href="#__codelineno-6-9" id="__codelineno-6-9" name="__codelineno-6-9"></a>    <span class="n">F</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="n">ds</span> <span class="o">*</span> <span class="n">s</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">ds</span> <span class="o">*</span> <span class="n">c</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">]])</span>
+</span><span id="__span-6-10"><a href="#__codelineno-6-10" id="__codelineno-6-10" name="__codelineno-6-10"></a>    <span class="n">a</span> <span class="o">=</span> <span class="n">ds</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">l</span><span class="p">)</span>
+</span><span id="__span-6-11"><a href="#__codelineno-6-11" id="__codelineno-6-11" name="__codelineno-6-11"></a>    <span class="n">G</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">c</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">a</span> <span class="o">*</span> <span class="n">s</span><span class="p">,</span> <span class="n">c</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">-</span> <span class="n">a</span> <span class="o">*</span> <span class="n">s</span><span class="p">],</span>      <span class="c1"># columns: dl, dr</span>
+</span><span id="__span-6-12"><a href="#__codelineno-6-12" id="__codelineno-6-12" name="__codelineno-6-12"></a>                  <span class="p">[</span><span class="n">s</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">-</span> <span class="n">a</span> <span class="o">*</span> <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">a</span> <span class="o">*</span> <span class="n">c</span><span class="p">],</span>
+</span><span id="__span-6-13"><a href="#__codelineno-6-13" id="__codelineno-6-13" name="__codelineno-6-13"></a>                  <span class="p">[</span><span class="o">-</span><span class="mi">1</span> <span class="o">/</span> <span class="n">l</span><span class="p">,</span> <span class="mi">1</span> <span class="o">/</span> <span class="n">l</span><span class="p">]])</span>
+</span><span id="__span-6-14"><a href="#__codelineno-6-14" id="__codelineno-6-14" name="__codelineno-6-14"></a>    <span class="n">Q</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">([</span><span class="n">k</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">dl</span><span class="p">),</span> <span class="n">k</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">dr</span><span class="p">)])</span>
+</span><span id="__span-6-15"><a href="#__codelineno-6-15" id="__codelineno-6-15" name="__codelineno-6-15"></a>    <span class="k">return</span> <span class="n">F</span> <span class="o">@</span> <span class="n">P</span> <span class="o">@</span> <span class="n">F</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">G</span> <span class="o">@</span> <span class="n">Q</span> <span class="o">@</span> <span class="n">G</span><span class="o">.</span><span class="n">T</span>
+</span></code></pre></div>
+<p>Trong <code>nav_msgs/msg/Odometry</code>, <code>pose.covariance</code> là ma trận <span class="arithmatex">\(6\times6\)</span> xếp theo hàng với thứ tự <span class="arithmatex">\((x,y,z,roll,pitch,yaw)\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th>Phần tử</th>
+<th><span class="arithmatex">\(P_{xx}\)</span></th>
+<th><span class="arithmatex">\(P_{xy}\)</span></th>
+<th><span class="arithmatex">\(P_{x\theta}\)</span></th>
+<th><span class="arithmatex">\(P_{yy}\)</span></th>
+<th><span class="arithmatex">\(P_{y\theta}\)</span></th>
+<th><span class="arithmatex">\(P_{\theta\theta}\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chỉ số</td>
+<td>0</td>
+<td>1 và 6</td>
+<td>5 và 30</td>
+<td>7</td>
+<td>11 và 31</td>
+<td>35</td>
+</tr>
+</tbody>
+</table>
+<p>Repo A chỉ điền đường chéo: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:99-101</code>.</p>
+<h2 id="phan-tich">7.3.5. Phân tích</h2>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span>, vài chục phép nhân mỗi chu kỳ.</li>
+<li>
+<p><strong>Tham số <span class="arithmatex">\(k\)</span></strong>: phải đo trên robot. Chạy thẳng quãng <span class="arithmatex">\(D\)</span> nhiều lần <strong>sau khi hiệu chỉnh <span class="arithmatex">\(r\)</span>, <span class="arithmatex">\(L\)</span></strong>, đo hướng thật ở cuối, lấy phương sai mẫu của sai số hướng rồi tính</p>
+<div class="arithmatex">\[
+\hat k=\frac{L^2}{2D}\,\widehat{\operatorname{Var}}(e_\theta)
+\]</div>
+</li>
+<li>
+<p><strong>Điều kiện thất bại</strong>:</p>
+<ul>
+<li>Sai số hệ thống (<span class="arithmatex">\(r\)</span>, <span class="arithmatex">\(L\)</span> sai) không phải nhiễu trung bình 0. <span class="arithmatex">\(P\)</span> không bao phủ được nó.</li>
+<li>Trượt lớn hoặc va chạm nằm ngoài mô hình; <span class="arithmatex">\(P\)</span> sẽ nhỏ hơn sai số thật.</li>
+<li>Khi <span class="arithmatex">\(\sqrt{P_{\theta\theta}}\)</span> lớn (cỡ 0.5 rad trở lên), tuyến tính hóa sai rõ rệt: với sai số hướng Gauss <span class="arithmatex">\(e\)</span>, <span class="arithmatex">\(\mathbb E[\cos e]=e^{-P_{\theta\theta}/2}\approx0.88\)</span> thay vì 1.</li>
+</ul>
+</li>
+</ul>
+<h2 id="vi-du-tinh-so">7.3.6. Ví dụ tính số</h2>
+<p>Giả định <span class="arithmatex">\(k=10^{-5}\)</span> m (chưa đo trên robot), repo A đi thẳng <span class="arithmatex">\(D=2\)</span> m, chia 500 bước. Monte Carlo dùng 20 000 mẫu.</p>
+<p><strong>Bước đầu tiên, tính tay.</strong> Mỗi bánh đi 4 mm, <span class="arithmatex">\(P=0\)</span>, <span class="arithmatex">\(\theta=0\)</span>:</p>
+<ol>
+<li><span class="arithmatex">\(Q=\operatorname{diag}(k\cdot0.004,\ k\cdot0.004)=4\cdot10^{-8}\)</span> m² mỗi bánh, tức mỗi bánh sai cỡ 0.2 mm.</li>
+<li>Dọc: <span class="arithmatex">\(P_{xx}=\frac14Q_l+\frac14Q_r=2\cdot10^{-8}\)</span> m², <span class="arithmatex">\(\sigma_x=0.141\)</span> mm.</li>
+<li>Hướng: <span class="arithmatex">\(P_{\theta\theta}=\frac{Q_l+Q_r}{L^2}=\frac{8\cdot10^{-8}}{0.223^2}=1.609\cdot10^{-6}\)</span> rad², <span class="arithmatex">\(\sigma_\theta=1.27\)</span> mrad.</li>
+<li>Khi đi thẳng, phương sai hướng chỉ cộng thêm đều đều. Sau 500 bước: <span class="arithmatex">\(500\cdot1.609\cdot10^{-6}=8.04\cdot10^{-4}\)</span> rad², <span class="arithmatex">\(\sigma_\theta=0.0284\)</span> rad <span class="arithmatex">\(=1.625°\)</span>.</li>
+</ol>
+<p><strong>Cả 500 bước:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Độ lệch chuẩn</th>
+<th>Công thức đóng</th>
+<th>Lan truyền <span class="arithmatex">\(P\)</span></th>
+<th>Monte Carlo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dọc <span class="arithmatex">\(\sqrt{P_{xx}}\)</span></td>
+<td>3.162 mm</td>
+<td>3.162 mm</td>
+<td>3.199 mm</td>
+</tr>
+<tr>
+<td>Ngang <span class="arithmatex">\(\sqrt{P_{yy}}\)</span></td>
+<td>32.75 mm</td>
+<td>32.75 mm</td>
+<td>32.77 mm</td>
+</tr>
+<tr>
+<td>Hướng <span class="arithmatex">\(\sqrt{P_{\theta\theta}}\)</span></td>
+<td>1.625°</td>
+<td>1.625°</td>
+<td>1.625°</td>
+</tr>
+</tbody>
+</table>
+<p>So với hằng số của repo A, tức 31.6 mm và 5.73°: với <span class="arithmatex">\(k\)</span> giả định này, độ lệch ngang vượt hằng số sau <strong>1.95 m</strong>, còn độ lệch hướng phải tới <strong>24.9 m</strong>. Hằng số cố định vì vậy quá bi quan lúc mới chạy và quá lạc quan về sau.</p>
+<h2 id="bay-hay-gap">7.3.7. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Ghi độ² vào chỗ của rad².</strong> <span class="arithmatex">\(\sigma=1.625°\)</span> mà ghi <span class="arithmatex">\(1.625^2=2.64\)</span> vào phần tử 35 thì bộ lọc hiểu là 1.625 rad, tức 93°.</li>
+<li><strong>Ghi <span class="arithmatex">\(\sigma\)</span> thay vì <span class="arithmatex">\(\sigma^2\)</span>.</strong> <span class="arithmatex">\(\sigma=3\)</span> mm phải ghi <span class="arithmatex">\(9\cdot10^{-6}\)</span>. Ghi 0.003 thì bộ lọc hiểu là 55 mm.</li>
+<li><strong>Gọi sau khi đã cập nhật <span class="arithmatex">\(\theta\)</span>.</strong> <code>COVARIANCE_STEP</code> cần <span class="arithmatex">\(\theta\)</span> của <strong>đầu</strong> bước.</li>
+<li><strong>Bỏ phần ngoài đường chéo.</strong> Với đường thẳng ở trên, tương quan giữa <span class="arithmatex">\(y\)</span> và <span class="arithmatex">\(\theta\)</span> là 0.87. Bỏ nó đi thì bộ lọc không biết rằng sửa hướng cũng phải sửa lệch ngang.</li>
+<li><strong>Dùng <span class="arithmatex">\(k\)</span> để che lỗi <span class="arithmatex">\(r\)</span>, <span class="arithmatex">\(L\)</span>.</strong> Sai số hệ thống luôn lệch về một phía. Hiệu chỉnh trước, đo <span class="arithmatex">\(k\)</span> sau.</li>
+</ul>
+<h2 id="tu-kiem-tra">7.3.8. Tự kiểm tra</h2>
+<details>
+<summary>1. Ví dụ trên đi 2 m. Nếu đi 8 m thì ba độ lệch chuẩn là bao nhiêu?</summary>
+<p>Quãng đường gấp 4. Dọc và hướng tăng <span class="arithmatex">\(\sqrt4=2\)</span> lần: 6.3 mm và 3.25°. Ngang tăng <span class="arithmatex">\(4^{3/2}=8\)</span> lần: khoảng 262 mm.</p>
+</details>
+<details>
+<summary>2. Giữ nguyên nhiễu bánh, làm xe rộng gấp đôi. Sai số nào giảm?</summary>
+<p><span class="arithmatex">\(P_{\theta\theta}=\frac{2kD}{L^2}\)</span> giảm 4 lần, nên <span class="arithmatex">\(\sigma_\theta\)</span> giảm một nửa. Lệch ngang cũng giảm một nửa vì nó sinh ra từ sai hướng. Sai số dọc không đổi vì không chứa <span class="arithmatex">\(L\)</span>.</p>
+</details>
+<details>
+<summary>3. P_yθ dương nói lên điều gì khi xe đi thẳng theo trục x?</summary>
+<p>Sai số hướng và sai số ngang cùng dấu: những lần xe lệch sang trái (<span class="arithmatex">\(e_y&gt;0\)</span>) cũng là những lần mũi xe đang quay sang trái (<span class="arithmatex">\(e_\theta&gt;0\)</span>). Biết một sai số thì đoán được sai số kia.</p>
+</details>
+<details>
+<summary>4. Vì sao phương sai tỉ lệ với quãng đường chứ không phải độ lệch chuẩn?</summary>
+<p>Vì các bước độc lập thì <strong>phương sai</strong> cộng được. Nếu cho độ lệch chuẩn tỉ lệ với quãng đường, kết quả sẽ đổi khi chia 2 m thành 100 bước hay 500 bước, dù robot vẫn là một.</p>
+</details>
+

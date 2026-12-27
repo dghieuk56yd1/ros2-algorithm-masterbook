@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
   const int joint = mj_name2id(m.get(), mjOBJ_JOINT, argv[2]);         // -1 when the name does not exist
   const int act = mj_name2id(m.get(), mjOBJ_ACTUATOR, argv[2]);
   if (joint < 0 || act < 0) return std::fprintf(stderr, "no joint or actuator '%s'\n", argv[2]), 1;
-  const int q = m->jnt_qposadr[joint], v = m->jnt_dofadr[joint];       // two different addresses, see 01.1
+  const int q = m->jnt_qposadr[joint], v = m->jnt_dofadr[joint];       // two different addresses, see 21.1
 
   const auto t0 = std::chrono::steady_clock::now();
   while (d->time < std::atof(argv[4])) {

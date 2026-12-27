@@ -1,0 +1,104 @@
+<h1>26.1. Cài đặt không phá ROS 2</h1>
+<h2 id="tai-sao-can">26.1.1. Tại sao cần</h2>
+<p>Humble đi với Python 3.10 và numpy 1.21 của Ubuntu. <code>pip install mujoco</code> kéo numpy 2 về. Cài thẳng vào hệ thống thì <code>cv_bridge</code> chết ngay lần chạy sau, và lỗi hiện ra ở một gói không liên quan gì tới MuJoCo.</p>
+<h2 id="hinh-dung">26.1.2. Hình dung</h2>
+<p>Venv là căn phòng riêng có cửa thông sang kho chung. <code>source setup.bash</code> mở cánh cửa đó bằng biến <code>PYTHONPATH</code>, nên <code>rclpy</code> dùng được trong venv mà không cần <code>--system-site-packages</code>. Đồ trong phòng được lấy trước đồ trong kho, <strong>trừ</strong> những thứ <code>PYTHONPATH</code> đặt lên đầu.</p>
+<pre class="mermaid"><code>flowchart LR
+    subgraph V["venv ~/mj"]
+      M["mujoco 3.17&lt;br/&gt;numpy &lt; 2"]
+    end
+    subgraph R["/opt/ros/humble"]
+      C["rclpy, tf2_ros,&lt;br/&gt;sensor_msgs, cv_bridge"]
+    end
+    R --&gt;|"PYTHONPATH"| P["python của venv"]
+    M --&gt; P
+    P --&gt; B["bridge node"]</code></pre>
+<h2 id="giai-phau">26.1.3. Giải phẫu</h2>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-0-1"><a href="#__codelineno-0-1" id="__codelineno-0-1" name="__codelineno-0-1"></a>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>python3-venv<span class="w"> </span>libegl1<span class="w"> </span>libegl-mesa0<span class="w"> </span>libgl1-mesa-dri
+</span></code></pre></div>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>~/mj
+</span></code></pre></div>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="nb">source</span><span class="w"> </span>/opt/ros/humble/setup.bash<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">source</span><span class="w"> </span>~/mj/bin/activate<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"mujoco==3.17.0"</span><span class="w"> </span><span class="s2">"numpy&lt;2"</span>
+</span></code></pre></div>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a>python3<span class="w"> </span>-c<span class="w"> </span><span class="s2">"import rclpy, tf2_ros, mujoco, numpy; print(mujoco.__version__, numpy.__version__)"</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Mảnh</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mujoco==3.17.0</code></td>
+<td>bản cuối cùng còn wheel cho Python 3.10. Từ 4.0 cần Python 3.11</td>
+</tr>
+<tr>
+<td><code>numpy&lt;2</code></td>
+<td><code>cv_bridge</code> của Humble biên dịch với numpy 1. <code>rclpy</code> và các message thì chạy được với cả hai</td>
+</tr>
+<tr>
+<td><code>libegl*</code>, <code>libgl1-mesa-dri</code></td>
+<td>vẽ không cần màn hình</td>
+</tr>
+<tr>
+<td><code>MUJOCO_GL=egl</code></td>
+<td>chọn cách tạo OpenGL: <code>glfw</code> cần màn hình, <code>egl</code> không cần, <code>osmesa</code> thuần CPU</td>
+</tr>
+</tbody>
+</table>
+<p>Biến <code>MUJOCO_GL</code> được đọc <strong>lúc <code>import mujoco</code></strong>. Đặt nó sau đó không có tác dụng.</p>
+<p><strong>Viewer</strong> có hai kiểu:</p>
+<ul>
+<li><code>python3 -m mujoco.viewer --mjcf=robot.xml</code>: cửa sổ tự chạy vật lý, kéo thả bằng chuột, chỉnh <code>solref</code> trực tiếp. Dùng khi dựng mô hình.</li>
+<li><code>mujoco.viewer.launch_passive(m, d)</code>: <strong>bạn</strong> chạy vật lý, cửa sổ chỉ vẽ khi gọi <code>v.sync()</code>. Dùng trong bridge. <code>sync()</code> tốn khoảng 0.06 ms vì chỉ sao chép trạng thái.</li>
+</ul>
+<h2 id="vi-du-cai-sai-thi-thay-gi">26.1.4. Ví dụ: cài sai thì thấy gì</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng đã gặp thật</th>
+<th>Nguyên nhân</th>
+<th>Sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ensurepip is not available</code></td>
+<td>thiếu <code>python3-venv</code></td>
+<td>cài gói đó</td>
+</tr>
+<tr>
+<td><code>_ARRAY_API not found</code> khi nạp <code>cv_bridge</code></td>
+<td>numpy 2 trong venv</td>
+<td><code>pip install "numpy&lt;2"</code></td>
+</tr>
+<tr>
+<td><code>No module named 'cv2'</code></td>
+<td>venv không thấy gói apt</td>
+<td><code>pip install opencv-python-headless</code> (chưa thử cùng <code>cv_bridge</code>)</td>
+</tr>
+<tr>
+<td><code>PyOpenGL found no EGL library</code></td>
+<td>thiếu <code>libegl1</code></td>
+<td>cài gói EGL</td>
+</tr>
+</tbody>
+</table>
+<h2 id="bay-hay-gap">26.1.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong><code>ros2 run</code> dùng Python nào?</strong> Dòng shebang của file cài bằng <code>colcon</code> trỏ <code>/usr/bin/python3</code>, không phải venv. Chạy node bằng <code>python3 file.py</code>, hoặc gọi <code>colcon build</code> khi venv đang bật.</li>
+<li><strong>Hai bản MuJoCo trong một máy</strong>: Python dùng 3.17.0, <code>mujoco_ros2_control</code> tự mang 4.2.0. File XML xuất từ bản mới có thể chứa thuộc tính bản cũ không hiểu. Cả hai file cảnh trong sách đã nạp được trên cả hai bản.</li>
+<li><strong><code>--system-site-packages</code></strong> cũng chạy được, nhưng kéo theo mọi gói apt và làm khó đoán bản numpy nào thắng.</li>
+</ul>
+<h2 id="tu-kiem-tra">26.1.6. Tự kiểm tra</h2>
+<details>
+<summary>Vì sao <code>import rclpy</code> thành công trong venv sạch mà <code>import cv2</code> thì không, dù cả hai đều cài bằng apt?</summary>
+<p><code>rclpy</code> nằm trong <code>/opt/ros/humble/...</code>, được <code>setup.bash</code> thêm vào <code>PYTHONPATH</code>. <code>cv2</code> nằm trong <code>/usr/lib/python3/dist-packages</code>, venv sạch cố ý bỏ qua chỗ này.</p>
+</details>
+

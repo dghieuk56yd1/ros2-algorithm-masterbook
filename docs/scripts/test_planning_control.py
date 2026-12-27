@@ -1,4 +1,4 @@
-"""Tests of planning_control.py (chapter 05): python3 -m pytest -q docs/scripts/test_planning_control.py
+"""Tests of planning_control.py (chapters 15 and 16): python3 -m pytest -q docs/scripts/test_planning_control.py
 
 The Dubins comparison needs the `ompl` package and is skipped without it.
 """

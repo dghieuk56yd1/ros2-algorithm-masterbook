@@ -1,0 +1,108 @@
+<h1>26.2. Vòng mô phỏng: dữ liệu nào đang tươi</h1>
+<h2 id="tai-sao-can">26.2.1. Tại sao cần</h2>
+<p><code>mj_step</code> trả về, bạn đọc <code>d.qpos</code> và <code>d.xpos</code>, hai con số <strong>không cùng thời điểm</strong>. Lệch một bước 2 ms, đủ để hiệu chuẩn hand-eye trong mô phỏng ra sai 2 mm ở 1 m/s mà không ai hiểu vì sao.</p>
+<h2 id="hinh-dung">26.2.2. Hình dung</h2>
+<p><code>mj_step</code> là "chụp ảnh rồi bước đi". Tấm ảnh (<code>xpos</code>, <code>sensordata</code>) chụp ở chỗ đứng cũ, bàn chân (<code>qpos</code>) đã ở chỗ mới.</p>
+<pre class="mermaid"><code>flowchart LR
+    A["qpos, qvel&lt;br/&gt;tại t"] --&gt; S1["mj_step1&lt;br/&gt;vị trí, vận tốc, va chạm"]
+    S1 --&gt; U["đọc cảm biến,&lt;br/&gt;ghi ctrl"] --&gt; S2["mj_step2&lt;br/&gt;lực, bộ giải, tích phân"]
+    S2 --&gt; B["qpos, qvel&lt;br/&gt;tại t + h"]
+    S1 -.-&gt;|"xpos, sensordata&lt;br/&gt;vẫn của t"| B</code></pre>
+<h2 id="giai-phau">26.2.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Hàm</th>
+<th>Làm gì</th>
+<th>Dùng khi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mj_step(m, d, nstep=1)</code></td>
+<td>cả vòng, tiến <span class="arithmatex">\(h\)</span> mỗi bước</td>
+<td>vòng lặp chính</td>
+</tr>
+<tr>
+<td><code>mj_step1</code>, <code>mj_step2</code></td>
+<td>chia đôi vòng trên</td>
+<td>bộ điều khiển cần giá trị tươi trước khi ra lệnh</td>
+</tr>
+<tr>
+<td><code>mj_forward(m, d)</code></td>
+<td>tính mọi thứ tại <span class="arithmatex">\(t\)</span>, <strong>không</strong> tích phân</td>
+<td>sau khi tự đặt <code>qpos</code></td>
+</tr>
+<tr>
+<td><code>mj_kinematics</code></td>
+<td>chỉ pose</td>
+<td>cần <code>xpos</code> khớp <code>qpos</code>, rẻ</td>
+</tr>
+<tr>
+<td><code>mj_inverse</code></td>
+<td>lực cần để sinh ra <code>qacc</code></td>
+<td>nhận dạng, feedforward</td>
+</tr>
+<tr>
+<td><code>mj_resetData</code>, <code>mj_resetDataKeyframe</code></td>
+<td>về đầu hoặc về <code>keyframe</code></td>
+<td>bắt đầu lại</td>
+</tr>
+</tbody>
+</table>
+<p>Độ lệch sau <code>mj_step</code>: <span class="arithmatex">\(q(t+h)-x(t)\approx h\,v\)</span>.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_api_lab.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">stale</span><span class="p">(</span><span class="n">h</span><span class="o">=</span><span class="mf">0.002</span><span class="p">,</span> <span class="n">v</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="w">    </span><span class="sd">"""After mj_step, qpos is already at t + h while xpos still belongs to t. Returns the gap (m)."""</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjModel</span><span class="o">.</span><span class="n">from_xml_string</span><span class="p">(</span><span class="sa">f</span><span class="s2">"""&lt;mujoco&gt;&lt;option timestep="</span><span class="si">{</span><span class="n">h</span><span class="si">}</span><span class="s2">" gravity="0 0 0"/&gt;&lt;worldbody&gt;</span>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a><span class="s2">        &lt;body name="b"&gt;&lt;freejoint/&gt;&lt;geom size="0.1"/&gt;&lt;/body&gt;&lt;/worldbody&gt;&lt;/mujoco&gt;"""</span><span class="p">)</span>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjData</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a>    <span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">v</span>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">):</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>    <span class="n">after_step</span> <span class="o">=</span> <span class="n">d</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">d</span><span class="o">.</span><span class="n">body</span><span class="p">(</span><span class="s2">"b"</span><span class="p">)</span><span class="o">.</span><span class="n">xpos</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>    <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_kinematics</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>                           <span class="c1"># refresh the poses only</span>
+</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a>    <span class="k">return</span> <span class="n">after_step</span><span class="p">,</span> <span class="n">d</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">d</span><span class="o">.</span><span class="n">body</span><span class="p">(</span><span class="s2">"b"</span><span class="p">)</span><span class="o">.</span><span class="n">xpos</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span></code></pre></div>
+<p><strong>Truy cập theo tên</strong>: <code>d.joint("q1").qpos</code>, <code>d.site("tool0").xpos</code>, <code>d.sensor("imu_gyro").data</code> là các <strong>view</strong>, sửa vào đó là sửa <code>mjData</code>. Trong vòng lặp nóng nên lấy sẵn chỉ số, vì tra tên mỗi bước tốn hơn chính <code>mj_step</code> với mô hình nhỏ.</p>
+<h2 id="vi-du-so">26.2.4. Ví dụ số</h2>
+<ul>
+<li>Vật trôi 1 m/s, <span class="arithmatex">\(h=2\)</span> ms: sau <code>mj_step</code>, <code>qpos</code> đi trước <code>xpos</code> đúng <span class="arithmatex">\(0.002\cdot1=2.000\)</span> mm. Gọi <code>mj_kinematics</code> thì còn 0.</li>
+<li>Số bước mỗi giây, tay 3 khớp, MuJoCo 3.17.0 trên máy Humble thử nghiệm:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Cách gọi</th>
+<th>Bước/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mj_step(m, d)</code>, mỗi lần 1 bước</td>
+<td>331 000</td>
+</tr>
+<tr>
+<td><code>mj_step(m, d, 50)</code></td>
+<td>413 000</td>
+</tr>
+<tr>
+<td>4 luồng, mỗi luồng một <code>MjData</code> riêng, <code>nstep=50</code></td>
+<td>1 269 000</td>
+</tr>
+</tbody>
+</table>
+<p>Luồng Python tăng tốc được gần 4 lần vì <code>mj_step</code> <strong>thả GIL</strong> khi chạy. <code>MjModel</code> dùng chung được, <code>MjData</code> thì không.</p>
+<h2 id="bay-hay-gap">26.2.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong><code>a = d.qpos</code></strong> rồi lưu vào danh sách: mọi phần tử trỏ cùng một vùng nhớ. Dùng <code>d.qpos.copy()</code>.</li>
+<li><strong>Đặt <code>qpos</code> xong đọc <code>xpos</code></strong> mà quên <code>mj_kinematics</code>: nhận pose cũ.</li>
+<li><strong><code>d.time</code> là <code>float</code> cộng dồn.</strong> So sánh <code>d.time == 0.1</code> không bao giờ nên dùng. Bridge ở mục 26.7.1 trừ dung sai <span class="arithmatex">\(10^{-6}\)</span> khi chia khoang thời gian.</li>
+<li><strong>So <code>enum</code> với số của numpy</strong>: <code>m.jnt_type[j] in (mujoco.mjtJoint.mjJNT_HINGE,)</code> trả về <code>False</code> <strong>không báo lỗi</strong>. Ép <code>int(...)</code> trước. Lỗi này từng làm <code>/joint_states</code> của bridge rỗng khi viết bài này.</li>
+</ul>
+<h2 id="tu-kiem-tra">26.2.6. Tự kiểm tra</h2>
+<details>
+<summary>Message IMU nên mang mốc giờ <code>d.time</code> hay <code>d.time - h</code>?</summary>
+<p><code>d.time - h</code>, vì <code>sensordata</code> được tính ở đầu bước. Bridge dùng <code>before</code> cho IMU và <code>now</code> cho góc khớp.</p>
+</details>
+

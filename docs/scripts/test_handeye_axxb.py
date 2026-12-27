@@ -1,4 +1,4 @@
-"""Tests of handeye_axxb.py (chapter 06, AX = XB).
+"""Tests of handeye_axxb.py (lesson 21.3, AX = XB).
 
     python3 -m pytest -q docs/scripts/test_handeye_axxb.py
 The comparison with OpenCV is skipped when cv2 is missing.

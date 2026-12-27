@@ -1,0 +1,68 @@
+<h1>3.5. Service: server và client</h1>
+<h2 id="tai-sao-can">3.5.1. Tại sao cần</h2>
+<p>Người vận hành cần nút "giữ xe lại" và cần <strong>biết chắc</strong> lệnh đã được nhận. Topic không trả lời. Service thì có.</p>
+<h2 id="hinh-dung">3.5.2. Hình dung</h2>
+<p>Service là quầy giao dịch: đưa phiếu, chờ, nhận kết quả. Chỉ có một quầy, và quầy phải trả lời nhanh.</p>
+<pre class="mermaid"><code>sequenceDiagram
+    participant C as hold (client)
+    participant G as safety_gate (server)
+    C-&gt;&gt;G: data = true
+    Note over G: held = True
+    G--&gt;&gt;C: success = true, "stopped"
+    Note over G: timer kế tiếp phát lệnh dừng</code></pre>
+<h2 id="giai-phau">3.5.3. Giải phẫu</h2>
+<p>Phía server chỉ có hai phần: đăng ký ở <code>__init__</code> (<code>create_service(SetBool, "~/hold", self.on_hold)</code>) và callback:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/safety_gate.py</span>
+<pre><span></span><code><span id="__span-16-1"><a href="#__codelineno-16-1" id="__codelineno-16-1" name="__codelineno-16-1"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_hold</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">response</span><span class="p">):</span>
+</span><span id="__span-16-2"><a href="#__codelineno-16-2" id="__codelineno-16-2" name="__codelineno-16-2"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">held</span> <span class="o">=</span> <span class="n">request</span><span class="o">.</span><span class="n">data</span>
+</span><span id="__span-16-3"><a href="#__codelineno-16-3" id="__codelineno-16-3" name="__codelineno-16-3"></a>        <span class="n">response</span><span class="o">.</span><span class="n">success</span><span class="p">,</span> <span class="n">response</span><span class="o">.</span><span class="n">message</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"stopped"</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">held</span> <span class="k">else</span> <span class="s2">"released"</span>
+</span><span id="__span-16-4"><a href="#__codelineno-16-4" id="__codelineno-16-4" name="__codelineno-16-4"></a>        <span class="k">return</span> <span class="n">response</span>
+</span></code></pre></div>
+<ul>
+<li><code>~/hold</code> nghĩa là "nằm dưới tên node này": tên đầy đủ là <code>/safety_gate/hold</code>. Repo C đặt <code>~/start</code>, <code>~/stop</code> cùng kiểu (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:150,151</code>).</li>
+<li>Callback nhận <code>response</code> rỗng, điền vào, rồi <strong>phải <code>return</code> nó</strong>.</li>
+<li>Kiểu <code>std_srvs/srv/SetBool</code> có sẵn. Chỉ tự định nghĩa kiểu mới khi không có kiểu nào hợp, xem <a href="../../bai/tu-dinh-nghia-interface/">bài 3.6</a>.</li>
+</ul>
+<p>Phía client, chương trình hỏi một lần rồi thoát:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/hold.py</span>
+<pre><span></span><code><span id="__span-17-1"><a href="#__codelineno-17-1" id="__codelineno-17-1" name="__codelineno-17-1"></a>    <span class="n">client</span> <span class="o">=</span> <span class="n">node</span><span class="o">.</span><span class="n">create_client</span><span class="p">(</span><span class="n">SetBool</span><span class="p">,</span> <span class="s2">"safety_gate/hold"</span><span class="p">)</span>
+</span><span id="__span-17-2"><a href="#__codelineno-17-2" id="__codelineno-17-2" name="__codelineno-17-2"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">client</span><span class="o">.</span><span class="n">wait_for_service</span><span class="p">(</span><span class="n">timeout_sec</span><span class="o">=</span><span class="mf">2.0</span><span class="p">):</span>        <span class="c1"># never wait forever</span>
+</span><span id="__span-17-3"><a href="#__codelineno-17-3" id="__codelineno-17-3" name="__codelineno-17-3"></a>        <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span><span class="s2">"safety_gate is not running"</span><span class="p">)</span>
+</span><span id="__span-17-4"><a href="#__codelineno-17-4" id="__codelineno-17-4" name="__codelineno-17-4"></a>    <span class="n">future</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">call_async</span><span class="p">(</span><span class="n">SetBool</span><span class="o">.</span><span class="n">Request</span><span class="p">(</span><span class="n">data</span><span class="o">=</span><span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">!=</span> <span class="p">[</span><span class="s2">"off"</span><span class="p">]))</span>
+</span><span id="__span-17-5"><a href="#__codelineno-17-5" id="__codelineno-17-5" name="__codelineno-17-5"></a>    <span class="n">rclpy</span><span class="o">.</span><span class="n">spin_until_future_complete</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="n">future</span><span class="p">,</span> <span class="n">timeout_sec</span><span class="o">=</span><span class="mf">2.0</span><span class="p">)</span>
+</span><span id="__span-17-6"><a href="#__codelineno-17-6" id="__codelineno-17-6" name="__codelineno-17-6"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="n">future</span><span class="o">.</span><span class="n">done</span><span class="p">():</span>
+</span><span id="__span-17-7"><a href="#__codelineno-17-7" id="__codelineno-17-7" name="__codelineno-17-7"></a>        <span class="n">sys</span><span class="o">.</span><span class="n">exit</span><span class="p">(</span><span class="s2">"safety_gate did not answer"</span><span class="p">)</span>
+</span><span id="__span-17-8"><a href="#__codelineno-17-8" id="__codelineno-17-8" name="__codelineno-17-8"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">future</span><span class="o">.</span><span class="n">result</span><span class="p">()</span><span class="o">.</span><span class="n">message</span><span class="p">)</span>
+</span></code></pre></div>
+<p><code>call_async</code> trả về ngay một <strong>future</strong>: phiếu hẹn, lúc đầu còn trống. <code>spin_until_future_complete</code> cho node nghe chuông tới khi phiếu được điền hoặc hết 2 s. Mọi lần chờ đều có hạn.</p>
+<h2 id="vi-du-tung-buoc">3.5.4. Ví dụ từng bước</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-18-1"><a href="#__codelineno-18-1" id="__codelineno-18-1" name="__codelineno-18-1"></a>$ ros2 run my_robot hold on
+</span><span id="__span-18-2"><a href="#__codelineno-18-2" id="__codelineno-18-2" name="__codelineno-18-2"></a>stopped
+</span><span id="__span-18-3"><a href="#__codelineno-18-3" id="__codelineno-18-3" name="__codelineno-18-3"></a>$ ros2 run my_robot hold off
+</span><span id="__span-18-4"><a href="#__codelineno-18-4" id="__codelineno-18-4" name="__codelineno-18-4"></a>released
+</span></code></pre></div>
+<p>Tắt <code>safety_gate</code> rồi gọi lại, sau 2 s:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-19-1"><a href="#__codelineno-19-1" id="__codelineno-19-1" name="__codelineno-19-1"></a>$ ros2 run my_robot hold on
+</span><span id="__span-19-2"><a href="#__codelineno-19-2" id="__codelineno-19-2" name="__codelineno-19-2"></a>safety_gate is not running
+</span><span id="__span-19-3"><a href="#__codelineno-19-3" id="__codelineno-19-3" name="__codelineno-19-3"></a>$ echo $?
+</span><span id="__span-19-4"><a href="#__codelineno-19-4" id="__codelineno-19-4" name="__codelineno-19-4"></a>1
+</span></code></pre></div>
+<p>Mã thoát khác 0 để script khác biết là thất bại.</p>
+<h2 id="loi-va-bay-hay-gap">3.5.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong>Quên <code>return response</code></strong>: node <strong>chết</strong> với một <code>TypeError</code> không có lời giải thích, ngay lần gọi đầu tiên. Client thì chờ tới hết hạn.</li>
+<li><strong>Dùng <code>client.call(...)</code> bên trong một callback</strong>: node chờ chính mình và treo, không có log. Lý do và cách sửa đã chứng minh ở <a href="../../bai/executor/">bài 4.4</a>. Trong callback, dùng <code>call_async</code> rồi <code>add_done_callback</code>.</li>
+<li><strong>Trạng thái giữ mất khi node khởi động lại</strong>: <code>held</code> nằm trong bộ nhớ. Node chết rồi được launch bật lại thì <code>held</code> về <code>False</code> và xe có thể chạy tiếp. Đây là lý do phần mềm không thay được nút dừng khẩn.</li>
+</ul>
+<h2 id="tu-kiem-tra">3.5.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Vì sao "giữ xe" là service mà "tốc độ" là topic?</summary>
+<p>Giữ xe là việc hiếm, cần xác nhận. Tốc độ đổi liên tục, lệnh sau thay lệnh trước, mất một tin không sao.</p>
+</details>
+<details>
+<summary>2. Có nên làm "đi thẳng 2 m" thành service không?</summary>
+<p>Không. Service không báo được tiến độ, không hủy được, và callback sẽ chiếm node trong suốt lúc xe chạy. Đó là việc của action.</p>
+</details><hr/>
+

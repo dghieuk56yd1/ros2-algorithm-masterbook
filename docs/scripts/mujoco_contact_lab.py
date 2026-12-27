@@ -312,7 +312,7 @@ MASS, MU = 8.0, 0.8
 
 
 def mecanum_speeds(vx, vy, w):
-    """Wheel speeds (rad/s) that give the body twist, from chapter 02.8."""
+    """Wheel speeds (rad/s) that give the body twist, from lesson 7.5."""
     k = LX + LY
     return np.array([vx - vy - k * w, vx + vy + k * w, vx + vy - k * w, vx - vy + k * w]) / R_W
 

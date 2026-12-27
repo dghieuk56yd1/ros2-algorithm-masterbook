@@ -1,0 +1,156 @@
+<h1>25.6. Vật trôi trong tay kẹp: impratio và noslip</h1>
+<h2 id="tai-sao-can">25.6.1. Tại sao cần</h2>
+<p>Bài gắp và thả: kẹp 4 N, vật 50 g, <span class="arithmatex">\(\mu=1\)</span>. Lực cần chỉ <span class="arithmatex">\(\frac{0.05\cdot9.81}2=0.25\)</span> N mỗi ngón. Dư 16 lần mà vật vẫn trôi ra khỏi tay. Tăng lực kẹp hay ma sát đều vô ích, vì bệnh không nằm ở nón ma sát.</p>
+<h2 id="hinh-dung">25.6.2. Hình dung</h2>
+<p>Ma sát của MuJoCo là <strong>mật ong rất đặc</strong>, không phải keo. Nó cản vận tốc, nên muốn sinh ra lực thì phải có vận tốc, dù rất nhỏ. Vật treo trong mật ong luôn chìm.</p>
+<pre class="mermaid"><code>flowchart LR
+    W["trọng lượng"] --&gt; V["trôi với vận tốc v"]
+    V --&gt; F["lực ma sát = b·v / R_t"]
+    F --&gt;|"cân bằng khi"| W
+    I["impratio ↑"] --&gt;|"R_t ↓"| F
+    N["noslip"] --&gt;|"giải lại với R_t = 0"| F</code></pre>
+<h2 id="giai-phau">25.6.3. Giải phẫu</h2>
+<p>Hàng ma sát không có độ vi phạm vị trí: <span class="arithmatex">\(r\equiv0\)</span>, nên <span class="arithmatex">\(k\,r=0\)</span> và <span class="arithmatex">\(a_\text{ref}=-b\,v\)</span>. Khi trôi đều, <span class="arithmatex">\(a_c=0\)</span>, thay vào <span class="arithmatex">\(f=(a_\text{ref}-a_c)/R\)</span>:</p>
+<div class="arithmatex">\[
+v=\frac{R_t\,f_t}b,\qquad R_t=\frac{R_n}{\text{impratio}},\qquad R_n=\frac{1-d}d\hat A,\qquad b=\frac2{d_w\tau}
+\]</div>
+<div class="arithmatex">\[
+\boxed{\ v_\text{creep}=\frac{f_t\,\hat A\,(1-d)\,d_w\,\tau}{2\,d\cdot\text{impratio}}\ }
+\]</div>
+<ul>
+<li><span class="arithmatex">\(f_t\)</span> (N): lực tiếp tuyến mỗi điểm chạm phải gánh.</li>
+<li><span class="arithmatex">\(\hat A\)</span> (kg⁻¹): <code>body_invweight0</code> của hai vật cộng lại.</li>
+<li><span class="arithmatex">\(d\)</span>: trở kháng ở độ lún <strong>pháp tuyến</strong> hiện tại.</li>
+<li>Không có <span class="arithmatex">\(\mu\)</span>, và <strong>không có lực kẹp</strong> (nó chỉ đổi nhẹ <span class="arithmatex">\(d\)</span>).</li>
+</ul>
+<p>Công thức này đúng cho <code>elliptic</code>. Với <code>pyramidal</code>, mỗi cạnh kim tự tháp trộn cả pháp tuyến lẫn tiếp tuyến, trôi nhanh gấp đôi và <code>impratio</code> lớn làm bài toán xấu đi.</p>
+<p><strong><code>noslip_iterations</code></strong>: sau khi giải xong, quét lại <strong>chỉ các hàng ma sát</strong> bằng PGS với <span class="arithmatex">\(R=0\)</span>, giữ nguyên lực pháp tuyến. Hết mật ong, thành keo. Giá phải trả: thêm thời gian, động lực học ngược (<code>mj_inverse</code>) không còn chính xác, và nghiệm không còn là cực tiểu của một bài toán lồi duy nhất nên có thể rung.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_contact_lab.py</span>
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">grip</span><span class="p">(</span><span class="n">cone</span><span class="o">=</span><span class="s2">"pyramidal"</span><span class="p">,</span> <span class="n">impratio</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">noslip</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">condim</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">solref</span><span class="o">=</span><span class="s2">"0.02 1"</span><span class="p">,</span> <span class="n">d0</span><span class="o">=</span><span class="mf">0.9</span><span class="p">,</span> <span class="n">squeeze</span><span class="o">=</span><span class="mf">4.0</span><span class="p">,</span> <span class="n">mass</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">offset</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a>         <span class="n">seconds</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">0.002</span><span class="p">):</span>
+</span><span id="__span-6-3"><a href="#__codelineno-6-3" id="__codelineno-6-3" name="__codelineno-6-3"></a><span class="w">    </span><span class="sd">"""Two round pads squeeze a box with `squeeze` N each. Returns creep (mm/s), tilting (deg/s), us per step."""</span>
+</span><span id="__span-6-4"><a href="#__codelineno-6-4" id="__codelineno-6-4" name="__codelineno-6-4"></a>    <span class="n">m</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="sa">f</span><span class="s2">"""&lt;mujoco&gt;&lt;option timestep="</span><span class="si">{</span><span class="n">h</span><span class="si">}</span><span class="s2">" integrator="implicitfast" cone="</span><span class="si">{</span><span class="n">cone</span><span class="si">}</span><span class="s2">" impratio="</span><span class="si">{</span><span class="n">impratio</span><span class="si">}</span><span class="s2">" noslip_iterations="</span><span class="si">{</span><span class="n">noslip</span><span class="si">}</span><span class="s2">"/&gt;</span>
+</span><span id="__span-6-5"><a href="#__codelineno-6-5" id="__codelineno-6-5" name="__codelineno-6-5"></a><span class="s2">      &lt;default&gt;&lt;geom condim="</span><span class="si">{</span><span class="n">condim</span><span class="si">}</span><span class="s2">" friction="1 0.005 0.0001" solref="</span><span class="si">{</span><span class="n">solref</span><span class="si">}</span><span class="s2">" solimp="</span><span class="si">{</span><span class="n">d0</span><span class="si">}</span><span class="s2"> 0.95 0.001 0.5 2"/&gt;&lt;/default&gt;</span>
+</span><span id="__span-6-6"><a href="#__codelineno-6-6" id="__codelineno-6-6" name="__codelineno-6-6"></a><span class="s2">      &lt;worldbody&gt;</span>
+</span><span id="__span-6-7"><a href="#__codelineno-6-7" id="__codelineno-6-7" name="__codelineno-6-7"></a><span class="s2">        &lt;body name="l" pos="-0.026 0 0.5"&gt;&lt;joint name="l" type="slide" axis="1 0 0" armature="0.05" damping="5"/&gt;</span>
+</span><span id="__span-6-8"><a href="#__codelineno-6-8" id="__codelineno-6-8" name="__codelineno-6-8"></a><span class="s2">          &lt;geom type="sphere" size="0.006" pos="0 0 0" mass="0.02"/&gt;&lt;/body&gt;</span>
+</span><span id="__span-6-9"><a href="#__codelineno-6-9" id="__codelineno-6-9" name="__codelineno-6-9"></a><span class="s2">        &lt;body name="r" pos="0.026 0 0.5"&gt;&lt;joint name="r" type="slide" axis="-1 0 0" armature="0.05" damping="5"/&gt;</span>
+</span><span id="__span-6-10"><a href="#__codelineno-6-10" id="__codelineno-6-10" name="__codelineno-6-10"></a><span class="s2">          &lt;geom type="sphere" size="0.006" pos="0 0 0" mass="0.02"/&gt;&lt;/body&gt;</span>
+</span><span id="__span-6-11"><a href="#__codelineno-6-11" id="__codelineno-6-11" name="__codelineno-6-11"></a><span class="s2">        &lt;body name="cube" pos="0 </span><span class="si">{</span><span class="n">offset</span><span class="si">}</span><span class="s2"> 0.5"&gt;&lt;freejoint/&gt;&lt;geom type="box" size="0.02 0.02 0.08" mass="</span><span class="si">{</span><span class="n">mass</span><span class="si">}</span><span class="s2">"/&gt;&lt;/body&gt;</span>
+</span><span id="__span-6-12"><a href="#__codelineno-6-12" id="__codelineno-6-12" name="__codelineno-6-12"></a><span class="s2">      &lt;/worldbody&gt;&lt;actuator&gt;&lt;motor joint="l"/&gt;&lt;motor joint="r"/&gt;&lt;/actuator&gt;&lt;/mujoco&gt;"""</span><span class="p">)</span>
+</span><span id="__span-6-13"><a href="#__codelineno-6-13" id="__codelineno-6-13" name="__codelineno-6-13"></a>    <span class="n">d</span><span class="o">.</span><span class="n">ctrl</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">squeeze</span>
+</span><span id="__span-6-14"><a href="#__codelineno-6-14" id="__codelineno-6-14" name="__codelineno-6-14"></a>    <span class="n">m</span><span class="o">.</span><span class="n">opt</span><span class="o">.</span><span class="n">gravity</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span>
+</span><span id="__span-6-15"><a href="#__codelineno-6-15" id="__codelineno-6-15" name="__codelineno-6-15"></a>    <span class="k">while</span> <span class="n">d</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="mf">0.3</span><span class="p">:</span>                                    <span class="c1"># close the fingers first</span>
+</span><span id="__span-6-16"><a href="#__codelineno-6-16" id="__codelineno-6-16" name="__codelineno-6-16"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-6-17"><a href="#__codelineno-6-17" id="__codelineno-6-17" name="__codelineno-6-17"></a>    <span class="n">m</span><span class="o">.</span><span class="n">opt</span><span class="o">.</span><span class="n">gravity</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">=</span> <span class="o">-</span><span class="n">G</span>
+</span><span id="__span-6-18"><a href="#__codelineno-6-18" id="__codelineno-6-18" name="__codelineno-6-18"></a>    <span class="k">while</span> <span class="n">d</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="mf">0.8</span><span class="p">:</span>
+</span><span id="__span-6-19"><a href="#__codelineno-6-19" id="__codelineno-6-19" name="__codelineno-6-19"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-6-20"><a href="#__codelineno-6-20" id="__codelineno-6-20" name="__codelineno-6-20"></a>    <span class="n">tilt</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="n">math</span><span class="o">.</span><span class="n">degrees</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">acos</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">d</span><span class="o">.</span><span class="n">body</span><span class="p">(</span><span class="s2">"cube"</span><span class="p">)</span><span class="o">.</span><span class="n">xmat</span><span class="p">[</span><span class="mi">8</span><span class="p">])))</span>
+</span><span id="__span-6-21"><a href="#__codelineno-6-21" id="__codelineno-6-21" name="__codelineno-6-21"></a>    <span class="n">z0</span><span class="p">,</span> <span class="n">a0</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">clock</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">body</span><span class="p">(</span><span class="s2">"cube"</span><span class="p">)</span><span class="o">.</span><span class="n">xpos</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">tilt</span><span class="p">(),</span> <span class="n">d</span><span class="o">.</span><span class="n">time</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
+</span><span id="__span-6-22"><a href="#__codelineno-6-22" id="__codelineno-6-22" name="__codelineno-6-22"></a>    <span class="k">while</span> <span class="n">d</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="n">t0</span> <span class="o">+</span> <span class="n">seconds</span><span class="p">:</span>
+</span><span id="__span-6-23"><a href="#__codelineno-6-23" id="__codelineno-6-23" name="__codelineno-6-23"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-6-24"><a href="#__codelineno-6-24" id="__codelineno-6-24" name="__codelineno-6-24"></a>        <span class="n">n</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-6-25"><a href="#__codelineno-6-25" id="__codelineno-6-25" name="__codelineno-6-25"></a>    <span class="n">clock</span> <span class="o">=</span> <span class="p">(</span><span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span> <span class="o">-</span> <span class="n">clock</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span> <span class="o">*</span> <span class="mf">1e6</span>
+</span><span id="__span-6-26"><a href="#__codelineno-6-26" id="__codelineno-6-26" name="__codelineno-6-26"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">z0</span> <span class="o">-</span> <span class="nb">float</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">body</span><span class="p">(</span><span class="s2">"cube"</span><span class="p">)</span><span class="o">.</span><span class="n">xpos</span><span class="p">[</span><span class="mi">2</span><span class="p">]))</span> <span class="o">/</span> <span class="n">seconds</span> <span class="o">*</span> <span class="mf">1e3</span><span class="p">,</span> <span class="p">(</span><span class="n">tilt</span><span class="p">()</span> <span class="o">-</span> <span class="n">a0</span><span class="p">)</span> <span class="o">/</span> <span class="n">seconds</span><span class="p">,</span> <span class="n">clock</span>
+</span><span id="__span-6-27"><a href="#__codelineno-6-27" id="__codelineno-6-27" name="__codelineno-6-27"></a>
+</span><span id="__span-6-28"><a href="#__codelineno-6-28" id="__codelineno-6-28" name="__codelineno-6-28"></a>
+</span><span id="__span-6-29"><a href="#__codelineno-6-29" id="__codelineno-6-29" name="__codelineno-6-29"></a><span class="k">def</span><span class="w"> </span><span class="nf">creep_speed</span><span class="p">(</span><span class="n">timeconst</span><span class="o">=</span><span class="mf">0.02</span><span class="p">,</span> <span class="n">impratio</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">d</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">dw</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">mass</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">invweight</span><span class="o">=</span><span class="mf">70.0</span><span class="p">,</span> <span class="n">contacts</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
+</span><span id="__span-6-30"><a href="#__codelineno-6-30" id="__codelineno-6-30" name="__codelineno-6-30"></a><span class="w">    </span><span class="sd">"""Friction rows have no spring, so in steady state force * R = b * speed (elliptic cone)."""</span>
+</span><span id="__span-6-31"><a href="#__codelineno-6-31" id="__codelineno-6-31" name="__codelineno-6-31"></a>    <span class="n">b</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">/</span> <span class="p">(</span><span class="n">dw</span> <span class="o">*</span> <span class="n">timeconst</span><span class="p">)</span>
+</span><span id="__span-6-32"><a href="#__codelineno-6-32" id="__codelineno-6-32" name="__codelineno-6-32"></a>    <span class="n">r_normal</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">d</span><span class="p">)</span> <span class="o">/</span> <span class="n">d</span> <span class="o">*</span> <span class="n">invweight</span>                     <span class="c1"># d is the impedance at the normal penetration</span>
+</span><span id="__span-6-33"><a href="#__codelineno-6-33" id="__codelineno-6-33" name="__codelineno-6-33"></a>    <span class="k">return</span> <span class="n">mass</span> <span class="o">*</span> <span class="n">G</span> <span class="o">/</span> <span class="n">contacts</span> <span class="o">*</span> <span class="n">r_normal</span> <span class="o">/</span> <span class="n">impratio</span> <span class="o">/</span> <span class="n">b</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">25.6.4. Ví dụ số</h2>
+<p><strong>a) Tính tay cho cấu hình <code>elliptic</code>, còn lại mặc định.</strong> Vật 50 g, ngón 20 g, kẹp 4 N:</p>
+<ol>
+<li><span class="arithmatex">\(f_t=\frac{0.05\cdot9.81}2=0.2453\)</span> N.</li>
+<li><span class="arithmatex">\(\hat A=\frac1{0.05}+\frac1{0.02}=70\)</span> kg⁻¹.</li>
+<li>Lún quá 1 mm nên <span class="arithmatex">\(d=0.95\)</span>: <span class="arithmatex">\(R_n=\frac{0.05}{0.95}\cdot70=3.684\)</span>.</li>
+<li><span class="arithmatex">\(b=\frac2{0.95\cdot0.02}=105.3\)</span> s⁻¹.</li>
+<li><span class="arithmatex">\(v=\frac{0.2453\cdot3.684}{105.3}=8.584\)</span> mm/s. MuJoCo: <strong>8.584 mm/s</strong>.</li>
+</ol>
+<p><strong>b) Các cách chữa</strong>, đo trên cùng tay kẹp:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Trôi (mm/s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>mặc định (<code>pyramidal</code>)</td>
+<td>17.2</td>
+</tr>
+<tr>
+<td><code>pyramidal</code>, <code>solref</code> 0.004</td>
+<td>6.5</td>
+</tr>
+<tr>
+<td><code>elliptic</code></td>
+<td>8.58</td>
+</tr>
+<tr>
+<td><code>elliptic</code>, <code>impratio</code> 10</td>
+<td>0.858</td>
+</tr>
+<tr>
+<td><code>elliptic</code>, <code>impratio</code> 10, <code>solref</code> 0.004</td>
+<td>0.298</td>
+</tr>
+<tr>
+<td><code>elliptic</code>, <code>impratio</code> 100, <code>solref</code> 0.004</td>
+<td>0.030</td>
+</tr>
+<tr>
+<td><code>elliptic</code>, <code>noslip</code> 3</td>
+<td>dưới 0.07, thời gian mỗi bước thêm khoảng 40 %</td>
+</tr>
+</tbody>
+</table>
+<p>Giảm <span class="arithmatex">\(\tau\)</span> 5 lần chỉ bớt trôi 2.9 lần, vì tiếp xúc cứng hơn lún ít hơn, <span class="arithmatex">\(d\)</span> tụt từ 0.95 về 0.916 và <span class="arithmatex">\(R_n\)</span> tăng.</p>
+<p><strong>c) Kẹp lệch tâm 8 mm</strong>, <code>elliptic</code>, <code>impratio</code> 10:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Trôi (mm/s)</th>
+<th>Xoay (°/s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>condim</code> 3</td>
+<td>6.1</td>
+<td>vật lật và đung đưa</td>
+</tr>
+<tr>
+<td><code>condim</code> 4</td>
+<td>2.8</td>
+<td>15.0</td>
+</tr>
+<tr>
+<td><code>condim</code> 4, <code>noslip</code> 3</td>
+<td>dưới 0.06</td>
+<td>0.2</td>
+</tr>
+</tbody>
+</table>
+<p>Mô-men trọng lực <span class="arithmatex">\(0.05\cdot9.81\cdot0.008=3.9\cdot10^{-3}\)</span> N·m, sức xoắn tối đa <span class="arithmatex">\(2\cdot0.005\cdot4=0.04\)</span> N·m, dư 10 lần mà vẫn xoay 15°/s. MuJoCo chia độ xốp cho <span class="arithmatex">\((\mu_j/\mu_s)^2\)</span>: hàng xoắn có <span class="arithmatex">\(\mu_t=0.005\)</span> nên xốp hơn hàng trượt rất nhiều. Đây là chỗ <code>noslip</code> đáng tiền nhất.</p>
+<h2 id="bay-hay-gap">25.6.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Tăng <code>friction</code> lên 5 để vật khỏi rơi</strong>: công thức không có <span class="arithmatex">\(\mu\)</span>. Chỉ có tác dụng khi lực thật sự nằm ngoài nón.</li>
+<li><strong><code>impratio</code> 100 với <code>pyramidal</code></strong>: tài liệu MuJoCo khuyên tránh. Đổi sang <code>elliptic</code> trước.</li>
+<li><strong><code>noslip</code> cho cả cảnh lớn</strong>: nó giải trên mọi tiếp xúc. Chỉ bật cho cảnh gắp, hoặc dùng <code>weld</code> để dính vật khi bài toán không nghiên cứu ma sát.</li>
+<li><strong><code>mj_inverse</code> để kiểm mô-men khi đang bật <code>noslip</code></strong>: kết quả không khớp với <code>qfrc_actuator</code>, và đó không phải lỗi của bạn.</li>
+</ul>
+<h2 id="tu-kiem-tra">25.6.6. Tự kiểm tra</h2>
+<details>
+<summary>Giữ vật trong 5 s khi tay di chuyển, cho phép trôi 1 mm. Cấu hình <code>elliptic</code>, <code>solref</code> 0.02 cần <code>impratio</code> bao nhiêu?</summary>
+<p>Cho phép 0.2 mm/s. <span class="arithmatex">\(8.58/0.2=43\)</span>. Hoặc hạ <code>solref</code> còn 0.004 và <code>impratio</code> 15: <span class="arithmatex">\(0.298\cdot10/15=0.2\)</span> mm/s.</p>
+</details>
+<details>
+<summary>Vật thật có trôi kiểu này không?</summary>
+<p>Cao su có trườn (creep), nhưng nhỏ hơn nhiều bậc và phụ thuộc tải khác hẳn. Trôi trong MuJoCo là sản phẩm của mô hình mềm. Đừng khớp tham số để nó giống trườn thật.</p>
+</details>
+

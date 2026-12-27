@@ -1,0 +1,78 @@
+<h1>3.8. Launch file, YAML và cài đặt</h1>
+<h2 id="tai-sao-can">3.8.1. Tại sao cần</h2>
+<p>Mở bốn terminal và gõ đúng bốn lệnh mỗi lần là nguồn của lỗi. Launch file ghi lại cách khởi động đúng, một lần cho mọi người.</p>
+<h2 id="hinh-dung">3.8.2. Hình dung</h2>
+<p>Launch file là <strong>bản phân vai</strong>: diễn viên nào, mặc gì (tham số), đứng ở đâu (namespace), ngã thì có đứng dậy không (<code>respawn</code>).</p>
+<pre class="mermaid"><code>flowchart LR
+    A["name:=amr1"] --&gt; L["robot.launch.py"]
+    Y["config/robot.yaml"] --&gt; L
+    L --&gt; G["/amr1/safety_gate"]
+    L --&gt; D["/amr1/drive_distance"]
+    G -.-&gt;|"chết thì bật lại sau 1 s"| L</code></pre>
+<h2 id="giai-phau">3.8.3. Giải phẫu</h2>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/launch/robot.launch.py</span>
+<pre><span></span><code><span id="__span-27-1"><a href="#__codelineno-27-1" id="__codelineno-27-1" name="__codelineno-27-1"></a><span class="sd">"""The gate and the action server. Usage: ros2 launch my_robot robot.launch.py [name:=amr1] [params:=file.yaml]"""</span>
+</span><span id="__span-27-2"><a href="#__codelineno-27-2" id="__codelineno-27-2" name="__codelineno-27-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">launch</span><span class="w"> </span><span class="kn">import</span> <span class="n">LaunchDescription</span>
+</span><span id="__span-27-3"><a href="#__codelineno-27-3" id="__codelineno-27-3" name="__codelineno-27-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">launch.actions</span><span class="w"> </span><span class="kn">import</span> <span class="n">DeclareLaunchArgument</span>
+</span><span id="__span-27-4"><a href="#__codelineno-27-4" id="__codelineno-27-4" name="__codelineno-27-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">launch.substitutions</span><span class="w"> </span><span class="kn">import</span> <span class="n">LaunchConfiguration</span><span class="p">,</span> <span class="n">PathJoinSubstitution</span>
+</span><span id="__span-27-5"><a href="#__codelineno-27-5" id="__codelineno-27-5" name="__codelineno-27-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">launch_ros.actions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Node</span>
+</span><span id="__span-27-6"><a href="#__codelineno-27-6" id="__codelineno-27-6" name="__codelineno-27-6"></a><span class="kn">from</span><span class="w"> </span><span class="nn">launch_ros.substitutions</span><span class="w"> </span><span class="kn">import</span> <span class="n">FindPackageShare</span>
+</span><span id="__span-27-7"><a href="#__codelineno-27-7" id="__codelineno-27-7" name="__codelineno-27-7"></a>
+</span><span id="__span-27-8"><a href="#__codelineno-27-8" id="__codelineno-27-8" name="__codelineno-27-8"></a>
+</span><span id="__span-27-9"><a href="#__codelineno-27-9" id="__codelineno-27-9" name="__codelineno-27-9"></a><span class="k">def</span><span class="w"> </span><span class="nf">generate_launch_description</span><span class="p">():</span>
+</span><span id="__span-27-10"><a href="#__codelineno-27-10" id="__codelineno-27-10" name="__codelineno-27-10"></a>    <span class="n">default</span> <span class="o">=</span> <span class="n">PathJoinSubstitution</span><span class="p">([</span><span class="n">FindPackageShare</span><span class="p">(</span><span class="s2">"my_robot"</span><span class="p">),</span> <span class="s2">"config"</span><span class="p">,</span> <span class="s2">"robot.yaml"</span><span class="p">])</span>
+</span><span id="__span-27-11"><a href="#__codelineno-27-11" id="__codelineno-27-11" name="__codelineno-27-11"></a>    <span class="n">common</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"package"</span><span class="p">:</span> <span class="s2">"my_robot"</span><span class="p">,</span> <span class="s2">"namespace"</span><span class="p">:</span> <span class="n">LaunchConfiguration</span><span class="p">(</span><span class="s2">"name"</span><span class="p">),</span> <span class="s2">"output"</span><span class="p">:</span> <span class="s2">"screen"</span><span class="p">}</span>
+</span><span id="__span-27-12"><a href="#__codelineno-27-12" id="__codelineno-27-12" name="__codelineno-27-12"></a>    <span class="k">return</span> <span class="n">LaunchDescription</span><span class="p">([</span>
+</span><span id="__span-27-13"><a href="#__codelineno-27-13" id="__codelineno-27-13" name="__codelineno-27-13"></a>        <span class="n">DeclareLaunchArgument</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="n">default_value</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"namespace of the robot"</span><span class="p">),</span>
+</span><span id="__span-27-14"><a href="#__codelineno-27-14" id="__codelineno-27-14" name="__codelineno-27-14"></a>        <span class="n">DeclareLaunchArgument</span><span class="p">(</span><span class="s2">"params"</span><span class="p">,</span> <span class="n">default_value</span><span class="o">=</span><span class="n">default</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="s2">"parameter file"</span><span class="p">),</span>
+</span><span id="__span-27-15"><a href="#__codelineno-27-15" id="__codelineno-27-15" name="__codelineno-27-15"></a>        <span class="n">Node</span><span class="p">(</span><span class="n">executable</span><span class="o">=</span><span class="s2">"safety_gate"</span><span class="p">,</span> <span class="n">parameters</span><span class="o">=</span><span class="p">[</span><span class="n">LaunchConfiguration</span><span class="p">(</span><span class="s2">"params"</span><span class="p">)],</span>
+</span><span id="__span-27-16"><a href="#__codelineno-27-16" id="__codelineno-27-16" name="__codelineno-27-16"></a>             <span class="n">respawn</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">respawn_delay</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="o">**</span><span class="n">common</span><span class="p">),</span>
+</span><span id="__span-27-17"><a href="#__codelineno-27-17" id="__codelineno-27-17" name="__codelineno-27-17"></a>        <span class="n">Node</span><span class="p">(</span><span class="n">executable</span><span class="o">=</span><span class="s2">"drive_distance"</span><span class="p">,</span> <span class="o">**</span><span class="n">common</span><span class="p">),</span>
+</span><span id="__span-27-18"><a href="#__codelineno-27-18" id="__codelineno-27-18" name="__codelineno-27-18"></a>    <span class="p">])</span>
+</span></code></pre></div>
+<div class="language-yaml highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/config/robot.yaml</span>
+<pre><span></span><code><span id="__span-28-1"><a href="#__codelineno-28-1" id="__codelineno-28-1" name="__codelineno-28-1"></a><span class="nt">/**/safety_gate</span><span class="p">:</span>
+</span><span id="__span-28-2"><a href="#__codelineno-28-2" id="__codelineno-28-2" name="__codelineno-28-2"></a><span class="w">  </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-28-3"><a href="#__codelineno-28-3" id="__codelineno-28-3" name="__codelineno-28-3"></a><span class="w">    </span><span class="nt">margin</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.25</span><span class="w">        </span><span class="c1"># m</span>
+</span><span id="__span-28-4"><a href="#__codelineno-28-4" id="__codelineno-28-4" name="__codelineno-28-4"></a><span class="w">    </span><span class="nt">decel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.4</span><span class="w">          </span><span class="c1"># m/s^2</span>
+</span></code></pre></div>
+<ul>
+<li><code>FindPackageShare</code> tìm thư mục đã cài. Không ghi đường dẫn kiểu <code>/home/ban/...</code>.</li>
+<li><code>LaunchConfiguration("name")</code> là chỗ trống, được điền lúc chạy, không phải chuỗi. Cộng chuỗi với nó bằng <code>+</code> sẽ lỗi.</li>
+<li><code>/**/safety_gate</code> khớp node này ở <strong>mọi</strong> namespace, tránh bẫy ở <a href="../../bai/chay-node/">bài 2.2</a>.</li>
+<li><code>respawn=True</code>: tiến trình chết thì bật lại.</li>
+</ul>
+<p>Launch và YAML chỉ được cài khi <code>setup.py</code> liệt kê chúng trong <code>data_files</code>. Quên là lỗi phổ biến nhất của package Python:</p>
+<div class="language-python highlight">
+<pre><span></span><code><span id="__span-29-1"><a href="#__codelineno-29-1" id="__codelineno-29-1" name="__codelineno-29-1"></a><span class="p">(</span><span class="s2">"share/"</span> <span class="o">+</span> <span class="n">package_name</span> <span class="o">+</span> <span class="s2">"/launch"</span><span class="p">,</span> <span class="n">glob</span><span class="p">(</span><span class="s2">"launch/*.launch.py"</span><span class="p">)),</span>
+</span><span id="__span-29-2"><a href="#__codelineno-29-2" id="__codelineno-29-2" name="__codelineno-29-2"></a><span class="p">(</span><span class="s2">"share/"</span> <span class="o">+</span> <span class="n">package_name</span> <span class="o">+</span> <span class="s2">"/config"</span><span class="p">,</span> <span class="n">glob</span><span class="p">(</span><span class="s2">"config/*.yaml"</span><span class="p">)),</span>
+</span></code></pre></div>
+<h2 id="vi-du-tung-buoc">3.8.4. Ví dụ từng bước</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-30-1"><a href="#__codelineno-30-1" id="__codelineno-30-1" name="__codelineno-30-1"></a>$ ros2 launch my_robot robot.launch.py name:=amr1
+</span><span id="__span-30-2"><a href="#__codelineno-30-2" id="__codelineno-30-2" name="__codelineno-30-2"></a>$ ros2 node list
+</span><span id="__span-30-3"><a href="#__codelineno-30-3" id="__codelineno-30-3" name="__codelineno-30-3"></a>/amr1/drive_distance
+</span><span id="__span-30-4"><a href="#__codelineno-30-4" id="__codelineno-30-4" name="__codelineno-30-4"></a>/amr1/safety_gate
+</span><span id="__span-30-5"><a href="#__codelineno-30-5" id="__codelineno-30-5" name="__codelineno-30-5"></a>$ ros2 param get /amr1/safety_gate margin
+</span><span id="__span-30-6"><a href="#__codelineno-30-6" id="__codelineno-30-6" name="__codelineno-30-6"></a>Double value is: 0.25
+</span></code></pre></div>
+<p>0.25 là số trong YAML, không phải 0.20 mặc định trong code: file đã được nạp, kể cả khi có namespace.</p>
+<p>Giết node để thử <code>respawn</code>:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-31-1"><a href="#__codelineno-31-1" id="__codelineno-31-1" name="__codelineno-31-1"></a>[ERROR] [safety_gate-1]: process has died [pid 26150, exit code -9, ...]
+</span><span id="__span-31-2"><a href="#__codelineno-31-2" id="__codelineno-31-2" name="__codelineno-31-2"></a>[INFO] [safety_gate-1]: process started with pid [26219]
+</span></code></pre></div>
+<p>Ngay sau đó <code>ros2 node list</code> in <code>/amr1/safety_gate</code> <strong>hai lần</strong>: bản chết chưa kịp bị xóa khỏi danh sách. DDS chỉ coi một thành viên là đã đi khi quá hạn báo sống.</p>
+<h2 id="loi-va-bay-hay-gap">3.8.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong><code>file 'robot.launch.py' was not found</code></strong>: thiếu dòng <code>data_files</code>, hoặc thêm rồi mà chưa build lại.</li>
+<li><strong>YAML đúng mà không có tác dụng</strong>: tên node ở tầng một không khớp. Luôn kiểm tra bằng <code>ros2 param get</code>.</li>
+<li><strong><code>respawn</code> che lỗi</strong>: node chết mỗi 2 giây mà nhìn qua vẫn "đang chạy". Tìm chữ <code>process has died</code> trong log.</li>
+<li><strong>Không thấy log của node</strong>: thiếu <code>output="screen"</code>.</li>
+</ul>
+<h2 id="tu-kiem-tra">3.8.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Cổng an toàn chết giữa lúc xe chạy. Kể từng việc xảy ra trong 2 giây sau đó.</summary>
+<p>Không ai phát <code>/cmd_vel</code> nữa. Sau 0.5 s firmware tự dừng bánh. Sau 1 s launch bật lại node. Node mới chưa có lệnh và vòng quét nên phát lệnh dừng, tới khi nhận đủ cả hai thì xe chạy tiếp.</p>
+</details><hr/>
+

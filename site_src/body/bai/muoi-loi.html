@@ -1,0 +1,286 @@
+<h1>4.8. Mười lỗi phổ biến nhất và bảng tra lệnh</h1>
+<h2 id="checklist">4.8.1. Danh sách kiểm tra: 10 lỗi phổ biến nhất</h2>
+<p><strong>Tại sao cần, và nghĩ thế nào.</strong> Đừng sửa ngẫu nhiên. Mỗi câu hỏi trong sơ đồ loại một nửa khả năng.</p>
+<pre class="mermaid"><code>flowchart TB
+    A{"node list&lt;br/&gt;thấy node?"} --&gt;|"không"| B["Lỗi 1, 2, 3, 4"]
+    A --&gt;|"có"| C{"echo có&lt;br/&gt;dữ liệu?"}
+    C --&gt;|"không"| D["Lỗi 5, 6"]
+    C --&gt;|"có"| E{"hz và delay&lt;br/&gt;đúng?"}
+    E --&gt;|"không"| F["Lỗi 7, 8, 9"]
+    E --&gt;|"có"| G["Lỗi 10, TF, rồi&lt;br/&gt;mới tới thuật toán"]</code></pre>
+<p>Bốn dòng đầu tiên nên gõ ở <strong>cả hai</strong> máy, trước mọi thứ khác:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-48-1"><a href="#__codelineno-48-1" id="__codelineno-48-1" name="__codelineno-48-1"></a>env<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">'ROS_|RMW|DDS'</span>
+</span><span id="__span-48-2"><a href="#__codelineno-48-2" id="__codelineno-48-2" name="__codelineno-48-2"></a>ros2<span class="w"> </span>daemon<span class="w"> </span>stop
+</span><span id="__span-48-3"><a href="#__codelineno-48-3" id="__codelineno-48-3" name="__codelineno-48-3"></a>ros2<span class="w"> </span>node<span class="w"> </span>list
+</span><span id="__span-48-4"><a href="#__codelineno-48-4" id="__codelineno-48-4" name="__codelineno-48-4"></a>ros2<span class="w"> </span>topic<span class="w"> </span>list<span class="w"> </span>-t
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Số</th>
+<th>Triệu chứng</th>
+<th>Lệnh xác nhận</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>Package 'X' not found</code></td>
+<td><code>ros2 pkg prefix X</code></td>
+<td>Chưa <code>source</code>, chưa build</td>
+<td><a href="../../bai/workspace/">Bài 2.1</a></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Hai máy không thấy topic của nhau</td>
+<td><code>ros2 multicast receive</code> và <code>send</code></td>
+<td>Khác domain, <code>ufw</code>, Wi-Fi chặn multicast</td>
+<td><a href="../../bai/mang-robot/">Bài 1.5</a>, XML ở <a href="../../bai/dds-xml/">bài 4.3</a></td>
+</tr>
+<tr>
+<td>3</td>
+<td>Không thấy topic của ESP32</td>
+<td>Log agent <code>-v4</code>, <code>sudo tcpdump -ni any udp port 8888</code></td>
+<td>Sai IP agent, <code>ufw</code> chặn 8888, domain khác 14</td>
+<td><a href="../../bai/micro-ros-agent/">Bài 4.7</a></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Node trùng tên, robot giật</td>
+<td><code>ros2 node list</code> có cảnh báo, <code>ps</code> cột PPID</td>
+<td>Node mồ côi từ lần chạy trước</td>
+<td><a href="../../bai/tien-trinh/">Bài 1.3</a></td>
+</tr>
+<tr>
+<td>5</td>
+<td>Có topic, không có dữ liệu</td>
+<td><code>ros2 topic info -v</code>, tìm <code>incompatible QoS</code> trong log</td>
+<td>Best effort gặp reliable, hoặc volatile gặp transient local</td>
+<td>Sửa QoS bên <strong>nhận</strong> cho khớp</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Có topic, QoS khớp, vẫn im, có Docker</td>
+<td>Thử từ máy khác: có dữ liệu</td>
+<td>Shared memory không qua được container</td>
+<td><a href="../../bai/micro-ros-agent/">Bài 4.7</a></td>
+</tr>
+<tr>
+<td>7</td>
+<td>Tần số thấp hoặc giật</td>
+<td><code>hz</code> ở máy <strong>phát</strong> rồi ở máy nhận</td>
+<td>Phát đã chậm: CPU. Chỉ nhận chậm: mạng</td>
+<td><code>htop</code>, hoặc <a href="../../bai/dds-xml/">bài 4.3</a></td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>extrapolation into the future</code></td>
+<td><code>ros2 topic delay /scan</code>, <code>delay /odom</code></td>
+<td>Đồng hồ lệch, hoặc tra TF ngay khi vừa nhận scan</td>
+<td><code>chrony</code>; dùng <code>tf2_ros::MessageFilter</code> hoặc timeout</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Sim: mọi thứ đứng yên hoặc TF quá cũ</td>
+<td><code>ros2 topic hz /clock</code>, <code>ros2 param get N use_sim_time</code></td>
+<td>Một phần node dùng giờ thật</td>
+<td><code>use_sim_time: true</code> cho <strong>mọi</strong> node, kể cả RViz</td>
+</tr>
+<tr>
+<td>10</td>
+<td><code>Invalid frame ID ... does not exist</code> mãi</td>
+<td><code>ros2 run tf2_tools view_frames</code></td>
+<td>Thiếu cạnh, sai tên khung, thiếu <code>/tf_static</code> trong bag</td>
+<td><a href="../../bai/cong-cu-xem/">Bài 2.6</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hai lỗi khó, xem kỹ hơn.</strong></p>
+<p><strong>Lỗi 8.</strong> Thông báo đầy đủ:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-49-1"><a href="#__codelineno-49-1" id="__codelineno-49-1" name="__codelineno-49-1"></a>Lookup would require extrapolation into the future.  Requested time 100.130000 but the latest data is at time 100.100000, when looking up transform from frame [base] to frame [odom]
+</span></code></pre></div>
+<p>Lấy hai số trừ nhau: <span class="arithmatex">\(\Delta=100.130-100.100=0.030\)</span> s. Độ lớn của <span class="arithmatex">\(\Delta\)</span> chỉ ra nguyên nhân:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\Delta\)</span></th>
+<th>Nguyên nhân</th>
+<th>Sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dưới một chu kỳ TF, ở 30 Hz là 33 ms</td>
+<td>Bình thường: TF mới hơn chưa tới</td>
+<td>Đợi: <code>lookupTransform</code> với timeout 0.1 s</td>
+</tr>
+<tr>
+<td>Vài trăm ms trở lên, không đổi</td>
+<td>Đồng hồ hai máy lệch</td>
+<td><code>chrony</code>, hoặc đồng bộ giờ ESP32 (<a href="../../bai/dong-bo-gio/">bài 10.2</a>)</td>
+</tr>
+<tr>
+<td>Tăng dần mãi</td>
+<td>Nguồn TF đã chết</td>
+<td><code>ros2 topic hz /tf</code></td>
+</tr>
+<tr>
+<td>Rất lớn, cỡ <span class="arithmatex">\(10^9\)</span> s</td>
+<td>Trộn giờ thật với giờ mô phỏng</td>
+<td>Lỗi 9</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Lỗi 9.</strong> Đo trên phòng tập với <code>now()</code> của một node:</p>
+<table>
+<thead>
+<tr>
+<th><code>use_sim_time</code></th>
+<th>Có <code>/clock</code></th>
+<th><code>now()</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sai</td>
+<td>Có</td>
+<td>Giờ thật</td>
+</tr>
+<tr>
+<td>Đúng</td>
+<td>Có</td>
+<td>Giờ mô phỏng</td>
+</tr>
+<tr>
+<td>Đúng</td>
+<td><strong>Không</strong></td>
+<td>Đứng ở 0.0</td>
+</tr>
+</tbody>
+</table>
+<p>Dòng cuối là khi bật <code>use_sim_time</code> trên robot thật: mọi timer của node đứng yên.</p>
+<p><strong>Bẫy khi chẩn đoán:</strong></p>
+<ul>
+<li>Sửa hai thứ cùng lúc rồi không biết thứ nào có tác dụng.</li>
+<li>Tin <code>topic list</code> là bằng chứng có dữ liệu. Chỉ <code>echo</code> hoặc <code>hz</code> mới là bằng chứng.</li>
+<li>Đo <code>hz</code> ở máy nhận rồi kết luận node phát chậm.</li>
+</ul>
+<h3 id="bai-tap-chan-doan">4.8.1.1. Bài tập chẩn đoán</h3>
+<p>ESP32 giả gây được bốn lỗi. Nhờ người khác chọn, bạn tìm:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-50-1"><a href="#__codelineno-50-1" id="__codelineno-50-1" name="__codelineno-50-1"></a>python3<span class="w"> </span>docs/scripts/fake_esp32_base.py<span class="w"> </span>--ros-args<span class="w"> </span>-p<span class="w"> </span>fault:<span class="o">=</span>a<span class="w">   </span><span class="c1"># hoặc b, c, d</span>
+</span></code></pre></div>
+<details>
+<summary>Lời giải</summary>
+<table>
+<thead>
+<tr>
+<th>Lỗi</th>
+<th>Lệnh bắt được</th>
+<th>Số đo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a</code></td>
+<td><code>ros2 topic delay /odom</code></td>
+<td><span class="arithmatex">\(-1.999\)</span> s: dấu thời gian ở tương lai</td>
+</tr>
+<tr>
+<td><code>b</code></td>
+<td><code>ros2 topic hz /odom</code></td>
+<td>6 Hz thay vì 30 Hz</td>
+</tr>
+<tr>
+<td><code>c</code></td>
+<td><code>tf2_echo odom base_footprint</code></td>
+<td><code>does not exist</code> lặp mãi: thiếu cạnh <code>odom → base_footprint</code></td>
+</tr>
+<tr>
+<td><code>d</code></td>
+<td><code>ros2 topic hz /scan</code></td>
+<td>2.5 Hz thay vì 5 Hz. Log <code>lidar_bridge</code> <strong>không</strong> báo, vì chưa im quá <code>data_timeout</code> 2 s</td>
+</tr>
+</tbody>
+</table>
+</details>
+<details>
+<summary>Tự kiểm tra: <code>/odom</code> đo ở robot 30 Hz, ở laptop 21 Hz, <code>max</code> 0.4 s. <code>/cmd_vel</code> từ laptop làm robot giật. Ba bước tiếp theo?</summary>
+<ol>
+<li>Phát đủ, nhận thiếu: lỗi mạng, không phải CPU của robot.</li>
+<li><code>ping -i 0.2 &lt;robot&gt;</code> để xem trễ và mất gói; tắt tiết kiệm điện Wi-Fi.</li>
+<li>Khoảng trống 0.4 s gần ngưỡng 0.5 s của firmware, nên robot dừng rồi chạy lại. Đưa phần điều khiển (Nav2 controller) lên máy gắn trên robot, hoặc gửi <code>/cmd_vel</code> dày hơn.</li>
+</ol>
+</details><hr/>
+<h2 id="cheatsheet">4.8.2. Bảng tra nhanh</h2>
+<table>
+<thead>
+<tr>
+<th>Muốn</th>
+<th>Gõ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Build một package</td>
+<td><code>colcon build --symlink-install --packages-select X</code></td>
+</tr>
+<tr>
+<td>Cài phụ thuộc</td>
+<td><code>rosdep install --from-paths src --ignore-src -r -y</code></td>
+</tr>
+<tr>
+<td>Xem tham số của launch</td>
+<td><code>ros2 launch P F --show-args</code></td>
+</tr>
+<tr>
+<td>Đổi tên topic</td>
+<td><code>ros2 run P N --ros-args -r cu:=moi</code></td>
+</tr>
+<tr>
+<td>QoS của topic</td>
+<td><code>ros2 topic info -v /X</code></td>
+</tr>
+<tr>
+<td>Tần số, băng thông, trễ</td>
+<td><code>ros2 topic hz</code>, <code>bw</code>, <code>delay /X</code></td>
+</tr>
+<tr>
+<td>Điền YAML cho <code>pub</code>, <code>call</code></td>
+<td><code>ros2 interface proto KIỂU</code></td>
+</tr>
+<tr>
+<td>Ghi để chạy lại SLAM</td>
+<td><code>ros2 bag record -o T /scan /odom /tf /tf_static</code></td>
+</tr>
+<tr>
+<td>Phát lại</td>
+<td><code>ros2 bag play T --clock 100</code></td>
+</tr>
+<tr>
+<td>Cây TF</td>
+<td><code>ros2 run tf2_tools view_frames</code></td>
+</tr>
+<tr>
+<td>Controller</td>
+<td><code>ros2 control list_controllers</code></td>
+</tr>
+<tr>
+<td>Agent Wi-Fi</td>
+<td><code>ros2 run micro_ros_agent micro_ros_agent udp4 --port 8888 -v4</code></td>
+</tr>
+<tr>
+<td>Reset danh sách node</td>
+<td><code>ros2 daemon stop</code></td>
+</tr>
+<tr>
+<td>Mọi biến liên quan</td>
+<td><code>env | grep -E 'ROS_|RMW|DDS'</code></td>
+</tr>
+</tbody>
+</table>
+

@@ -1,0 +1,375 @@
+<h1>4.2. QoS: hợp đồng giữa publisher và subscription</h1>
+<h2 id="tai-sao-can">4.2.1. Tại sao cần</h2>
+<p><code>/cmd_vel</code> cũ 200 ms thì nên bỏ, <code>/map</code> phát một lần thì node mở sau vẫn phải nhận được. Một cách truyền không phục vụ được cả hai. QoS cho mỗi topic một hợp đồng riêng. Chọn sai hợp đồng thì hai bên <strong>không nối</strong>, dù tên topic và kiểu đều đúng.</p>
+<h2 id="hinh-dung">4.2.2. Hình dung</h2>
+<p>Publisher <strong>chào</strong> (offered) một mức dịch vụ, subscription <strong>đòi</strong> (requested) một mức. DDS chỉ nối khi mức chào ít nhất bằng mức đòi, xét <strong>từng</strong> chính sách.</p>
+<pre class="mermaid"><code>flowchart LR
+    O["Publisher chào"] --&gt; R{"reliability&lt;br/&gt;đủ?"}
+    Q["Subscription đòi"] --&gt; R
+    R --&gt;|có| D{"durability&lt;br/&gt;đủ?"}
+    D --&gt;|có| L{"deadline,&lt;br/&gt;liveliness đủ?"}
+    L --&gt;|có| OK["Nối"]
+    R --&gt;|không| X["Không nối,&lt;br/&gt;chỉ có một dòng WARN"]
+    D --&gt;|không| X
+    L --&gt;|không| X</code></pre>
+<h2 id="giai-phau">4.2.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Chính sách</th>
+<th>Ý nghĩa</th>
+<th>Tham gia so khớp?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Reliability</strong></td>
+<td><code>RELIABLE</code>: gửi lại đến khi được xác nhận. <code>BEST_EFFORT</code>: gửi một lần</td>
+<td>Có</td>
+</tr>
+<tr>
+<td><strong>Durability</strong></td>
+<td><code>TRANSIENT_LOCAL</code>: publisher giữ <code>depth</code> message cuối cho người đến sau. <code>VOLATILE</code>: không giữ</td>
+<td>Có</td>
+</tr>
+<tr>
+<td><strong>Deadline</strong> <span class="arithmatex">\(D\)</span></td>
+<td>Hứa cứ mỗi <span class="arithmatex">\(D\)</span> giây có ít nhất một message</td>
+<td>Có</td>
+</tr>
+<tr>
+<td><strong>Liveliness</strong>, lease <span class="arithmatex">\(\Lambda\)</span></td>
+<td>Hứa báo mình còn sống ít nhất mỗi <span class="arithmatex">\(\Lambda\)</span> giây</td>
+<td>Có</td>
+</tr>
+<tr>
+<td><strong>Lifespan</strong> <span class="arithmatex">\(\tau\)</span></td>
+<td>Message già hơn <span class="arithmatex">\(\tau\)</span> giây bị bỏ</td>
+<td><strong>Không</strong></td>
+</tr>
+<tr>
+<td><strong>History</strong>, <code>depth</code></td>
+<td><code>KEEP_LAST</code>: hàng đợi dài <code>depth</code>. <code>KEEP_ALL</code>: giữ hết</td>
+<td><strong>Không</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ma trận tương thích</strong>, chạy bằng <code>qos_check_compatible</code> của Humble, kết quả giống nhau trên Fast DDS và Cyclone DDS. Hàng là publisher, cột là subscription:</p>
+<table>
+<thead>
+<tr>
+<th>Reliability</th>
+<th>sub <code>BEST_EFFORT</code></th>
+<th>sub <code>RELIABLE</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pub <code>BEST_EFFORT</code></td>
+<td>nối</td>
+<td><strong>không</strong></td>
+</tr>
+<tr>
+<td>pub <code>RELIABLE</code></td>
+<td>nối</td>
+<td>nối</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Durability</th>
+<th>sub <code>VOLATILE</code></th>
+<th>sub <code>TRANSIENT_LOCAL</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pub <code>VOLATILE</code></td>
+<td>nối</td>
+<td><strong>không</strong></td>
+</tr>
+<tr>
+<td>pub <code>TRANSIENT_LOCAL</code></td>
+<td>nối, nhưng không nhận message cũ</td>
+<td>nối, nhận <code>depth</code> message cuối</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Deadline (lease tương tự)</th>
+<th>sub không đặt</th>
+<th>sub 50 ms</th>
+<th>sub 100 ms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pub không đặt</td>
+<td>nối</td>
+<td><strong>không</strong></td>
+<td><strong>không</strong></td>
+</tr>
+<tr>
+<td>pub 50 ms</td>
+<td>nối</td>
+<td>nối</td>
+<td>nối</td>
+</tr>
+<tr>
+<td>pub 100 ms</td>
+<td>nối</td>
+<td><strong>không</strong></td>
+<td>nối</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Liveliness</th>
+<th>sub <code>AUTOMATIC</code></th>
+<th>sub <code>MANUAL_BY_TOPIC</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pub <code>AUTOMATIC</code></td>
+<td>nối</td>
+<td><strong>không</strong></td>
+</tr>
+<tr>
+<td>pub <code>MANUAL_BY_TOPIC</code></td>
+<td>nối</td>
+<td>nối</td>
+</tr>
+</tbody>
+</table>
+<p>Quy tắc chung là một phép so: <span class="arithmatex">\(\text{offered}\ge\text{requested}\)</span>. Với deadline và lease, "mạnh hơn" là <strong>ngắn hơn</strong>: <span class="arithmatex">\(D_{pub}\le D_{sub}\)</span>. Không đặt tức là <span class="arithmatex">\(D=\infty\)</span>.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/test_architecture_dds_tf2.py</span>
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">connects</span><span class="p">(</span><span class="n">pub</span><span class="p">,</span> <span class="n">sub</span><span class="p">):</span>
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a><span class="w">    </span><span class="sd">"""Would rmw match a publisher and a subscription with these QoS fields?"""</span>
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">rclpy.qos</span><span class="w"> </span><span class="kn">import</span> <span class="n">QoSCompatibility</span><span class="p">,</span> <span class="n">QoSProfile</span><span class="p">,</span> <span class="n">qos_check_compatible</span>
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>    <span class="n">level</span><span class="p">,</span> <span class="n">_reason</span> <span class="o">=</span> <span class="n">qos_check_compatible</span><span class="p">(</span><span class="n">QoSProfile</span><span class="p">(</span><span class="n">depth</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="o">**</span><span class="n">pub</span><span class="p">),</span> <span class="n">QoSProfile</span><span class="p">(</span><span class="n">depth</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="o">**</span><span class="n">sub</span><span class="p">))</span>
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>    <span class="k">return</span> <span class="n">level</span> <span class="o">!=</span> <span class="n">QoSCompatibility</span><span class="o">.</span><span class="n">ERROR</span>
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>
+</span><span id="__span-1-8"><a href="#__codelineno-1-8" id="__codelineno-1-8" name="__codelineno-1-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">check_matrix</span><span class="p">():</span>
+</span><span id="__span-1-9"><a href="#__codelineno-1-9" id="__codelineno-1-9" name="__codelineno-1-9"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">rclpy.duration</span><span class="w"> </span><span class="kn">import</span> <span class="n">Duration</span>
+</span><span id="__span-1-10"><a href="#__codelineno-1-10" id="__codelineno-1-10" name="__codelineno-1-10"></a>    <span class="kn">from</span><span class="w"> </span><span class="nn">rclpy.qos</span><span class="w"> </span><span class="kn">import</span> <span class="n">DurabilityPolicy</span> <span class="k">as</span> <span class="n">D</span><span class="p">,</span> <span class="n">LivelinessPolicy</span> <span class="k">as</span> <span class="n">L</span><span class="p">,</span> <span class="n">ReliabilityPolicy</span> <span class="k">as</span> <span class="n">R</span>
+</span><span id="__span-1-11"><a href="#__codelineno-1-11" id="__codelineno-1-11" name="__codelineno-1-11"></a>    <span class="n">ranked</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"reliability"</span><span class="p">:</span> <span class="p">[</span><span class="n">R</span><span class="o">.</span><span class="n">BEST_EFFORT</span><span class="p">,</span> <span class="n">R</span><span class="o">.</span><span class="n">RELIABLE</span><span class="p">],</span>
+</span><span id="__span-1-12"><a href="#__codelineno-1-12" id="__codelineno-1-12" name="__codelineno-1-12"></a>              <span class="s2">"durability"</span><span class="p">:</span> <span class="p">[</span><span class="n">D</span><span class="o">.</span><span class="n">VOLATILE</span><span class="p">,</span> <span class="n">D</span><span class="o">.</span><span class="n">TRANSIENT_LOCAL</span><span class="p">],</span>
+</span><span id="__span-1-13"><a href="#__codelineno-1-13" id="__codelineno-1-13" name="__codelineno-1-13"></a>              <span class="s2">"liveliness"</span><span class="p">:</span> <span class="p">[</span><span class="n">L</span><span class="o">.</span><span class="n">AUTOMATIC</span><span class="p">,</span> <span class="n">L</span><span class="o">.</span><span class="n">MANUAL_BY_TOPIC</span><span class="p">]}</span>
+</span><span id="__span-1-14"><a href="#__codelineno-1-14" id="__codelineno-1-14" name="__codelineno-1-14"></a>    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">order</span> <span class="ow">in</span> <span class="n">ranked</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>                       <span class="c1"># offered must be at least requested</span>
+</span><span id="__span-1-15"><a href="#__codelineno-1-15" id="__codelineno-1-15" name="__codelineno-1-15"></a>        <span class="k">for</span> <span class="n">offered</span><span class="p">,</span> <span class="n">requested</span> <span class="ow">in</span> <span class="n">itertools</span><span class="o">.</span><span class="n">product</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span> <span class="n">repeat</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
+</span><span id="__span-1-16"><a href="#__codelineno-1-16" id="__codelineno-1-16" name="__codelineno-1-16"></a>            <span class="k">assert</span> <span class="n">connects</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">order</span><span class="p">[</span><span class="n">offered</span><span class="p">]},</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">order</span><span class="p">[</span><span class="n">requested</span><span class="p">]})</span> <span class="o">==</span> <span class="p">(</span><span class="n">offered</span> <span class="o">&gt;=</span> <span class="n">requested</span><span class="p">)</span>
+</span><span id="__span-1-17"><a href="#__codelineno-1-17" id="__codelineno-1-17" name="__codelineno-1-17"></a>    <span class="n">fast</span><span class="p">,</span> <span class="n">slow</span> <span class="o">=</span> <span class="n">Duration</span><span class="p">(</span><span class="n">nanoseconds</span><span class="o">=</span><span class="mi">50</span> <span class="o">*</span> <span class="mi">10</span> <span class="o">**</span> <span class="mi">6</span><span class="p">),</span> <span class="n">Duration</span><span class="p">(</span><span class="n">nanoseconds</span><span class="o">=</span><span class="mi">100</span> <span class="o">*</span> <span class="mi">10</span> <span class="o">**</span> <span class="mi">6</span><span class="p">)</span>
+</span><span id="__span-1-18"><a href="#__codelineno-1-18" id="__codelineno-1-18" name="__codelineno-1-18"></a>    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"deadline"</span><span class="p">,</span> <span class="s2">"liveliness_lease_duration"</span><span class="p">):</span>   <span class="c1"># a shorter period is a stronger promise</span>
+</span><span id="__span-1-19"><a href="#__codelineno-1-19" id="__codelineno-1-19" name="__codelineno-1-19"></a>        <span class="k">assert</span> <span class="n">connects</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">fast</span><span class="p">},</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">slow</span><span class="p">})</span> <span class="ow">and</span> <span class="n">connects</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">slow</span><span class="p">},</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">slow</span><span class="p">})</span>
+</span><span id="__span-1-20"><a href="#__codelineno-1-20" id="__codelineno-1-20" name="__codelineno-1-20"></a>        <span class="k">assert</span> <span class="ow">not</span> <span class="n">connects</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">slow</span><span class="p">},</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">fast</span><span class="p">})</span>
+</span><span id="__span-1-21"><a href="#__codelineno-1-21" id="__codelineno-1-21" name="__codelineno-1-21"></a>        <span class="k">assert</span> <span class="n">connects</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="n">slow</span><span class="p">},</span> <span class="p">{})</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">connects</span><span class="p">({},</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">slow</span><span class="p">})</span>
+</span><span id="__span-1-22"><a href="#__codelineno-1-22" id="__codelineno-1-22" name="__codelineno-1-22"></a>    <span class="k">assert</span> <span class="n">connects</span><span class="p">({</span><span class="s2">"lifespan"</span><span class="p">:</span> <span class="n">fast</span><span class="p">},</span> <span class="p">{</span><span class="s2">"lifespan"</span><span class="p">:</span> <span class="n">slow</span><span class="p">})</span>  <span class="c1"># lifespan never blocks a connection</span>
+</span></code></pre></div>
+<p><strong>Hàng đợi chịu được bao lâu.</strong> Message đến với tần số <span class="arithmatex">\(f\)</span> (Hz), hàng đợi dài <span class="arithmatex">\(n\)</span>. Callback bị chặn <span class="arithmatex">\(T_b\)</span> giây thì mất message khi</p>
+<div class="arithmatex">\[
+f\,T_b&gt;n\quad\Longleftrightarrow\quad T_b&gt;\frac nf
+\]</div>
+<p>Ngược lại, hàng đợi đầy có message già tới <span class="arithmatex">\(n/f\)</span> giây. Với dữ liệu điều khiển, <code>depth</code> lớn là <strong>trễ lớn</strong> chứ không phải an toàn hơn.</p>
+<p><strong>Giá của <code>RELIABLE</code>: mất gói biến thành trễ.</strong> Message cắt thành <span class="arithmatex">\(m\)</span> gói, mỗi gói mất độc lập với xác suất <span class="arithmatex">\(p\)</span>. Mỗi <strong>vòng</strong>, publisher gửi lại những gói còn thiếu. Gọi <span class="arithmatex">\(K\)</span> là số vòng đến khi đủ:</p>
+<ol>
+<li>Một gói còn thiếu sau <span class="arithmatex">\(k\)</span> vòng với xác suất <span class="arithmatex">\(p^k\)</span> (mất <span class="arithmatex">\(k\)</span> lần liên tiếp).</li>
+<li>Cả <span class="arithmatex">\(m\)</span> gói đã tới sau <span class="arithmatex">\(k\)</span> vòng với xác suất <span class="arithmatex">\(P(K\le k)=(1-p^k)^m\)</span>.</li>
+<li>Với biến nguyên không âm, <span class="arithmatex">\(E[K]=\sum_{k\ge0}P(K&gt;k)\)</span>, nên</li>
+</ol>
+<div class="arithmatex">\[
+\boxed{E[K]=\sum_{k=0}^{\infty}\Big[1-(1-p^k)^m\Big]}
+\]</div>
+<p>Độ trễ thêm khoảng <span class="arithmatex">\((E[K]-1)\,T_{rnd}\)</span>. <span class="arithmatex">\(T_{rnd}\)</span> (s) là thời gian một vòng: chờ HEARTBEAT, trả ACKNACK, gửi lại. Mạng LAN chỉ mất vài ms cho đường đi, nên <span class="arithmatex">\(T_{rnd}\)</span> do <strong>chu kỳ heartbeat</strong> quyết định, không do mạng. Mặc định của Fast DDS là 3 s, trả lời ACKNACK sau 5 ms (đọc từ <code>WriterAttributes.h</code>); message kế tiếp có thể kéo việc gửi lại đến sớm hơn.</p>
+<p><code>RELIABLE</code> còn giao <strong>đúng thứ tự</strong>. Thiếu message <span class="arithmatex">\(n\)</span> thì <span class="arithmatex">\(n+1,n+2,\dots\)</span> đã tới nơi vẫn phải nằm chờ. Một gói mất làm trễ cả hàng.</p>
+<p><strong>QoS thật trong ba repo:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>QoS</th>
+<th>Nguồn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/odom</code>, <code>/tf</code> (ESP32)</td>
+<td>reliable, chờ xác nhận tối đa 30 ms</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:180,192,212-216</code></td>
+</tr>
+<tr>
+<td><code>/joint_states</code>, <code>/cmd_vel</code> (ESP32)</td>
+<td>best effort</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:185,198</code></td>
+</tr>
+<tr>
+<td><code>/scan</code></td>
+<td>reliable, volatile, depth 5</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/amr_lidar_bridge/bridge_node.py:91-96</code></td>
+</tr>
+<tr>
+<td><code>map</code> (khám phá tự động)</td>
+<td>reliable, transient local, depth 1</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/scripts/auto_explore.py:188-190</code></td>
+</tr>
+<tr>
+<td><code>/map</code>, marker tĩnh (repo B)</td>
+<td>reliable, transient local, depth 1</td>
+<td><code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:37,81-83</code></td>
+</tr>
+<tr>
+<td><code>/robot_description</code> (repo C)</td>
+<td>transient local, depth 1</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/arm_ibvs/ibvs_node.py:137,138</code></td>
+</tr>
+<tr>
+<td>Ảnh, <code>/ultrasonic/range</code> (repo C)</td>
+<td><code>sensor_data</code>: best effort, depth 5</td>
+<td><code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_vision/arm_vision/yolo_tracker_node.py:85,86</code>, <code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_hardware/src/arm_serial_hardware.cpp:145,146</code></td>
+</tr>
+</tbody>
+</table>
+<p>Wi-Fi yếu làm <code>rcl_publish</code> của topic reliable chặn task micro-ROS tối đa 30 ms, gần bằng chu kỳ phát 33 ms. Repo A đã tách vòng PID sang task khác nên PID không bị ảnh hưởng.</p>
+<h2 id="vi-du-so">4.2.4. Ví dụ số</h2>
+<ol>
+<li><code>/odom</code> 30 Hz, <code>depth</code> 10: chịu được callback chặn <span class="arithmatex">\(10/30=0.333\)</span> s.</li>
+<li><code>/scan</code> 4.8 Hz, <code>depth</code> 5: chịu được <span class="arithmatex">\(5/4.8=1.04\)</span> s, nhưng khi nghẽn thì node xử lý scan cũ tới 1.04 s. Xe chạy 0.3 m/s đã đi được 31 cm.</li>
+<li>Deadline 100 ms, publisher dừng hẳn 0.55 s. Thử thật: không có sự kiện nào khi message đến mỗi 50 ms, và 6 sự kiện <code>deadline</code> sau khi dừng.</li>
+<li>Publisher phát "0", "1", "2", "3", "4" với <code>depth</code> 3, subscription mở sau 0.6 s. Kết quả đo:</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Publisher / subscription</th>
+<th>Nhận được</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>transient local / transient local</td>
+<td>2, 3, 4</td>
+</tr>
+<tr>
+<td>transient local / volatile</td>
+<td>không gì</td>
+</tr>
+<tr>
+<td>volatile / volatile</td>
+<td>không gì</td>
+</tr>
+<tr>
+<td>volatile / transient local</td>
+<td>không nối</td>
+</tr>
+<tr>
+<td>transient local, lifespan 0.3 s / transient local</td>
+<td>không gì, message đã hết hạn</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Số vòng gửi</strong> của ba message ở mục 4.1.4 với <span class="arithmatex">\(p=1\,\%\)</span>: scan (<span class="arithmatex">\(m=3\)</span>) <span class="arithmatex">\(1.03\)</span>; ảnh nén (<span class="arithmatex">\(m=34\)</span>) <span class="arithmatex">\(1.29\)</span>; ảnh thô (<span class="arithmatex">\(m=627\)</span>) <span class="arithmatex">\(1+0.998+0.061+0.001=2.06\)</span>. Ảnh thô <strong>gần như luôn</strong> phải gửi lại ít nhất một vòng.
+<strong>Đo thật giữa hai container</strong>: <code>iptables</code> ở máy nhận bỏ ngẫu nhiên 10 % số datagram UDP, mỗi topic phát 5 Hz trong 40 s. "Trễ" là message tới sau hơn 50 ms:</p>
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>RMW</th>
+<th>Best effort: mất</th>
+<th>Reliable: mất</th>
+<th>Reliable: số bị trễ</th>
+<th>Trễ trung vị của nhóm đó</th>
+<th>Trễ lớn nhất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3 kB</td>
+<td>Fast DDS</td>
+<td>10.5 %</td>
+<td>0.5 %</td>
+<td>64/199</td>
+<td>614 ms</td>
+<td><strong>1812 ms</strong></td>
+</tr>
+<tr>
+<td>3 kB</td>
+<td>Cyclone DDS</td>
+<td>9.0 %</td>
+<td>0 %</td>
+<td>25/201</td>
+<td>102 ms</td>
+<td>202 ms</td>
+</tr>
+<tr>
+<td>50 kB</td>
+<td>Fast DDS</td>
+<td>10.5 %</td>
+<td>0 %</td>
+<td>25/198</td>
+<td>212 ms</td>
+<td>1011 ms</td>
+</tr>
+<tr>
+<td>50 kB</td>
+<td>Cyclone DDS</td>
+<td>34 %</td>
+<td>0 %</td>
+<td>26/200</td>
+<td>102 ms</td>
+<td>302 ms</td>
+</tr>
+<tr>
+<td>920 kB</td>
+<td>Fast DDS</td>
+<td>75 %</td>
+<td>0 %</td>
+<td>7/200</td>
+<td>214 ms</td>
+<td>215 ms</td>
+</tr>
+<tr>
+<td>920 kB</td>
+<td>Cyclone DDS</td>
+<td>100 %</td>
+<td>0 %</td>
+<td>101/198</td>
+<td>206 ms</td>
+<td>509 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Không bỏ gói thì cả hai kiểu có trung vị khoảng 1 ms với 3 kB. Nếu topic 3 kB là lệnh lái, best effort mất 1/10 số lệnh và lệnh sau tới sau 200 ms; reliable có lúc giao lệnh <strong>cũ 1.8 s</strong>.</p>
+<h2 id="bay-hay-gap">4.2.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Không nối mà không báo lỗi.</strong> Chỉ có một dòng WARN: <code>New publisher discovered on topic 'a', offering incompatible QoS. No messages will be received from it. Last incompatible policy: RELIABILITY</code>. Kiểm tra bằng <code>ros2 topic info -v &lt;topic&gt;</code>.</li>
+<li><strong><code>create_subscription(..., 10)</code> là reliable.</strong> Dùng nó cho topic best effort như <code>/joint_states</code> của repo A thì không bao giờ nhận được gì. <code>robot_state_publisher</code> tránh được vì nó subscribe best effort (đã đo).</li>
+<li><strong>Chỉ một phía transient local.</strong> Cả hai phía phải đặt thì người đến sau mới nhận được message cũ.</li>
+<li><strong>Lifespan tính theo đồng hồ hai máy.</strong> Lệch giờ có thể làm mọi message bị coi là hết hạn.</li>
+<li><strong>Đặt reliable cho lệnh lái qua Wi-Fi yếu</strong> vì tưởng an toàn hơn: xem bảng đo ở trên. Dữ liệu mà bản mới thay được bản cũ thì để best effort hoặc <code>depth</code> 1.</li>
+<li><strong>Tăng <code>depth</code> để "khỏi mất lệnh"</strong> cho <code>/cmd_vel</code>: robot chạy theo lệnh cũ. Dùng <code>depth</code> 1 và watchdog, như repo A dừng xe sau 500 ms (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:38</code>).</li>
+</ul>
+<h2 id="tu-kiem-tra">4.2.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Publisher deadline 100 ms, subscription deadline 50 ms. Có nối không, vì sao?</summary>
+<p>Không. Subscription đòi có message mỗi 50 ms, publisher chỉ hứa mỗi 100 ms. Cần <span class="arithmatex">\(D_{pub}\le D_{sub}\)</span>.</p>
+</details>
+<details>
+<summary>2. RViz mở sau không thấy bản đồ nhưng <code>ros2 topic hz /map</code> khi phát lại thì có. Sai ở đâu?</summary>
+<p>Một trong hai phía để durability là volatile. Trong RViz, đặt Durability Policy của Map display là Transient Local.</p>
+</details>
+<details>
+<summary>3. Vì sao lifespan không nằm trong ma trận tương thích?</summary>
+<p>Nó không phải lời hứa với phía kia. Nó chỉ quy định message nào bị vứt ở hàng đợi, nên không có gì để so.</p>
+</details>
+<details>
+<summary>4. Message 2 gói, mỗi gói mất với xác suất 0.1. Trung bình cần mấy vòng gửi?</summary>
+<p><span class="arithmatex">\(1+[1-0.9^2]+[1-0.99^2]+[1-0.999^2]+\dots=1+0.19+0.0199+0.002+\dots=1.21\)</span> vòng.</p>
+</details>
+

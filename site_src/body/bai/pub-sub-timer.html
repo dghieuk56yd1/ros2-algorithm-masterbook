@@ -1,0 +1,146 @@
+<h1>3.2. Publisher, subscriber, timer</h1>
+<h2 id="tai-sao-can">3.2.1. Tại sao cần</h2>
+<p>Gần như mọi node robot là một mẫu duy nhất: <strong>nhận</strong> vài topic, <strong>tính</strong>, <strong>phát</strong> một topic theo nhịp đều. Viết đúng mẫu này một lần là dùng được cho cả đời.</p>
+<h2 id="hinh-dung">3.2.2. Hình dung</h2>
+<p>Callback nhận tin là <strong>hộp thư</strong>: chỉ cất lá thư mới nhất và ghi giờ nhận. Timer là <strong>người ra quyết định</strong>: cứ đúng nhịp thì mở hộp thư, xem thư còn mới không, rồi phát lệnh.</p>
+<pre class="mermaid"><code>flowchart LR
+    S1["/cmd_vel_in, lúc nào tới cũng được"] --&gt; B["cất tin mới nhất&lt;br/&gt;và giờ nhận"]
+    S2["/scan, 5 Hz"] --&gt; B
+    B --&gt; T["timer 20 Hz"]
+    T --&gt;|"đủ mới"| P["phát lệnh"]
+    T --&gt;|"quá cũ"| Z["phát lệnh dừng"]</code></pre>
+<p>Tách hai việc như vậy thì nhịp phát không phụ thuộc nhịp nhận, và <strong>mất tin</strong> trở thành một trường hợp bình thường được xử lý, không phải sự cố.</p>
+<h2 id="giai-phau">3.2.3. Giải phẫu</h2>
+<p>Publisher đơn giản nhất, chạy 5 s rồi dừng:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/pulse.py</span>
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a><span class="sd">"""Drive straight for a while, then stop: a publisher and a timer."""</span>
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">rclpy</span>
+</span><span id="__span-6-3"><a href="#__codelineno-6-3" id="__codelineno-6-3" name="__codelineno-6-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">geometry_msgs.msg</span><span class="w"> </span><span class="kn">import</span> <span class="n">Twist</span>
+</span><span id="__span-6-4"><a href="#__codelineno-6-4" id="__codelineno-6-4" name="__codelineno-6-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">rclpy.executors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExternalShutdownException</span>
+</span><span id="__span-6-5"><a href="#__codelineno-6-5" id="__codelineno-6-5" name="__codelineno-6-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">rclpy.node</span><span class="w"> </span><span class="kn">import</span> <span class="n">Node</span>
+</span><span id="__span-6-6"><a href="#__codelineno-6-6" id="__codelineno-6-6" name="__codelineno-6-6"></a>
+</span><span id="__span-6-7"><a href="#__codelineno-6-7" id="__codelineno-6-7" name="__codelineno-6-7"></a><span class="n">SPEED</span><span class="p">,</span> <span class="n">SECONDS</span><span class="p">,</span> <span class="n">RATE</span> <span class="o">=</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">5.0</span><span class="p">,</span> <span class="mf">10.0</span>       <span class="c1"># [m/s], [s], [Hz]</span>
+</span><span id="__span-6-8"><a href="#__codelineno-6-8" id="__codelineno-6-8" name="__codelineno-6-8"></a>
+</span><span id="__span-6-9"><a href="#__codelineno-6-9" id="__codelineno-6-9" name="__codelineno-6-9"></a>
+</span><span id="__span-6-10"><a href="#__codelineno-6-10" id="__codelineno-6-10" name="__codelineno-6-10"></a><span class="k">class</span><span class="w"> </span><span class="nc">Pulse</span><span class="p">(</span><span class="n">Node</span><span class="p">):</span>
+</span><span id="__span-6-11"><a href="#__codelineno-6-11" id="__codelineno-6-11" name="__codelineno-6-11"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-6-12"><a href="#__codelineno-6-12" id="__codelineno-6-12" name="__codelineno-6-12"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="s2">"pulse"</span><span class="p">)</span>
+</span><span id="__span-6-13"><a href="#__codelineno-6-13" id="__codelineno-6-13" name="__codelineno-6-13"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pub</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">create_publisher</span><span class="p">(</span><span class="n">Twist</span><span class="p">,</span> <span class="s2">"cmd_vel_in"</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span>
+</span><span id="__span-6-14"><a href="#__codelineno-6-14" id="__codelineno-6-14" name="__codelineno-6-14"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">sent</span> <span class="o">=</span> <span class="mi">0</span>
+</span><span id="__span-6-15"><a href="#__codelineno-6-15" id="__codelineno-6-15" name="__codelineno-6-15"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">create_timer</span><span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">RATE</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">on_timer</span><span class="p">)</span>
+</span><span id="__span-6-16"><a href="#__codelineno-6-16" id="__codelineno-6-16" name="__codelineno-6-16"></a>
+</span><span id="__span-6-17"><a href="#__codelineno-6-17" id="__codelineno-6-17" name="__codelineno-6-17"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_timer</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-6-18"><a href="#__codelineno-6-18" id="__codelineno-6-18" name="__codelineno-6-18"></a>        <span class="n">msg</span> <span class="o">=</span> <span class="n">Twist</span><span class="p">()</span>                       <span class="c1"># every field starts at 0.0</span>
+</span><span id="__span-6-19"><a href="#__codelineno-6-19" id="__codelineno-6-19" name="__codelineno-6-19"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">sent</span> <span class="o">&lt;</span> <span class="n">SECONDS</span> <span class="o">*</span> <span class="n">RATE</span><span class="p">:</span>
+</span><span id="__span-6-20"><a href="#__codelineno-6-20" id="__codelineno-6-20" name="__codelineno-6-20"></a>            <span class="n">msg</span><span class="o">.</span><span class="n">linear</span><span class="o">.</span><span class="n">x</span> <span class="o">=</span> <span class="n">SPEED</span>
+</span><span id="__span-6-21"><a href="#__codelineno-6-21" id="__codelineno-6-21" name="__codelineno-6-21"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pub</span><span class="o">.</span><span class="n">publish</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
+</span><span id="__span-6-22"><a href="#__codelineno-6-22" id="__codelineno-6-22" name="__codelineno-6-22"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">sent</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-6-23"><a href="#__codelineno-6-23" id="__codelineno-6-23" name="__codelineno-6-23"></a>        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">sent</span> <span class="o">==</span> <span class="n">SECONDS</span> <span class="o">*</span> <span class="n">RATE</span> <span class="o">+</span> <span class="mi">5</span><span class="p">:</span>  <span class="c1"># five zeros: one lost message does not matter</span>
+</span><span id="__span-6-24"><a href="#__codelineno-6-24" id="__codelineno-6-24" name="__codelineno-6-24"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">get_logger</span><span class="p">()</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"done"</span><span class="p">)</span>
+</span><span id="__span-6-25"><a href="#__codelineno-6-25" id="__codelineno-6-25" name="__codelineno-6-25"></a>            <span class="k">raise</span> <span class="ne">SystemExit</span>
+</span><span id="__span-6-26"><a href="#__codelineno-6-26" id="__codelineno-6-26" name="__codelineno-6-26"></a>
+</span><span id="__span-6-27"><a href="#__codelineno-6-27" id="__codelineno-6-27" name="__codelineno-6-27"></a>
+</span><span id="__span-6-28"><a href="#__codelineno-6-28" id="__codelineno-6-28" name="__codelineno-6-28"></a><span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+</span><span id="__span-6-29"><a href="#__codelineno-6-29" id="__codelineno-6-29" name="__codelineno-6-29"></a>    <span class="n">rclpy</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>
+</span><span id="__span-6-30"><a href="#__codelineno-6-30" id="__codelineno-6-30" name="__codelineno-6-30"></a>    <span class="n">node</span> <span class="o">=</span> <span class="n">Pulse</span><span class="p">()</span>
+</span><span id="__span-6-31"><a href="#__codelineno-6-31" id="__codelineno-6-31" name="__codelineno-6-31"></a>    <span class="k">try</span><span class="p">:</span>
+</span><span id="__span-6-32"><a href="#__codelineno-6-32" id="__codelineno-6-32" name="__codelineno-6-32"></a>        <span class="n">rclpy</span><span class="o">.</span><span class="n">spin</span><span class="p">(</span><span class="n">node</span><span class="p">)</span>
+</span><span id="__span-6-33"><a href="#__codelineno-6-33" id="__codelineno-6-33" name="__codelineno-6-33"></a>    <span class="k">except</span> <span class="p">(</span><span class="ne">KeyboardInterrupt</span><span class="p">,</span> <span class="n">ExternalShutdownException</span><span class="p">,</span> <span class="ne">SystemExit</span><span class="p">):</span>
+</span><span id="__span-6-34"><a href="#__codelineno-6-34" id="__codelineno-6-34" name="__codelineno-6-34"></a>        <span class="k">pass</span>
+</span><span id="__span-6-35"><a href="#__codelineno-6-35" id="__codelineno-6-35" name="__codelineno-6-35"></a>    <span class="k">finally</span><span class="p">:</span>
+</span><span id="__span-6-36"><a href="#__codelineno-6-36" id="__codelineno-6-36" name="__codelineno-6-36"></a>        <span class="n">node</span><span class="o">.</span><span class="n">destroy_node</span><span class="p">()</span>
+</span><span id="__span-6-37"><a href="#__codelineno-6-37" id="__codelineno-6-37" name="__codelineno-6-37"></a>        <span class="n">rclpy</span><span class="o">.</span><span class="n">try_shutdown</span><span class="p">()</span>
+</span><span id="__span-6-38"><a href="#__codelineno-6-38" id="__codelineno-6-38" name="__codelineno-6-38"></a>
+</span><span id="__span-6-39"><a href="#__codelineno-6-39" id="__codelineno-6-39" name="__codelineno-6-39"></a>
+</span><span id="__span-6-40"><a href="#__codelineno-6-40" id="__codelineno-6-40" name="__codelineno-6-40"></a><span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+</span><span id="__span-6-41"><a href="#__codelineno-6-41" id="__codelineno-6-41" name="__codelineno-6-41"></a>    <span class="n">main</span><span class="p">()</span>
+</span></code></pre></div>
+<p><code>create_publisher(Twist, "cmd_vel_in", 10)</code> có ba tham số: <strong>kiểu</strong>, <strong>tên</strong>, <strong>QoS</strong>. Số <code>10</code> là cách viết tắt của "reliable, giữ 10 tin".</p>
+<p>Phần nhận tin của cổng an toàn, node chính của trang:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/safety_gate.py</span>
+<pre><span></span><code><span id="__span-7-1"><a href="#__codelineno-7-1" id="__codelineno-7-1" name="__codelineno-7-1"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-7-2"><a href="#__codelineno-7-2" id="__codelineno-7-2" name="__codelineno-7-2"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="s2">"safety_gate"</span><span class="p">)</span>
+</span><span id="__span-7-3"><a href="#__codelineno-7-3" id="__codelineno-7-3" name="__codelineno-7-3"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">cmd</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">cmd_time</span> <span class="o">=</span> <span class="n">Twist</span><span class="p">(),</span> <span class="o">-</span><span class="n">math</span><span class="o">.</span><span class="n">inf</span>
+</span><span id="__span-7-4"><a href="#__codelineno-7-4" id="__codelineno-7-4" name="__codelineno-7-4"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">distance</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">scan_time</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="n">math</span><span class="o">.</span><span class="n">inf</span>
+</span><span id="__span-7-5"><a href="#__codelineno-7-5" id="__codelineno-7-5" name="__codelineno-7-5"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">held</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">state</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="s2">""</span>
+</span><span id="__span-7-6"><a href="#__codelineno-7-6" id="__codelineno-7-6" name="__codelineno-7-6"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">declare_all_parameters</span><span class="p">()</span>
+</span><span id="__span-7-7"><a href="#__codelineno-7-7" id="__codelineno-7-7" name="__codelineno-7-7"></a>
+</span><span id="__span-7-8"><a href="#__codelineno-7-8" id="__codelineno-7-8" name="__codelineno-7-8"></a>        <span class="n">latest</span> <span class="o">=</span> <span class="n">QoSProfile</span><span class="p">(</span><span class="n">depth</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">reliability</span><span class="o">=</span><span class="n">ReliabilityPolicy</span><span class="o">.</span><span class="n">BEST_EFFORT</span><span class="p">)</span>
+</span><span id="__span-7-9"><a href="#__codelineno-7-9" id="__codelineno-7-9" name="__codelineno-7-9"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">create_subscription</span><span class="p">(</span><span class="n">Twist</span><span class="p">,</span> <span class="s2">"cmd_vel_in"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">on_cmd</span><span class="p">,</span> <span class="n">latest</span><span class="p">)</span>
+</span><span id="__span-7-10"><a href="#__codelineno-7-10" id="__codelineno-7-10" name="__codelineno-7-10"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">create_subscription</span><span class="p">(</span><span class="n">LaserScan</span><span class="p">,</span> <span class="s2">"scan"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">on_scan</span><span class="p">,</span> <span class="n">qos_profile_sensor_data</span><span class="p">)</span>
+</span><span id="__span-7-11"><a href="#__codelineno-7-11" id="__codelineno-7-11" name="__codelineno-7-11"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pub</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">create_publisher</span><span class="p">(</span><span class="n">Twist</span><span class="p">,</span> <span class="s2">"cmd_vel"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-7-12"><a href="#__codelineno-7-12" id="__codelineno-7-12" name="__codelineno-7-12"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">create_service</span><span class="p">(</span><span class="n">SetBool</span><span class="p">,</span> <span class="s2">"~/hold"</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">on_hold</span><span class="p">)</span>
+</span><span id="__span-7-13"><a href="#__codelineno-7-13" id="__codelineno-7-13" name="__codelineno-7-13"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">create_timer</span><span class="p">(</span><span class="mf">0.05</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">on_timer</span><span class="p">)</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Lựa chọn</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cmd_vel_in</code>, không phải <code>/cmd_vel_in</code></td>
+<td>Tên tương đối thì đổi được bằng namespace, xem <a href="../../bai/chay-node/">bài 2.2</a></td>
+</tr>
+<tr>
+<td><code>depth=1</code> cho lệnh</td>
+<td>Lệnh cũ là lệnh sai. Chỉ giữ cái mới nhất</td>
+</tr>
+<tr>
+<td>Nghe bằng <code>BEST_EFFORT</code></td>
+<td>Nối được với cả publisher reliable lẫn best effort (<a href="../../bai/qos/">bảng</a>)</td>
+</tr>
+<tr>
+<td><code>qos_profile_sensor_data</code> cho <code>/scan</code></td>
+<td>Hồ sơ có sẵn cho cảm biến: best effort, giữ 5 tin</td>
+</tr>
+<tr>
+<td><code>self.cmd_time = -math.inf</code></td>
+<td>Chưa nhận gì thì coi như tin vô cùng cũ, nên trạng thái đầu tiên là <strong>dừng</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Giờ nào để đo "còn mới"?</strong> Code dùng <code>time.monotonic()</code>: đồng hồ chỉ tiến, không nhảy khi máy chỉnh giờ qua mạng. <code>header.stamp</code> thì khác: nó nói <strong>lúc đo</strong>, theo đồng hồ của máy phát. Ở đây câu hỏi là "đường truyền còn sống không", nên dùng giờ nhận.</p>
+<h2 id="vi-du-tung-buoc">3.2.4. Ví dụ từng bước</h2>
+<p>Ba terminal: robot giả, <code>safety_gate</code>, rồi:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a>$ ros2 run my_robot pulse
+</span><span id="__span-8-2"><a href="#__codelineno-8-2" id="__codelineno-8-2" name="__codelineno-8-2"></a>[INFO] [1798200669.005319712] [pulse]: done
+</span><span id="__span-8-3"><a href="#__codelineno-8-3" id="__codelineno-8-3" name="__codelineno-8-3"></a>$ ros2 topic echo --once --field pose.pose.position.x /odom
+</span><span id="__span-8-4"><a href="#__codelineno-8-4" id="__codelineno-8-4" name="__codelineno-8-4"></a>0.9999973454000154
+</span></code></pre></div>
+<ol>
+<li><code>pulse</code> phát 0.2 m/s ở 10 Hz trong 5 s, tức 50 tin.</li>
+<li>Quãng đường mong đợi: <span class="arithmatex">\(0.2\times5=1.0\)</span> m. Robot giả đi 0.999997 m.</li>
+<li>
+<p>Log của cổng cho thấy từng lần đổi trạng thái:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a>[INFO] [1798200654.027125952] [safety_gate]: no fresh command
+</span><span id="__span-9-2"><a href="#__codelineno-9-2" id="__codelineno-9-2" name="__codelineno-9-2"></a>[INFO] [1798200663.609613641] [safety_gate]: open
+</span><span id="__span-9-3"><a href="#__codelineno-9-3" id="__codelineno-9-3" name="__codelineno-9-3"></a>[INFO] [1798200669.509756730] [safety_gate]: no fresh command
+</span></code></pre></div>
+</li>
+<li>
+<p><code>pulse</code> kết thúc ở 669.005, cổng đóng ở 669.510: khoảng 0.5 s sau tin cuối, tức <code>timeout</code> cộng tối đa một nhịp timer 0.05 s.</p>
+</li>
+</ol>
+<h2 id="loi-va-bay-hay-gap">3.2.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong>Tính nặng trong callback nhận tin</strong>: <code>/scan</code> 5 Hz mà mỗi lần xử lý 300 ms thì node luôn chạy sau thực tế. Xem công thức hàng đợi ở <a href="../../bai/qos/">bài 4.2</a>.</li>
+<li><strong>Phát lệnh ngay trong callback của <code>/scan</code></strong>: LiDAR chết thì callback không chạy, lệnh cuối không bao giờ bị thay. Xe đi tiếp. Dùng timer.</li>
+<li><strong>Phát một tin rồi thoát ngay</strong>: publisher chưa kịp nối với subscriber, tin mất. <code>pulse</code> phát năm lệnh dừng liên tiếp vì lý do này.</li>
+<li><strong>Hai node cùng phát <code>/cmd_vel</code></strong>: robot nhận xen kẽ hai lệnh và giật. Kiểm tra bằng <code>ros2 topic info /cmd_vel</code>: <code>Publisher count</code> phải là 1.</li>
+<li><strong>Gán sai kiểu</strong>: <code>msg.linear.x = 1</code> báo <code>AssertionError: The 'x' field must be of type 'float'</code>. Viết <code>1.0</code>.</li>
+</ul>
+<h2 id="tu-kiem-tra">3.2.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Bàn phím gửi lệnh 10 Hz, <code>timeout</code> là 0.5 s. Mất liên tiếp mấy tin thì xe bị dừng?</summary>
+<p>Tin cách nhau 0.1 s. Mất 4 tin thì khoảng trống là 0.5 s, chạm ngưỡng; mất 5 tin (0.6 s) thì chắc chắn dừng.</p>
+</details>
+<details>
+<summary>2. Vì sao <code>pulse</code> không tự đo quãng đường bằng đồng hồ rồi dừng cho chính xác?</summary>
+<p>Nó chỉ biết <strong>lệnh</strong>, không biết xe đi thật bao nhiêu. Trượt bánh hay bị cổng an toàn giảm tốc thì sai ngay. Muốn đi đúng d mét phải đọc <code>/odom</code>, đó là việc của <a href="../../bai/viet-action/">bài 3.7</a>.</p>
+</details><hr/>
+

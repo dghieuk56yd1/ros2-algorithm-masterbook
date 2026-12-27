@@ -1,0 +1,196 @@
+<h1>25.2. Bộ tích phân: Euler, implicit, RK4</h1>
+<h2 id="tai-sao-can">25.2.1. Tại sao cần</h2>
+<p>Tăng <code>kp</code> của servo lên một chút, cánh tay rung rồi bay khỏi màn hình với <code>Nan, Inf or huge value in QACC</code>. Phần lớn trường hợp không phải do vật lý, mà do <span class="arithmatex">\(h\)</span> vượt giới hạn ổn định của bộ tích phân. Giới hạn đó tính được bằng tay.</p>
+<h2 id="hinh-dung">25.2.2. Hình dung</h2>
+<p>Lái xe nhìn qua kính chiếu hậu mỗi 2 giây một lần. Đường thẳng thì ổn, đường ngoằn ngoèo (lò xo cứng) thì lao xuống mương. Euler hiện dùng lực ở <strong>đầu</strong> bước, phương pháp ẩn dùng lực dự đoán ở <strong>cuối</strong> bước.</p>
+<pre class="mermaid"><code>flowchart TB
+    F{"Lực nào cứng nhất?"} --&gt;|"không có, cần giữ năng lượng"| R["RK4"]
+    F --&gt;|"cản: kv, damping, chất lỏng"| I["implicitfast"]
+    F --&gt;|"lò xo: kp cao, tay kẹp, vật mềm"| D["discrete&lt;br/&gt;(từ 3.17)"]
+    F --&gt;|"con quay quay nhanh, chuỗi dài"| M["implicit"]</code></pre>
+<h2 id="giai-phau">25.2.3. Giải phẫu</h2>
+<p>Cập nhật chung của MuJoCo, trừ RK4:</p>
+<div class="arithmatex">\[
+\mathbf v^+=\mathbf v+h\,\hat{\mathbf M}^{-1}\mathbf M\,\mathbf a,\qquad \mathbf q^+=\mathbf q\oplus h\,\mathbf v^+
+\]</div>
+<p><span class="arithmatex">\(\oplus\)</span> là phép cộng của <a href="../../bai/mjmodel-mjdata/">bài 24.1</a>. Các bộ tích phân chỉ khác nhau ở <span class="arithmatex">\(\hat{\mathbf M}\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th><code>integrator</code></th>
+<th><span class="arithmatex">\(\hat{\mathbf M}\)</span></th>
+<th>Xử lý ẩn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Euler</code></td>
+<td><span class="arithmatex">\(\mathbf M+h\,\mathbf D_\text{joint}\)</span></td>
+<td>chỉ <code>joint damping</code></td>
+</tr>
+<tr>
+<td><code>implicitfast</code></td>
+<td><span class="arithmatex">\(\mathbf M+h\,\mathbf D\)</span>, đối xứng hóa</td>
+<td>mọi lực phụ thuộc vận tốc trừ Coriolis</td>
+</tr>
+<tr>
+<td><code>implicit</code></td>
+<td><span class="arithmatex">\(\mathbf M+h\,\mathbf D\)</span>, đủ Coriolis</td>
+<td>tất cả, tốn hơn (LU)</td>
+</tr>
+<tr>
+<td><code>discrete</code></td>
+<td><span class="arithmatex">\(\mathbf M+h\mathbf D+h^2\mathbf K\)</span></td>
+<td>thêm độ cứng của lò xo và <code>kp</code></td>
+</tr>
+</tbody>
+</table>
+<p>với <span class="arithmatex">\(\mathbf D=-\partial\boldsymbol\tau/\partial\mathbf v\)</span>, <span class="arithmatex">\(\mathbf K=-\partial\boldsymbol\tau/\partial\mathbf q\)</span>.</p>
+<p><strong>Giới hạn ổn định, dẫn từ một khớp.</strong> Khớp quán tính <span class="arithmatex">\(I\)</span>, servo <span class="arithmatex">\(\tau=-k_pq-k_vv\)</span>. Đặt <span class="arithmatex">\(\omega=\sqrt{k_p/I}\)</span> (rad/s).</p>
+<p><em>a) Chỉ có cản, tính hiện:</em> <span class="arithmatex">\(v^+=\left(1-\frac{hk_v}I\right)v\)</span>. Ổn định khi <span class="arithmatex">\(\left\lvert1-\frac{hk_v}I\right\rvert&lt;1\)</span>, tức <span class="arithmatex">\(h&lt;\dfrac{2I}{k_v}\)</span>. Tính ẩn: <span class="arithmatex">\(v^+=\dfrac v{1+hk_v/I}\)</span>, luôn co lại, ổn định với <strong>mọi</strong> <span class="arithmatex">\(h\)</span>.</p>
+<p><em>b) Chỉ có lò xo:</em> <span class="arithmatex">\(v^+=v-h\omega^2q\)</span>, <span class="arithmatex">\(q^+=q+hv^+\)</span>. Ma trận chuyển có định thức <span class="arithmatex">\(\det=1\)</span> và vết <span class="arithmatex">\(\operatorname{tr}=2-h^2\omega^2\)</span>. Trị riêng nằm trên đường tròn đơn vị khi <span class="arithmatex">\(\lvert\operatorname{tr}\rvert&lt;2\)</span>, vậy <span class="arithmatex">\(h&lt;\dfrac2\omega\)</span>. Mọi bộ tích phân tính lò xo hiện đều vướng giới hạn này. RK4 rộng hơn: <span class="arithmatex">\(h&lt;2\sqrt2/\omega\)</span>.</p>
+<p><em>c) Lò xo và cản tới hạn</em> (<span class="arithmatex">\(k_v=2I\omega\)</span>). Đặt <span class="arithmatex">\(x=h\omega\)</span> và dùng điều kiện Jury <span class="arithmatex">\(1+\operatorname{tr}+\det&gt;0\)</span>:</p>
+<ul>
+<li>cản hiện: <span class="arithmatex">\(\det=1-2x\)</span>, <span class="arithmatex">\(\operatorname{tr}=2-2x-x^2\)</span>, điều kiện <span class="arithmatex">\(x^2+4x-4&lt;0\)</span>, tức <span class="arithmatex">\(x&lt;2(\sqrt2-1)=0.828\)</span>.</li>
+<li>cản ẩn: <span class="arithmatex">\(\det=\dfrac1{1+2x}\)</span>, <span class="arithmatex">\(\operatorname{tr}=1+\dfrac{1-x^2}{1+2x}\)</span>, điều kiện <span class="arithmatex">\(x^2-4x-4&lt;0\)</span>, tức <span class="arithmatex">\(x&lt;2(\sqrt2+1)=4.83\)</span>.</li>
+</ul>
+<p>Thêm cản đúng mức vào servo làm <code>Euler</code> <strong>kém</strong> ổn định đi, còn <code>implicitfast</code> tốt lên gần 6 lần. ∎</p>
+<p><strong>Tiếp xúc cũng là lò xo</strong>, với <span class="arithmatex">\(\omega=\dfrac1{\tau\zeta}\)</span> từ <code>solref</code> (<a href="../../bai/tiep-xuc-mem/">bài 25.3</a>). MuJoCo tự bảo vệ bằng cách nâng <span class="arithmatex">\(\tau\)</span> lên ít nhất <span class="arithmatex">\(2h\)</span> (cờ <code>refsafe</code>).</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_contact_lab.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="n">INTEGRATORS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Euler"</span><span class="p">,</span> <span class="s2">"implicitfast"</span><span class="p">,</span> <span class="s2">"implicit"</span><span class="p">,</span> <span class="s2">"RK4"</span><span class="p">,</span> <span class="s2">"discrete"</span><span class="p">)</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">servo</span><span class="p">(</span><span class="n">integrator</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">kp</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">kv</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">damping</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">inertia</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">):</span>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a><span class="w">    </span><span class="sd">"""One link of small inertia (kg.m^2) held by a position servo, no gravity."""</span>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a>    <span class="k">return</span> <span class="n">model</span><span class="p">(</span><span class="sa">f</span><span class="s1">'&lt;mujoco&gt;&lt;option timestep="</span><span class="si">{</span><span class="n">h</span><span class="si">}</span><span class="s1">" integrator="</span><span class="si">{</span><span class="n">integrator</span><span class="si">}</span><span class="s1">" gravity="0 0 0"/&gt;&lt;worldbody&gt;&lt;body&gt;'</span>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a>                 <span class="sa">f</span><span class="s1">'&lt;joint name="j" axis="0 0 1" damping="</span><span class="si">{</span><span class="n">damping</span><span class="si">}</span><span class="s1">"/&gt;&lt;inertial pos="0 0 0" mass="0.05" '</span>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a>                 <span class="sa">f</span><span class="s1">'diaginertia="</span><span class="si">{</span><span class="n">inertia</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">inertia</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">inertia</span><span class="si">}</span><span class="s1">"/&gt;&lt;/body&gt;&lt;/worldbody&gt;'</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a>                 <span class="sa">f</span><span class="s1">'&lt;actuator&gt;&lt;position joint="j" kp="</span><span class="si">{</span><span class="n">kp</span><span class="si">}</span><span class="s1">" kv="</span><span class="si">{</span><span class="n">kv</span><span class="si">}</span><span class="s1">"/&gt;&lt;/actuator&gt;&lt;/mujoco&gt;'</span><span class="p">)</span>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a>
+</span><span id="__span-2-12"><a href="#__codelineno-2-12" id="__codelineno-2-12" name="__codelineno-2-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">stable</span><span class="p">(</span><span class="n">integrator</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="o">**</span><span class="n">gains</span><span class="p">):</span>
+</span><span id="__span-2-13"><a href="#__codelineno-2-13" id="__codelineno-2-13" name="__codelineno-2-13"></a>    <span class="n">m</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">servo</span><span class="p">(</span><span class="n">integrator</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="o">**</span><span class="n">gains</span><span class="p">)</span>
+</span><span id="__span-2-14"><a href="#__codelineno-2-14" id="__codelineno-2-14" name="__codelineno-2-14"></a>    <span class="n">d</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.1</span><span class="p">,</span> <span class="mf">0.1</span>
+</span><span id="__span-2-15"><a href="#__codelineno-2-15" id="__codelineno-2-15" name="__codelineno-2-15"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2000</span><span class="p">):</span>
+</span><span id="__span-2-16"><a href="#__codelineno-2-16" id="__codelineno-2-16" name="__codelineno-2-16"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-2-17"><a href="#__codelineno-2-17" id="__codelineno-2-17" name="__codelineno-2-17"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">qpos</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1e3</span> <span class="ow">and</span> <span class="nb">abs</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">qvel</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1e3</span><span class="p">):</span>          <span class="c1"># also catches nan</span>
+</span><span id="__span-2-18"><a href="#__codelineno-2-18" id="__codelineno-2-18" name="__codelineno-2-18"></a>            <span class="k">return</span> <span class="kc">False</span>
+</span><span id="__span-2-19"><a href="#__codelineno-2-19" id="__codelineno-2-19" name="__codelineno-2-19"></a>    <span class="k">return</span> <span class="n">d</span><span class="o">.</span><span class="n">warning</span><span class="p">[</span><span class="n">mujoco</span><span class="o">.</span><span class="n">mjtWarning</span><span class="o">.</span><span class="n">mjWARN_BADQACC</span><span class="p">]</span><span class="o">.</span><span class="n">number</span> <span class="o">==</span> <span class="mi">0</span>
+</span><span id="__span-2-20"><a href="#__codelineno-2-20" id="__codelineno-2-20" name="__codelineno-2-20"></a>
+</span><span id="__span-2-21"><a href="#__codelineno-2-21" id="__codelineno-2-21" name="__codelineno-2-21"></a>
+</span><span id="__span-2-22"><a href="#__codelineno-2-22" id="__codelineno-2-22" name="__codelineno-2-22"></a><span class="k">def</span><span class="w"> </span><span class="nf">largest_stable_step</span><span class="p">(</span><span class="n">integrator</span><span class="p">,</span> <span class="o">**</span><span class="n">gains</span><span class="p">):</span>
+</span><span id="__span-2-23"><a href="#__codelineno-2-23" id="__codelineno-2-23" name="__codelineno-2-23"></a><span class="w">    </span><span class="sd">"""Bisection on the time step (s), between 10 us and 1 s."""</span>
+</span><span id="__span-2-24"><a href="#__codelineno-2-24" id="__codelineno-2-24" name="__codelineno-2-24"></a>    <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="mf">1e-5</span><span class="p">,</span> <span class="mf">1.0</span>
+</span><span id="__span-2-25"><a href="#__codelineno-2-25" id="__codelineno-2-25" name="__codelineno-2-25"></a>    <span class="k">if</span> <span class="n">stable</span><span class="p">(</span><span class="n">integrator</span><span class="p">,</span> <span class="n">high</span><span class="p">,</span> <span class="o">**</span><span class="n">gains</span><span class="p">):</span>
+</span><span id="__span-2-26"><a href="#__codelineno-2-26" id="__codelineno-2-26" name="__codelineno-2-26"></a>        <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span>
+</span><span id="__span-2-27"><a href="#__codelineno-2-27" id="__codelineno-2-27" name="__codelineno-2-27"></a>    <span class="k">while</span> <span class="n">high</span> <span class="o">/</span> <span class="n">low</span> <span class="o">&gt;</span> <span class="mf">1.01</span><span class="p">:</span>
+</span><span id="__span-2-28"><a href="#__codelineno-2-28" id="__codelineno-2-28" name="__codelineno-2-28"></a>        <span class="n">mid</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">low</span> <span class="o">*</span> <span class="n">high</span><span class="p">)</span>
+</span><span id="__span-2-29"><a href="#__codelineno-2-29" id="__codelineno-2-29" name="__codelineno-2-29"></a>        <span class="n">low</span><span class="p">,</span> <span class="n">high</span> <span class="o">=</span> <span class="p">(</span><span class="n">mid</span><span class="p">,</span> <span class="n">high</span><span class="p">)</span> <span class="k">if</span> <span class="n">stable</span><span class="p">(</span><span class="n">integrator</span><span class="p">,</span> <span class="n">mid</span><span class="p">,</span> <span class="o">**</span><span class="n">gains</span><span class="p">)</span> <span class="k">else</span> <span class="p">(</span><span class="n">low</span><span class="p">,</span> <span class="n">mid</span><span class="p">)</span>
+</span><span id="__span-2-30"><a href="#__codelineno-2-30" id="__codelineno-2-30" name="__codelineno-2-30"></a>    <span class="k">return</span> <span class="n">low</span>
+</span><span id="__span-2-31"><a href="#__codelineno-2-31" id="__codelineno-2-31" name="__codelineno-2-31"></a>
+</span><span id="__span-2-32"><a href="#__codelineno-2-32" id="__codelineno-2-32" name="__codelineno-2-32"></a>
+</span><span id="__span-2-33"><a href="#__codelineno-2-33" id="__codelineno-2-33" name="__codelineno-2-33"></a><span class="k">def</span><span class="w"> </span><span class="nf">energy_drift</span><span class="p">(</span><span class="n">integrator</span><span class="p">,</span> <span class="n">h</span><span class="p">,</span> <span class="n">seconds</span><span class="o">=</span><span class="mf">10.0</span><span class="p">):</span>
+</span><span id="__span-2-34"><a href="#__codelineno-2-34" id="__codelineno-2-34" name="__codelineno-2-34"></a><span class="w">    </span><span class="sd">"""Relative energy error of a frictionless double pendulum."""</span>
+</span><span id="__span-2-35"><a href="#__codelineno-2-35" id="__codelineno-2-35" name="__codelineno-2-35"></a>    <span class="n">m</span><span class="p">,</span> <span class="n">d</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="sa">f</span><span class="s1">'&lt;mujoco&gt;&lt;option timestep="</span><span class="si">{</span><span class="n">h</span><span class="si">}</span><span class="s1">" integrator="</span><span class="si">{</span><span class="n">integrator</span><span class="si">}</span><span class="s1">"&gt;&lt;flag energy="enable"/&gt;&lt;/option&gt;&lt;worldbody&gt;'</span>
+</span><span id="__span-2-36"><a href="#__codelineno-2-36" id="__codelineno-2-36" name="__codelineno-2-36"></a>                 <span class="s1">'&lt;body&gt;&lt;joint axis="0 1 0"/&gt;&lt;geom type="capsule" size="0.02" fromto="0 0 0 0.3 0 0"/&gt;'</span>
+</span><span id="__span-2-37"><a href="#__codelineno-2-37" id="__codelineno-2-37" name="__codelineno-2-37"></a>                 <span class="s1">'&lt;body pos="0.3 0 0"&gt;&lt;joint axis="0 1 0"/&gt;&lt;geom type="capsule" size="0.02" fromto="0 0 0 0.3 0 0"/&gt;'</span>
+</span><span id="__span-2-38"><a href="#__codelineno-2-38" id="__codelineno-2-38" name="__codelineno-2-38"></a>                 <span class="s2">"&lt;/body&gt;&lt;/body&gt;&lt;/worldbody&gt;&lt;/mujoco&gt;"</span><span class="p">)</span>
+</span><span id="__span-2-39"><a href="#__codelineno-2-39" id="__codelineno-2-39" name="__codelineno-2-39"></a>    <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_forward</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-2-40"><a href="#__codelineno-2-40" id="__codelineno-2-40" name="__codelineno-2-40"></a>    <span class="n">e0</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">energy</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+</span><span id="__span-2-41"><a href="#__codelineno-2-41" id="__codelineno-2-41" name="__codelineno-2-41"></a>    <span class="n">swing</span> <span class="o">=</span> <span class="mf">0.0</span>
+</span><span id="__span-2-42"><a href="#__codelineno-2-42" id="__codelineno-2-42" name="__codelineno-2-42"></a>    <span class="k">while</span> <span class="n">d</span><span class="o">.</span><span class="n">time</span> <span class="o">&lt;</span> <span class="n">seconds</span><span class="p">:</span>
+</span><span id="__span-2-43"><a href="#__codelineno-2-43" id="__codelineno-2-43" name="__codelineno-2-43"></a>        <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_step</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-2-44"><a href="#__codelineno-2-44" id="__codelineno-2-44" name="__codelineno-2-44"></a>        <span class="n">swing</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">swing</span><span class="p">,</span> <span class="nb">abs</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">energy</span><span class="p">[</span><span class="mi">1</span><span class="p">])))</span>
+</span><span id="__span-2-45"><a href="#__codelineno-2-45" id="__codelineno-2-45" name="__codelineno-2-45"></a>    <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_forward</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">)</span>
+</span><span id="__span-2-46"><a href="#__codelineno-2-46" id="__codelineno-2-46" name="__codelineno-2-46"></a>    <span class="k">return</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">d</span><span class="o">.</span><span class="n">energy</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span> <span class="o">-</span> <span class="n">e0</span><span class="p">)</span> <span class="o">/</span> <span class="n">swing</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">25.2.4. Ví dụ số</h2>
+<p><strong>a) Bước lớn nhất còn ổn định</strong>, khâu <span class="arithmatex">\(I=10^{-4}\)</span> kg·m² (cỡ khâu cổ tay repo C), tìm bằng chia đôi trên MuJoCo:</p>
+<table>
+<thead>
+<tr>
+<th>Lực</th>
+<th>Công thức</th>
+<th><code>Euler</code></th>
+<th><code>implicitfast</code></th>
+<th><code>RK4</code></th>
+<th><code>discrete</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kv</code> 0.01</td>
+<td><span class="arithmatex">\(2I/k_v=20\)</span> ms</td>
+<td>19.99 ms</td>
+<td>mọi <span class="arithmatex">\(h\)</span></td>
+<td>27.9 ms</td>
+<td>mọi <span class="arithmatex">\(h\)</span></td>
+</tr>
+<tr>
+<td><code>kp</code> 10</td>
+<td><span class="arithmatex">\(\omega=316\)</span>, <span class="arithmatex">\(2/\omega=6.32\)</span> ms</td>
+<td>6.31 ms</td>
+<td>6.31 ms</td>
+<td>8.90 ms</td>
+<td>mọi <span class="arithmatex">\(h\)</span></td>
+</tr>
+<tr>
+<td><code>kp</code> 10, <code>kv</code> 0.0632</td>
+<td>2.62 ms và 15.3 ms</td>
+<td><strong>2.61 ms</strong></td>
+<td>15.3 ms</td>
+<td>8.80 ms</td>
+<td>mọi <span class="arithmatex">\(h\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Thêm <code>armature</code> <span class="arithmatex">\(2\cdot10^{-3}\)</span> kg·m² vào dòng giữa: <span class="arithmatex">\(\omega=\sqrt{10/2.1\cdot10^{-3}}=69\)</span> rad/s, giới hạn thành 29 ms, rộng hơn 4.6 lần. Đây là lý do <code>armature</code> đúng thực tế thường tự chữa được bệnh nổ mô phỏng.</p>
+<p><strong>b) Giữ năng lượng.</strong> Con lắc đôi không ma sát, 10 s, sai số năng lượng so với động năng lớn nhất:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(h\)</span></th>
+<th><code>Euler</code>, <code>implicitfast</code>, <code>discrete</code></th>
+<th><code>implicit</code></th>
+<th><code>RK4</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 ms</td>
+<td><span class="arithmatex">\(-6.2\,\%\)</span></td>
+<td><span class="arithmatex">\(+19.3\,\%\)</span></td>
+<td><span class="arithmatex">\(-0.000\,\%\)</span></td>
+</tr>
+<tr>
+<td>2 ms</td>
+<td><span class="arithmatex">\(-26.5\,\%\)</span></td>
+<td><span class="arithmatex">\(-3.6\,\%\)</span></td>
+<td><span class="arithmatex">\(-0.000\,\%\)</span></td>
+</tr>
+<tr>
+<td>5 ms</td>
+<td><span class="arithmatex">\(-73.5\,\%\)</span></td>
+<td><span class="arithmatex">\(+41.6\,\%\)</span></td>
+<td><span class="arithmatex">\(-0.009\,\%\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>RK4 thắng tuyệt đối ở hệ <strong>trơn</strong>. Khi có tiếp xúc, lực nhảy bậc làm bậc 4 không còn ý nghĩa, mà vẫn tốn gấp 4.</p>
+<h2 id="bay-hay-gap">25.2.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong><code>discrete</code> ổn định không có nghĩa là đúng.</strong> Bước 50 ms với <span class="arithmatex">\(\omega=316\)</span> rad/s cho kết quả êm nhưng servo mềm hơn thật nhiều lần.</li>
+<li><strong>Giảm <span class="arithmatex">\(h\)</span> để chữa mọi thứ</strong>: mô phỏng chậm đi tương ứng. Kiểm tra <code>armature</code>, quán tính suy biến và <code>kp</code> vô lý trước.</li>
+<li><strong><code>RK4</code> cho robot có bánh xe hoặc tay kẹp</strong>: tốn gấp 4, không lợi gì.</li>
+<li><strong>Cảnh báo <code>BADQACC</code> rồi mô hình tự về tư thế đầu</strong>: MuJoCo tự <code>reset</code> khi nổ. Đọc <code>data.warning</code>, nếu không bạn sẽ tưởng robot tự nhảy về nhà.</li>
+</ul>
+<h2 id="tu-kiem-tra">25.2.6. Tự kiểm tra</h2>
+<details>
+<summary>Repo B chạy bánh xe bằng <code>velocity kv="10"</code>, chế độ nhanh có <code>timestep</code> 0.004. Vì sao không nổ với quán tính bánh cỡ 0.01 kg·m²?</summary>
+<p>Với cản hiện, giới hạn là <span class="arithmatex">\(2\cdot0.0107/10=2.1\)</span> ms, nhỏ hơn 4 ms: <code>Euler</code> sẽ nổ khi bánh nhấc khỏi sàn. File kho hàng của repo B đặt <code>integrator="implicitfast"</code> (<code>_references/sorting-robot-sim/models/world/warehouse.xml:3</code>), nên cản này được tính ẩn và ổn định với mọi <span class="arithmatex">\(h\)</span>.</p>
+</details>
+<details>
+<summary>Servo <code>kp=50</code>, khâu có tổng quán tính <span class="arithmatex">\(I=2\cdot10^{-3}\)</span> kg·m², <code>implicitfast</code>, không cản. <span class="arithmatex">\(h=2\)</span> ms có ổn không? Còn 20 ms?</summary>
+<p><span class="arithmatex">\(\omega=\sqrt{50/0.002}=158\)</span> rad/s, giới hạn <span class="arithmatex">\(2/158=12.6\)</span> ms. 2 ms ổn, 20 ms nổ. Đặt <code>dampratio="1"</code> thì giới hạn thành <span class="arithmatex">\(4.83/158=30.5\)</span> ms, lúc đó 20 ms cũng ổn.</p>
+</details>
+

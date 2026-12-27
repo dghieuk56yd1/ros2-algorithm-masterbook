@@ -1,0 +1,18 @@
+# docker compose -f docker/compose.yaml up
+services:
+  safety:
+    image: my_robot:humble
+    command: ros2 launch my_robot_bringup safety.launch.py use_sim_time:=false
+    network_mode: host          # DDS finds the other nodes by multicast
+    ipc: host                   # and passes messages of one machine through shared memory
+    environment: [ROS_DOMAIN_ID=14]
+    restart: unless-stopped
+  navigation:
+    image: my_robot:humble
+    command: ros2 launch my_robot_bringup nav.launch.py use_sim_time:=false cmd_out:=cmd_vel_smoothed map:=/maps/home.yaml
+    network_mode: host
+    ipc: host
+    environment: [ROS_DOMAIN_ID=14]
+    volumes: ["./maps:/maps:ro"]
+    depends_on: [safety]
+    restart: unless-stopped

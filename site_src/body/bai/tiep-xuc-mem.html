@@ -1,0 +1,159 @@
+<h1>25.3. Tiếp xúc mềm: solref và solimp</h1>
+<h2 id="tai-sao-can">25.3.1. Tại sao cần</h2>
+<p>Va chạm cứng tuyệt đối đòi giải bài toán bù (complementarity), không lồi và có thể vô nghiệm. MuJoCo đổi lấy một bài toán <strong>lồi, luôn có nghiệm duy nhất</strong>, bằng cách cho phép vật lún một chút. Hai bộ số <code>solref</code>, <code>solimp</code> nói lún bao nhiêu và hồi lại nhanh thế nào.</p>
+<h2 id="hinh-dung">25.3.2. Hình dung</h2>
+<p>Sàn là tấm nệm. <code>solref</code> là lò xo và giảm chấn bên trong nệm. <code>solimp</code> là <strong>độ rắn</strong> của nệm: 1 là đá, 0 là không khí, và nệm rắn dần khi lún sâu.</p>
+<pre class="mermaid"><code>flowchart LR
+    R["độ lún r"] --&gt; I["solimp:&lt;br/&gt;d(r) từ d0 tới dw"]
+    R --&gt; K["solref:&lt;br/&gt;a_ref = −b·v − k·r"]
+    I --&gt; C["a_c = (1−d)·a_u + d·a_ref"]
+    K --&gt; C
+    U["a_u: gia tốc&lt;br/&gt;khi không có tiếp xúc"] --&gt; C
+    C --&gt; F["lực f"]</code></pre>
+<h2 id="giai-phau">25.3.3. Giải phẫu</h2>
+<p><strong>Phương trình chính.</strong> Xét một ràng buộc đơn, <span class="arithmatex">\(a_u\)</span> là gia tốc tương đối nếu không có ràng buộc, <span class="arithmatex">\(a_c\)</span> là gia tốc khi có. Bộ giải đặt lực</p>
+<div class="arithmatex">\[
+f=\frac{a_\text{ref}-a_c}R,\qquad a_\text{ref}=-b\,\dot r-k\,r,\qquad R=\frac{1-d}d\,A
+\]</div>
+<ul>
+<li><span class="arithmatex">\(A\)</span> (kg⁻¹): lực 1 N làm ràng buộc tăng tốc bao nhiêu, tức nghịch đảo khối lượng hiệu dụng. MuJoCo dùng xấp xỉ <span class="arithmatex">\(\hat A\)</span> tính một lần lúc biên dịch.</li>
+<li><span class="arithmatex">\(R\)</span>: độ "xốp". <span class="arithmatex">\(d\in(0,1)\)</span> là <strong>trở kháng</strong> (impedance).</li>
+</ul>
+<p><strong>Mệnh đề.</strong> <span class="arithmatex">\(a_c=(1-d)\,a_u+d\,a_\text{ref}\)</span>.</p>
+<p><em>Chứng minh.</em> Định luật Newton: <span class="arithmatex">\(a_c=a_u+Af\)</span>. Thay <span class="arithmatex">\(f\)</span>: <span class="arithmatex">\(a_c=a_u+\frac d{1-d}(a_\text{ref}-a_c)\)</span>. Nhân hai vế với <span class="arithmatex">\((1-d)\)</span>: <span class="arithmatex">\((1-d)a_c+d\,a_c=(1-d)a_u+d\,a_\text{ref}\)</span>. ∎</p>
+<p>Vậy <span class="arithmatex">\(d\)</span> đúng là <strong>tỉ lệ pha trộn</strong>: <span class="arithmatex">\(d\to1\)</span> thì ràng buộc quyết định tất cả, <span class="arithmatex">\(d\to0\)</span> thì ràng buộc biến mất.</p>
+<p><strong><code>solref="τ ζ"</code></strong> (hằng số thời gian s, tỉ số cản). MuJoCo đặt</p>
+<div class="arithmatex">\[
+b=\frac2{d_w\tau},\qquad k=\frac{d(r)}{d_w^2\tau^2\zeta^2}
+\]</div>
+<p><em>Vì sao có <span class="arithmatex">\(d_w\)</span>.</em> Thay vào mệnh đề trên khi đã lún đủ sâu (<span class="arithmatex">\(d=d_w\)</span>): <span class="arithmatex">\(\ddot r+\frac2\tau\dot r+\frac1{\tau^2\zeta^2}r=(1-d)a_u\)</span>. Đó là dao động tử có tần số riêng <span class="arithmatex">\(\frac1{\tau\zeta}\)</span> và tỉ số cản đúng bằng <span class="arithmatex">\(\zeta\)</span>. Các hệ số <span class="arithmatex">\(d_w\)</span> được chọn để <span class="arithmatex">\(\tau,\zeta\)</span> giữ nguyên ý nghĩa.</p>
+<p><strong><code>solref="−K −B"</code></strong> (hai số âm): đặt thẳng độ cứng và cản, <span class="arithmatex">\(k=K\,d(r)/d_w^2\)</span>, <span class="arithmatex">\(b=B/d_w\)</span>. Dùng khi khớp với phép đo, hoặc khi cần vật <strong>nảy</strong>.</p>
+<p><strong><code>solimp="d0 dw width midpoint power"</code></strong>: <span class="arithmatex">\(d(r)\)</span> đi từ <span class="arithmatex">\(d_0\)</span> (vừa chạm) lên <span class="arithmatex">\(d_w\)</span> (lún quá <code>width</code> mét) theo đường chữ S. Với <span class="arithmatex">\(x=\lvert r\rvert/\text{width}\)</span>, <code>midpoint</code> <span class="arithmatex">\(=m\)</span>, <code>power</code> <span class="arithmatex">\(=p\)</span>:</p>
+<div class="arithmatex">\[
+d(r)=d_0+y\,(d_w-d_0),\qquad y=\begin{cases}x^p/m^{p-1}&amp;x\le m\\1-(1-x)^p/(1-m)^{p-1}&amp;m&lt;x&lt;1\\1&amp;x\ge1\end{cases}
+\]</div>
+<p><strong>Độ lún khi đứng yên.</strong> Cho <span class="arithmatex">\(a_c=0\)</span>, <span class="arithmatex">\(\dot r=0\)</span>, <span class="arithmatex">\(a_u=-g\)</span>: <span class="arithmatex">\(d\,k\lvert r\rvert=(1-d)g\)</span>, thay <span class="arithmatex">\(k\)</span> vào:</p>
+<div class="arithmatex">\[
+\boxed{\ \lvert r\rvert=\frac{(1-d)\,d_w^2\,\tau^2\zeta^2}{d^2}\,g\ }
+\]</div>
+<p><strong>Khối lượng biến mất.</strong> Viên bi và cái xe lún như nhau, khác hẳn lò xo thật. Đó là hệ quả của việc <span class="arithmatex">\(R\)</span> tỉ lệ với <span class="arithmatex">\(A\)</span>. Với ràng buộc chịu lực <span class="arithmatex">\(f\)</span> biết trước, thay <span class="arithmatex">\(g\)</span> bằng <span class="arithmatex">\(f\hat A\)</span> thì ra công thức độ hở ở <a href="../../bai/tendon-equality/">bài 24.7</a>.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_contact_lab.py</span>
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">impedance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">d0</span><span class="o">=</span><span class="mf">0.9</span><span class="p">,</span> <span class="n">dw</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mf">0.001</span><span class="p">,</span> <span class="n">midpoint</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">power</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a><span class="w">    </span><span class="sd">"""solimp: constraint impedance d(r) in (0, 1) at violation r (m)."""</span>
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>    <span class="n">x</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="o">/</span> <span class="n">width</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>    <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;=</span> <span class="n">midpoint</span><span class="p">:</span>
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>        <span class="n">y</span> <span class="o">=</span> <span class="n">x</span> <span class="o">**</span> <span class="n">power</span> <span class="o">/</span> <span class="n">midpoint</span> <span class="o">**</span> <span class="p">(</span><span class="n">power</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a>    <span class="k">else</span><span class="p">:</span>
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a>        <span class="n">y</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">-</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">x</span><span class="p">)</span> <span class="o">**</span> <span class="n">power</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">midpoint</span><span class="p">)</span> <span class="o">**</span> <span class="p">(</span><span class="n">power</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>    <span class="k">return</span> <span class="n">d0</span> <span class="o">+</span> <span class="n">y</span> <span class="o">*</span> <span class="p">(</span><span class="n">dw</span> <span class="o">-</span> <span class="n">d0</span><span class="p">)</span>
+</span><span id="__span-3-9"><a href="#__codelineno-3-9" id="__codelineno-3-9" name="__codelineno-3-9"></a>
+</span><span id="__span-3-10"><a href="#__codelineno-3-10" id="__codelineno-3-10" name="__codelineno-3-10"></a>
+</span><span id="__span-3-11"><a href="#__codelineno-3-11" id="__codelineno-3-11" name="__codelineno-3-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">spring_damper</span><span class="p">(</span><span class="n">solref</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">dw</span><span class="o">=</span><span class="mf">0.95</span><span class="p">,</span> <span class="o">**</span><span class="n">solimp</span><span class="p">):</span>
+</span><span id="__span-3-12"><a href="#__codelineno-3-12" id="__codelineno-3-12" name="__codelineno-3-12"></a><span class="w">    </span><span class="sd">"""solref -&gt; stiffness k (1/s^2) and damping b (1/s) of the reference acceleration -b v - k r."""</span>
+</span><span id="__span-3-13"><a href="#__codelineno-3-13" id="__codelineno-3-13" name="__codelineno-3-13"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">impedance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">dw</span><span class="o">=</span><span class="n">dw</span><span class="p">,</span> <span class="o">**</span><span class="n">solimp</span><span class="p">)</span>
+</span><span id="__span-3-14"><a href="#__codelineno-3-14" id="__codelineno-3-14" name="__codelineno-3-14"></a>    <span class="k">if</span> <span class="n">solref</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+</span><span id="__span-3-15"><a href="#__codelineno-3-15" id="__codelineno-3-15" name="__codelineno-3-15"></a>        <span class="n">timeconst</span><span class="p">,</span> <span class="n">dampratio</span> <span class="o">=</span> <span class="n">solref</span>
+</span><span id="__span-3-16"><a href="#__codelineno-3-16" id="__codelineno-3-16" name="__codelineno-3-16"></a>        <span class="k">return</span> <span class="n">d</span> <span class="o">/</span> <span class="p">(</span><span class="n">dw</span> <span class="o">*</span> <span class="n">timeconst</span> <span class="o">*</span> <span class="n">dampratio</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span> <span class="o">/</span> <span class="p">(</span><span class="n">dw</span> <span class="o">*</span> <span class="n">timeconst</span><span class="p">)</span>
+</span><span id="__span-3-17"><a href="#__codelineno-3-17" id="__codelineno-3-17" name="__codelineno-3-17"></a>    <span class="k">return</span> <span class="o">-</span><span class="n">solref</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">d</span> <span class="o">/</span> <span class="n">dw</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="n">solref</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="n">dw</span>
+</span><span id="__span-3-18"><a href="#__codelineno-3-18" id="__codelineno-3-18" name="__codelineno-3-18"></a>
+</span><span id="__span-3-19"><a href="#__codelineno-3-19" id="__codelineno-3-19" name="__codelineno-3-19"></a>
+</span><span id="__span-3-20"><a href="#__codelineno-3-20" id="__codelineno-3-20" name="__codelineno-3-20"></a><span class="k">def</span><span class="w"> </span><span class="nf">rest_penetration</span><span class="p">(</span><span class="n">solref</span><span class="o">=</span><span class="p">(</span><span class="mf">0.02</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">),</span> <span class="n">load</span><span class="o">=</span><span class="n">G</span><span class="p">,</span> <span class="o">**</span><span class="n">solimp</span><span class="p">):</span>
+</span><span id="__span-3-21"><a href="#__codelineno-3-21" id="__codelineno-3-21" name="__codelineno-3-21"></a><span class="w">    </span><span class="sd">"""Fixed point of d k r = (1 - d) a_u: depth (m) at which a free body with acceleration `load` rests."""</span>
+</span><span id="__span-3-22"><a href="#__codelineno-3-22" id="__codelineno-3-22" name="__codelineno-3-22"></a>    <span class="n">r</span> <span class="o">=</span> <span class="mf">0.0</span>
+</span><span id="__span-3-23"><a href="#__codelineno-3-23" id="__codelineno-3-23" name="__codelineno-3-23"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">100</span><span class="p">):</span>
+</span><span id="__span-3-24"><a href="#__codelineno-3-24" id="__codelineno-3-24" name="__codelineno-3-24"></a>        <span class="n">d</span> <span class="o">=</span> <span class="n">impedance</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="o">**</span><span class="n">solimp</span><span class="p">)</span>
+</span><span id="__span-3-25"><a href="#__codelineno-3-25" id="__codelineno-3-25" name="__codelineno-3-25"></a>        <span class="n">r</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">d</span><span class="p">)</span> <span class="o">/</span> <span class="n">d</span> <span class="o">*</span> <span class="n">load</span> <span class="o">/</span> <span class="n">spring_damper</span><span class="p">(</span><span class="n">solref</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="o">**</span><span class="n">solimp</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-3-26"><a href="#__codelineno-3-26" id="__codelineno-3-26" name="__codelineno-3-26"></a>    <span class="k">return</span> <span class="n">r</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">25.3.4. Ví dụ số</h2>
+<p><strong>a) Tính tay độ lún với giá trị mặc định</strong> (<span class="arithmatex">\(\tau=0.02\)</span>, <span class="arithmatex">\(\zeta=1\)</span>, <span class="arithmatex">\(d_0=0.9\)</span>, <span class="arithmatex">\(d_w=0.95\)</span>, <code>width</code> 1 mm):</p>
+<ol>
+<li>Đoán <span class="arithmatex">\(d=0.9\)</span>: <span class="arithmatex">\(\lvert r\rvert=\frac{0.1\cdot0.9025\cdot4\cdot10^{-4}}{0.81}\cdot9.81=0.437\)</span> mm.</li>
+<li>Cập nhật <span class="arithmatex">\(d\)</span>: <span class="arithmatex">\(x=0.437\)</span>, <span class="arithmatex">\(y=x^2/0.5=0.382\)</span>, <span class="arithmatex">\(d=0.919\)</span>. Tính lại: 0.339 mm.</li>
+<li>Lặp tới khi đứng yên: <span class="arithmatex">\(x=0.367\)</span>, <span class="arithmatex">\(d=0.9135\)</span>, <span class="arithmatex">\(\lvert r\rvert=0.367\)</span> mm.</li>
+</ol>
+<p><strong>b) So với MuJoCo</strong> (bi 0.1 kg, <code>condim=1</code>):</p>
+<table>
+<thead>
+<tr>
+<th><code>solref</code></th>
+<th><span class="arithmatex">\(d_0\)</span></th>
+<th>Công thức</th>
+<th>MuJoCo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0.02 1</code></td>
+<td>0.9</td>
+<td>367.2 µm</td>
+<td>367.2 µm</td>
+</tr>
+<tr>
+<td><code>0.01 1</code></td>
+<td>0.9</td>
+<td>107.8 µm</td>
+<td>107.8 µm</td>
+</tr>
+<tr>
+<td><code>0.004 1</code></td>
+<td>0.9</td>
+<td>17.5 µm</td>
+<td>17.5 µm</td>
+</tr>
+<tr>
+<td><code>0.02 1</code></td>
+<td>0.95</td>
+<td>196.2 µm</td>
+<td>196.2 µm</td>
+</tr>
+<tr>
+<td><code>-100000 -632</code></td>
+<td>0.9</td>
+<td>10.9 µm</td>
+<td>10.9 µm</td>
+</tr>
+</tbody>
+</table>
+<p>Giảm <span class="arithmatex">\(\tau\)</span> 5 lần bớt lún 21 lần. Tăng <span class="arithmatex">\(d_0\)</span> từ 0.9 lên 0.95 chỉ bớt 1.9 lần.</p>
+<p><strong>c) Độ nảy</strong>, thả từ 20 cm:</p>
+<table>
+<thead>
+<tr>
+<th><code>solref</code></th>
+<th><code>0.02 1</code></th>
+<th><code>0.02 0.2</code></th>
+<th><code>-10000 -200</code></th>
+<th><code>-10000 -20</code></th>
+<th><code>-10000 0</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nảy lại</td>
+<td>0 %</td>
+<td>32 %</td>
+<td>0 %</td>
+<td>54 %</td>
+<td>100 %</td>
+</tr>
+</tbody>
+</table>
+<p>MuJoCo không có tham số restitution. Muốn nảy thì giảm cản, và nên dùng dạng số âm vì khi đó độ cứng không đổi theo.</p>
+<h2 id="bay-hay-gap">25.3.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Tăng <code>dampratio</code> để "cản nhiều hơn"</strong>: với <span class="arithmatex">\(\tau\)</span> cố định, <span class="arithmatex">\(k\propto1/\zeta^2\)</span>, nên thực tế bạn đang làm nệm <strong>mềm</strong> đi.</li>
+<li><strong><code>solimp="0.99 0.99 …"</code> cho mọi thứ</strong>: <span class="arithmatex">\(R\to0\)</span>, bài toán gần suy biến, Newton cần nhiều vòng lặp hơn và vật rung.</li>
+<li><strong>Nhầm hai bộ số</strong>: <code>solimp="0.02 1"</code> đặt <span class="arithmatex">\(d_0=0.02\)</span>, gần như tắt tiếp xúc. Vật rơi xuyên sàn.</li>
+<li><strong>Trộn hai geom</strong>: mặc định <code>solref</code>, <code>solimp</code> lấy <strong>trung bình</strong>. Làm cứng một bên chỉ được một nửa. Đặt <code>priority="1"</code> cho bên muốn quyết định.</li>
+</ul>
+<h2 id="tu-kiem-tra">25.3.6. Tự kiểm tra</h2>
+<details>
+<summary>Vừa chạm sàn với <span class="arithmatex">\(r=0\)</span>, <span class="arithmatex">\(\dot r=0\)</span>, sàn đỡ được bao nhiêu phần trăm trọng lượng?</summary>
+<p><span class="arithmatex">\(a_\text{ref}=0\)</span> nên <span class="arithmatex">\(a_c=(1-d_0)a_u=-0.1g\)</span>. Lực là <span class="arithmatex">\(f=m(a_c-a_u)=0.9mg\)</span>: 90 %. Vật tiếp tục rơi với gia tốc <span class="arithmatex">\(0.98\)</span> m/s² cho tới khi lò xo đủ căng.</p>
+</details>
+<details>
+<summary>Với <code>timestep</code> 0.004, đặt <code>solref="0.004 1"</code>. Độ lún là bao nhiêu?</summary>
+<p><code>refsafe</code> nâng <span class="arithmatex">\(\tau\)</span> lên <span class="arithmatex">\(2h=0.008\)</span>. Độ lún theo <span class="arithmatex">\(\tau=0.008\)</span>: khoảng <span class="arithmatex">\(0.437\cdot0.16=0.07\)</span> mm, gấp 4 lần con số bạn tưởng.</p>
+</details>
+

@@ -1,0 +1,176 @@
+<h1>30.2. Khung tọa độ, thời gian và lỗi tiềm ẩn</h1>
+<h2 id="frames-time">30.2.1. Hệ tọa độ, QoS, tần số và đồng bộ thời gian</h2>
+<p><strong>REP-103 và REP-105</strong></p>
+<table>
+<thead>
+<tr>
+<th>Quy ước</th>
+<th>Kiểm tra</th>
+<th>Kết quả</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(x\)</span> tới, <span class="arithmatex">\(y\)</span> trái, <span class="arithmatex">\(z\)</span> lên</td>
+<td>hai bánh đặt trên trục <span class="arithmatex">\(y\)</span></td>
+<td>đúng</td>
+</tr>
+<tr>
+<td>Đơn vị SI</td>
+<td>trừ <code>/Rxx/goal_cell</code> mang <strong>chỉ số ô</strong> trong <code>geometry_msgs/Point</code></td>
+<td>vi phạm: <code>Point</code> theo quy ước là mét</td>
+</tr>
+<tr>
+<td><code>map → odom → base_link</code></td>
+<td>phát thẳng <code>map → Rxx/base_link</code></td>
+<td>thiếu <code>odom</code>, chấp nhận được cho mô phỏng có pose thật</td>
+</tr>
+<tr>
+<td>Tên frame có tiền tố robot</td>
+<td><code>R01/base_link</code></td>
+<td>đúng</td>
+</tr>
+<tr>
+<td><code>use_sim_time</code>, <code>/clock</code></td>
+<td>không có; TF đóng dấu giờ máy (<code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:143</code>)</td>
+<td><strong>vi phạm</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Hậu quả của việc thiếu <code>/clock</code>.</strong> Vòng mô phỏng chạy trong timer callback. Gọi <span class="arithmatex">\(\rho_t\)</span> là tỉ số thời gian mô phỏng trên thời gian thật. Khi máy không kịp, <span class="arithmatex">\(\rho_t&lt;1\)</span>, TF vẫn mang giờ máy, nên vận tốc suy ra từ TF là <span class="arithmatex">\(\rho_t v\)</span>: robot 1.2 m/s trông như 0.6 m/s nếu <span class="arithmatex">\(\rho_t=0.5\)</span>. Mọi bộ lọc nối vào sẽ học sai động học. Trên máy tôi (4 nhân, chạy song song nhiều tiến trình) <span class="arithmatex">\(\rho_t\approx1.5\)</span> cho bản độc lập, nên hiện tượng chưa lộ.</p>
+<p><strong>QoS</strong></p>
+<table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>QoS</th>
+<th>Nhận xét</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/map</code>, <code>/warehouse/markers</code>, <code>/robots/markers</code></td>
+<td>transient local</td>
+<td>đúng, RViz mở sau vẫn thấy</td>
+</tr>
+<tr>
+<td><code>/sim/markers</code></td>
+<td>reliable, depth 10, 10 Hz</td>
+<td>được</td>
+</tr>
+<tr>
+<td><code>/tf</code></td>
+<td>mặc định, 50 Hz × 40 robot trong một message</td>
+<td>được</td>
+</tr>
+<tr>
+<td><code>/Rxx/goal_cell</code></td>
+<td>reliable, depth 10</td>
+<td>lệnh mới <strong>nối thêm</strong> vào hàng đợi, không thay lệnh cũ</td>
+</tr>
+</tbody>
+</table>
+<p>Không có <code>/Rxx/odom</code>, <code>/Rxx/cmd_vel</code>, <code>/Rxx/scan</code>, nên Nav2 và RMF chưa cắm vào được.</p>
+<p><strong>Chuỗi trễ.</strong> Không có cảm biến và mạng nên trễ duy nhất là lấy mẫu: điều phối 40 ms, điều khiển 4 ms, bánh xe servo vận tốc. Robot thật thêm: ảnh QR 30 ms, Wi-Fi tới máy chủ 5 đến 50 ms, và quan trọng hơn cả là <strong>đi mù giữa hai mã QR</strong>. Với sai số hướng <span class="arithmatex">\(\varepsilon\)</span>, độ lệch ngang khi tới mã kế là</p>
+<div class="arithmatex">\[
+e_y=c\,\sin\varepsilon,\qquad \varepsilon=2°\Rightarrow e_y=0.8\cdot0.0349=28\ \text{mm}
+\]</div>
+<p>So với <span class="arithmatex">\(\delta_1=172\)</span> mm thì đọc sót một mã vẫn an toàn, sót <strong>sáu mã liên tiếp</strong> thì hết biên.</p>
+<p><strong>Ổn định của luật bám đường.</strong> Với <span class="arithmatex">\(\dot e=v\tilde\psi\)</span> và <span class="arithmatex">\(\omega=-4(\tilde\psi+1.5e)\)</span>:</p>
+<div class="arithmatex">\[
+\ddot e+4\dot e+6v\,e=0,\qquad \omega_n=\sqrt{6v},\qquad \zeta=\frac{4}{2\sqrt{6v}}
+\]</div>
+<p>Ở 1.2 m/s: <span class="arithmatex">\(\omega_n=2.68\)</span> rad/s, <span class="arithmatex">\(\zeta=0.75\)</span>. Ở 0.3 m/s: <span class="arithmatex">\(\zeta=1.49\)</span>. Ổn định với mọi <span class="arithmatex">\(v&gt;0\)</span> trong mô phỏng. Trễ cảm biến thật 100 ms ăn khoảng <span class="arithmatex">\(2.7\cdot0.1=15°\)</span> pha, vẫn được.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Gửi <code>/R01/goal_cell</code> lần hai khi robot đang chạy lệnh đầu. Robot đi đâu?</summary>
+<p>Đi hết đích thứ nhất, rồi đi tuyến thứ hai. Nhưng tuyến thứ hai được tính bằng BFS <strong>từ ô lúc nhận lệnh</strong>, không phải từ đích thứ nhất, nên đoạn nối giữa hai tuyến là một đường thẳng có thể cắt ngang lỗ. Phải hủy hàng đợi trước khi nhận lệnh mới.</p>
+</details>
+<h2 id="faults">30.2.2. Lỗi tiềm ẩn, nút thắt và trường hợp biên</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Lỗi</th>
+<th>Vị trí</th>
+<th>Hậu quả đã đo</th>
+<th>Sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Cầu nối ROS không điều phối</td>
+<td><code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:117-123</code></td>
+<td>hai robot đâm nhau, 2219 N</td>
+<td>gọi <code>Dispatcher</code> hoặc <code>Traffic</code> trong bridge</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Quay trong ô nhận hàng</td>
+<td><code>_references/sorting-robot-sim/sim/dispatch.py:182-205</code></td>
+<td>73 s quay sai chỗ mỗi 10 phút, gốc của B-05</td>
+<td><a href="../../bai/repo-b-thuat-toan/#spin-bug">Mục 30.1.2.5</a></td>
+</tr>
+<tr>
+<td>3</td>
+<td>Chỗ ở dãy nhận bị giữ từ lúc giao việc</td>
+<td><code>_references/sorting-robot-sim/sim/dispatch.py:219-262</code></td>
+<td>trần 1022 kiện/giờ, 13 robot rảnh</td>
+<td><a href="../../bai/repo-b-nang-cap/#roadmap">Mục 30.3.1</a></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Tải thiết kế 20 kg, xi lanh mô phỏng chỉ nhấc 14.7 kg</td>
+<td><code>_references/sorting-robot-sim/config/robot.yaml:38,46-50</code></td>
+<td>16 kg không nhúc nhích</td>
+<td>mô phỏng đúng 2 xi lanh điện</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Nghiêng hết giờ vẫn tính là xong</td>
+<td><code>_references/sorting-robot-sim/controller/agv.py:145</code></td>
+<td>giao hàng "thành công" giả</td>
+<td>kiểm tra khay trống trước khi về <code>free</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td>Ngưỡng cảnh báo va chạm 0.45 m</td>
+<td><code>_references/sorting-robot-sim/tools/run_fleet.py:100</code></td>
+<td>báo an toàn khi khay đã chạm</td>
+<td>dùng 0.735 m hoặc đếm tiếp xúc</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>waits_for</code> bỏ sót luật ô cụt</td>
+<td><code>_references/sorting-robot-sim/sim/traffic.py:327-334</code></td>
+<td>gỡ kẹt không thấy robot đang bị chặn</td>
+<td>xem cảnh báo dưới</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Heuristic không tính quay</td>
+<td><code>_references/sorting-robot-sim/sim/traffic.py:112-125</code></td>
+<td>mở thêm 19 lần trạng thái, đường dài hơn</td>
+<td><a href="../../bai/repo-b-thuat-toan/#whca">Mục 30.1.2.2</a></td>
+</tr>
+<tr>
+<td>9</td>
+<td><code>now</code> thay cho giờ mô phỏng</td>
+<td><code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:143</code></td>
+<td>vận tốc suy ra sai khi máy chậm</td>
+<td>phát <code>/clock</code></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">Sửa đúng từng lỗi chưa chắc cả hệ tốt lên</p>
+<p>Tôi đã thử vá riêng lỗi 7. <code>waits_for</code> thấy đủ robot bị chặn, nên bộ gỡ kẹt chạy nhiều hơn: số lần gỡ kẹt tăng từ 78 lên 132, số lần lập kế hoạch thất bại từ 217 lên 410, và một robot đứng chờ <strong>363 s</strong>. Bản gốc "mù" với trường hợp này nhưng nhờ thế không tốn lượt lập kế hoạch vào việc vô ích: robot bị chặn bởi ô cụt chỉ cần chờ robot kia đi ra. Kết luận: <code>waits_for</code> nên phân biệt <strong>chờ có kết thúc</strong> (ô cụt đang được phục vụ) với <strong>chờ vòng tròn</strong>, chứ không gộp chung.</p>
+</div>
+<p><strong>Đã kiểm tra, không phải lỗi</strong>: rò bộ nhớ của bảng giữ chỗ (<code>cleanup</code> chạy định kỳ, <code>_references/sorting-robot-sim/sim/traffic.py:343</code>); race condition (mọi thứ chạy một luồng); trôi số (pose lấy từ MuJoCo mỗi bước, không tích phân).</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao khoảng cách tâm nhỏ nhất 0.76 m của bản đã sửa vẫn nhỏ hơn 0.8 m, dù mỗi ô chỉ có một robot?</summary>
+<p>Robot dừng trong dung sai 2 cm, cộng sai lệch ngang khi bám đường, nên hai robot ở hai ô kề có thể gần nhau hơn vài cm so với khoảng cách tâm ô. Điều quan trọng là so với 0.735 m chứ không phải với 0.8 m.</p>
+</details>
+

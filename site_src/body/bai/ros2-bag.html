@@ -1,0 +1,187 @@
+<h1>2.5. ros2 bag</h1>
+<h2 id="tai-sao-can">2.5.1. Tại sao cần</h2>
+<p>Lỗi SLAM xảy ra một lần ở góc phòng rồi không lặp lại. Có bag thì lặp lại được 100 lần, trên bàn, với tham số khác nhau. Bag cũng là dữ liệu để chỉnh EKF, ICP mà không cần robot.</p>
+<h2 id="hinh-dung">2.5.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart LR
+    R["Robot thật"] --&gt;|"record"| B["bag&lt;br/&gt;message + giờ nhận"]
+    B --&gt;|"play --clock"| C["/clock"]
+    B --&gt;|"play"| T["/scan, /odom, /tf"]
+    C --&gt; N["SLAM, EKF&lt;br/&gt;use_sim_time: true"]
+    T --&gt; N</code></pre>
+<p>Bag phát lại message với <code>header.stamp</code> <strong>cũ</strong>. Node phải sống theo giờ cũ đó, nên cần <code>/clock</code>.</p>
+<h2 id="giai-phau">2.5.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th><code>ros2 bag record</code></th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/odom /tf /tf_static /scan</code></td>
+<td>Chỉ các topic này</td>
+</tr>
+<tr>
+<td><code>-a</code></td>
+<td>Mọi topic. Cẩn thận với ảnh</td>
+</tr>
+<tr>
+<td><code>-e '/(odom|tf)'</code></td>
+<td>Theo regex</td>
+</tr>
+<tr>
+<td><code>-o tap1</code></td>
+<td>Tên thư mục</td>
+</tr>
+<tr>
+<td><code>-d 60</code>, <code>-b 1000000000</code></td>
+<td>Cắt file mỗi 60 s, mỗi 1 GB</td>
+</tr>
+<tr>
+<td><code>--compression-mode file --compression-format zstd</code></td>
+<td>Nén từng file</td>
+</tr>
+<tr>
+<td><code>--qos-profile-overrides-path q.yaml</code></td>
+<td>Ép QoS khi ghi</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>ros2 bag play</code></th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--clock 100</code></td>
+<td>Phát <code>/clock</code> 100 Hz</td>
+</tr>
+<tr>
+<td><code>-r 0.5</code></td>
+<td>Nửa tốc độ</td>
+</tr>
+<tr>
+<td><code>-l</code></td>
+<td>Lặp</td>
+</tr>
+<tr>
+<td><code>--start-offset 10</code></td>
+<td>Bỏ 10 s đầu</td>
+</tr>
+<tr>
+<td><code>--topics /scan /tf</code></td>
+<td>Chỉ phát các topic này</td>
+</tr>
+<tr>
+<td><code>-m /odom:=/odom_bag</code></td>
+<td>Đổi tên khi phát</td>
+</tr>
+<tr>
+<td><code>-p</code></td>
+<td>Bắt đầu ở trạng thái dừng</td>
+</tr>
+</tbody>
+</table>
+<p>Khi đang phát: phím cách để dừng và chạy tiếp, mũi tên phải để đi một message, mũi tên lên và xuống để đổi tốc độ.</p>
+<table>
+<thead>
+<tr>
+<th>Lệnh khác</th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ros2 bag info tap1</code></td>
+<td>Thời lượng, số message</td>
+</tr>
+<tr>
+<td><code>ros2 bag convert -i tap1 -o cat.yaml</code></td>
+<td>Lọc topic, nén, đổi định dạng</td>
+</tr>
+<tr>
+<td><code>ros2 bag reindex tap1</code></td>
+<td>Dựng lại <code>metadata.yaml</code> bị mất</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-tung-buoc">2.5.4. Ví dụ từng bước</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-27-1"><a href="#__codelineno-27-1" id="__codelineno-27-1" name="__codelineno-27-1"></a>$ ros2 bag record -o tap1 /odom /tf /joint_states
+</span><span id="__span-27-2"><a href="#__codelineno-27-2" id="__codelineno-27-2" name="__codelineno-27-2"></a>[rosbag2_recorder]: All requested topics are subscribed. Stopping discovery...
+</span><span id="__span-27-3"><a href="#__codelineno-27-3" id="__codelineno-27-3" name="__codelineno-27-3"></a>$ ros2 bag info tap1
+</span><span id="__span-27-4"><a href="#__codelineno-27-4" id="__codelineno-27-4" name="__codelineno-27-4"></a>Files:             tap1_0.db3
+</span><span id="__span-27-5"><a href="#__codelineno-27-5" id="__codelineno-27-5" name="__codelineno-27-5"></a>Bag size:          229.9 KiB
+</span><span id="__span-27-6"><a href="#__codelineno-27-6" id="__codelineno-27-6" name="__codelineno-27-6"></a>Storage id:        sqlite3
+</span><span id="__span-27-7"><a href="#__codelineno-27-7" id="__codelineno-27-7" name="__codelineno-27-7"></a>Duration:          6.299992617s
+</span><span id="__span-27-8"><a href="#__codelineno-27-8" id="__codelineno-27-8" name="__codelineno-27-8"></a>Messages:          569
+</span><span id="__span-27-9"><a href="#__codelineno-27-9" id="__codelineno-27-9" name="__codelineno-27-9"></a>Topic information: Topic: /tf | Type: tf2_msgs/msg/TFMessage | Count: 189
+</span><span id="__span-27-10"><a href="#__codelineno-27-10" id="__codelineno-27-10" name="__codelineno-27-10"></a>                   Topic: /odom | Type: nav_msgs/msg/Odometry | Count: 190
+</span><span id="__span-27-11"><a href="#__codelineno-27-11" id="__codelineno-27-11" name="__codelineno-27-11"></a>                   Topic: /joint_states | Type: sensor_msgs/msg/JointState | Count: 190
+</span></code></pre></div>
+<ol>
+<li>Kiểm tra tần số ngay từ bảng: <span class="arithmatex">\((190-1)/6.3=30.0\)</span> Hz. Đủ.</li>
+<li>Dung lượng: <span class="arithmatex">\(229.9/6.3\approx36.5\)</span> KiB/s, tức khoảng 128 MiB mỗi giờ cho ba topic này.</li>
+</ol>
+<p>Lọc riêng <code>/odom</code> sang bag mới:</p>
+<div class="language-yaml highlight">
+<pre><span></span><code><span id="__span-28-1"><a href="#__codelineno-28-1" id="__codelineno-28-1" name="__codelineno-28-1"></a><span class="nt">output_bags</span><span class="p">:</span>
+</span><span id="__span-28-2"><a href="#__codelineno-28-2" id="__codelineno-28-2" name="__codelineno-28-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uri</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tap1_odom</span>
+</span><span id="__span-28-3"><a href="#__codelineno-28-3" id="__codelineno-28-3" name="__codelineno-28-3"></a><span class="w">    </span><span class="nt">storage_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sqlite3</span>
+</span><span id="__span-28-4"><a href="#__codelineno-28-4" id="__codelineno-28-4" name="__codelineno-28-4"></a><span class="w">    </span><span class="nt">topics</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">/odom</span><span class="p p-Indicator">]</span>
+</span></code></pre></div>
+<p><code>ros2 bag convert -i tap1 -o cat.yaml</code> cho ra 190 message.</p>
+<p><strong>Vì sao phải có <code>--clock</code>.</strong> Phát lại bag và hỏi giờ của một node:</p>
+<table>
+<thead>
+<tr>
+<th>Node</th>
+<th><code>now()</code></th>
+<th><code>ros2 topic delay /odom</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>use_sim_time</code> sai</td>
+<td>Giờ thật</td>
+<td>3943.875 s</td>
+</tr>
+<tr>
+<td><code>use_sim_time</code> đúng (<code>-s</code>)</td>
+<td>Giờ trong bag</td>
+<td><span class="arithmatex">\(-0.003\)</span> s</td>
+</tr>
+</tbody>
+</table>
+<p>3943 giây là thời gian từ lúc ghi đến lúc phát. TF chỉ nhớ 10 s, nên node dùng giờ thật sẽ vứt mọi scan.</p>
+<h2 id="loi-va-bay-hay-gap">2.5.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong>Quên <code>/tf_static</code></strong>: phát lại không có <code>laser_frame</code>, SLAM im lặng. Danh sách tối thiểu để chạy lại SLAM: <code>/scan /tf /tf_static /odom</code>.</li>
+<li><strong>Ghi cả <code>/tf</code> có <code>map → odom</code></strong> rồi chạy lại SLAM: hai nguồn cùng phát một transform. Khi ghi thì tắt SLAM, hoặc lọc.</li>
+<li><strong>Bật <code>use_sim_time</code> khi không ai phát <code>/clock</code></strong>: <code>now()</code> đứng ở 0. Với <code>lidar_bridge</code> của repo A, scan mang dấu thời gian 0 kèm cảnh báo lệch 1.8 tỷ giây.</li>
+<li><strong><code>Could not find metadata in bag directory</code></strong>: máy tắt đột ngột khi đang ghi. <code>ros2 bag reindex</code>.</li>
+<li><strong>Topic best effort</strong>: Humble tự chọn QoS theo publisher đang có. Ghi <strong>trước</strong> khi publisher xuất hiện thì có thể chọn sai: dùng <code>--qos-profile-overrides-path</code>.</li>
+</ul>
+<h2 id="tu-kiem-tra">2.5.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Bag 20 phút có <code>/scan</code> 5 Hz, mỗi message 2.94 KB. Phần scan nặng bao nhiêu?</summary>
+<p><span class="arithmatex">\(20\times60\times5\times2.94=17640\)</span> KB, khoảng 17.6 MB.</p>
+</details>
+<details>
+<summary>2. Thực hành: ghi 10 s từ phòng tập, phát lại với tên <code>/odom_bag</code>, so với <code>/odom</code> đang chạy.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-29-1"><a href="#__codelineno-29-1" id="__codelineno-29-1" name="__codelineno-29-1"></a>timeout<span class="w"> </span>-s<span class="w"> </span>INT<span class="w"> </span><span class="m">10</span><span class="w"> </span>ros2<span class="w"> </span>bag<span class="w"> </span>record<span class="w"> </span>-o<span class="w"> </span>thu1<span class="w"> </span>/odom
+</span><span id="__span-29-2"><a href="#__codelineno-29-2" id="__codelineno-29-2" name="__codelineno-29-2"></a>ros2<span class="w"> </span>bag<span class="w"> </span>play<span class="w"> </span>thu1<span class="w"> </span>-m<span class="w"> </span>/odom:<span class="o">=</span>/odom_bag
+</span><span id="__span-29-3"><a href="#__codelineno-29-3" id="__codelineno-29-3" name="__codelineno-29-3"></a>ros2<span class="w"> </span>topic<span class="w"> </span>hz<span class="w"> </span>/odom_bag
+</span></code></pre></div>
+<p><code>timeout -s INT</code> gửi đúng tín hiệu Ctrl+C để bag được đóng tử tế.</p>
+</details>
+<details>
+<summary>3. Phát lại ở <code>-r 0.5</code> với <code>--clock</code>. <code>ros2 topic hz /scan</code> in 2.5 Hz. Node SLAM có chạy sai không?</summary>
+<p>Không. SLAM dùng <code>header.stamp</code> và <code>/clock</code>, cả hai cùng chậm một nửa. <code>hz</code> dùng giờ thật nên in 2.5.</p>
+</details><hr/>
+

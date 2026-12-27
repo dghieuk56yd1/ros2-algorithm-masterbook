@@ -1,0 +1,263 @@
+<h1>27.2. Khớp và bánh: armature, damping, frictionloss</h1>
+<h2 id="bai-toan">27.2.1. Bài toán</h2>
+<ul>
+<li><strong>Vào</strong>: log của một khớp quay tự do (bánh <strong>nhấc khỏi sàn</strong>): duty <span class="arithmatex">\(u_k\)</span> mỗi 20 ms và số xung encoder <span class="arithmatex">\(n_k\)</span>.</li>
+<li><strong>Ra</strong>: độ khuếch đại <span class="arithmatex">\(k\)</span> (N·m ứng với duty 1), <code>damping</code> <span class="arithmatex">\(b\)</span> (N·m·s/rad), <code>frictionloss</code> <span class="arithmatex">\(f\)</span> (N·m), <code>armature</code> <span class="arithmatex">\(I_a\)</span> (kg·m²), trễ <span class="arithmatex">\(L\)</span> (s).</li>
+</ul>
+<p><strong>Tại sao nhấc bánh?</strong> <a href="../../bai/nhan-dang-dong-co/#identify">Mục 8.2.2</a> khuyên đo khi <strong>có</strong> tải, vì firmware cần tham số lúc chạy thật. MuJoCo thì ngược lại: trọng lượng xe, ma sát sàn do bộ mô phỏng tự tính. Khớp khi có tải rồi đưa vào MJCF là tính tải hai lần.</p>
+<p><strong>Hình dung.</strong> Con quay trên bàn: đẩy một phát rồi buông. Quán tính quyết định nó quay <strong>bao lâu</strong>, cản nhớt quyết định nó chậm lại theo <strong>đường cong</strong>, ma sát khô quyết định nó <strong>dừng hẳn</strong> thay vì chậm mãi.</p>
+<pre class="mermaid"><code>flowchart LR
+    U["duty u(t)"] --&gt; L["trễ L"] --&gt; K["× k"] --&gt; S(("+"))
+    S --&gt; J["1 / (I + Iₐ)"] --&gt; W["ω"] --&gt; E["encoder&lt;br/&gt;800 xung/vòng"]
+    W --&gt;|"− b·ω"| S
+    W --&gt;|"− f·sign ω"| S</code></pre>
+<h2 id="mo-hinh-toan-va-chung-minh">27.2.2. Mô hình toán và chứng minh</h2>
+<p>Với <span class="arithmatex">\(J=I+I_a\)</span> (<span class="arithmatex">\(I\)</span> là quán tính bánh đã biết từ URDF):</p>
+<div class="arithmatex">\[
+J\dot\omega=k\,u(t-L)-b\,\omega-f\operatorname{sign}\omega
+\]</div>
+<p><strong>Động cơ DC gộp vào đâu?</strong> Từ <a href="../../bai/nhan-dang-dong-co/#identify">mục 8.2.2</a>, mô-men là <span class="arithmatex">\(\frac{k_t}R(V_bu-k_e\omega)\)</span>. Phần <span class="arithmatex">\(-\frac{k_tk_e}R\omega\)</span> là cản nhớt, nên <span class="arithmatex">\(k=\frac{k_tV_b}R\)</span> và <span class="arithmatex">\(b=b_\text{mech}+\frac{k_tk_e}R\)</span>. Phần điện thường chiếm phần lớn <span class="arithmatex">\(b\)</span>. Hệ quả: pin yếu đi làm giảm <span class="arithmatex">\(k\)</span> nhưng <strong>không</strong> đổi <span class="arithmatex">\(b\)</span>.</p>
+<p><strong>a) Tốc độ ổn định</strong> (<span class="arithmatex">\(\dot\omega=0\)</span>, <span class="arithmatex">\(u&gt;0\)</span>): <span class="arithmatex">\(k\,u=b\,\omega_{ss}+f\)</span>. Vẽ <span class="arithmatex">\(ku\)</span> theo <span class="arithmatex">\(\omega_{ss}\)</span> được đường thẳng, dốc <span class="arithmatex">\(b\)</span>, cắt trục tung tại <span class="arithmatex">\(f\)</span>.</p>
+<p><strong>b) Thả trôi</strong> (tắt điện khi đang quay <span class="arithmatex">\(\omega_0\)</span>): <span class="arithmatex">\(\dot\omega=-\frac{b\omega+f}J\)</span>. Đặt <span class="arithmatex">\(y=\omega+\frac fb\)</span> thì <span class="arithmatex">\(\dot y=-\frac bJy\)</span>, nên</p>
+<div class="arithmatex">\[
+\omega(t)=\left(\omega_0+\frac fb\right)e^{-bt/J}-\frac fb,\qquad t_\text{stop}=\frac Jb\ln\left(1+\frac{b\,\omega_0}f\right)
+\]</div>
+<p>Tích phân <span class="arithmatex">\(J\dot\omega=-b\omega-f\)</span> từ 0 tới <span class="arithmatex">\(t_\text{stop}\)</span> cho góc trôi <span class="arithmatex">\(\Delta\theta\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\ J\,\omega_0=b\,\Delta\theta+f\,t_\text{stop}\ }
+\]</div>
+<p>Chỉ còn một ẩn <span class="arithmatex">\(J\)</span>. Góc <span class="arithmatex">\(\Delta\theta\)</span> đọc thẳng từ encoder, không cần đạo hàm.</p>
+<p><strong>c) Vì sao phải biết trước <span class="arithmatex">\(k\)</span>.</strong> <em>Mệnh đề: từ log duty và góc, không thể tìm được cả bốn số <span class="arithmatex">\(k\)</span>, <span class="arithmatex">\(b\)</span>, <span class="arithmatex">\(f\)</span>, <span class="arithmatex">\(J\)</span>.</em> Chứng minh: nhân cả bốn với cùng hằng số <span class="arithmatex">\(c&gt;0\)</span>, phương trình chuyển động chia cho <span class="arithmatex">\(c\)</span> trở về như cũ, nên quỹ đạo giống hệt. Mọi log đều khớp với vô số bộ số. ∎</p>
+<p>Hai cách phá thế bí:</p>
+<ol>
+<li>Đo <span class="arithmatex">\(k\)</span> bằng cân: kẹp bánh, cấp duty <span class="arithmatex">\(u\)</span>, cân lò xo ở bán kính <span class="arithmatex">\(r\)</span> chỉ <span class="arithmatex">\(F\)</span> (N), <span class="arithmatex">\(k=\frac{Fr}u\)</span>.</li>
+<li>Chạy lần hai với một <strong>đĩa quán tính đã biết</strong> <span class="arithmatex">\(\Delta J\)</span> gắn thêm. Khi đó <span class="arithmatex">\(c\)</span> phải thỏa <span class="arithmatex">\(c\,(J+\Delta J)=cJ+\Delta J\)</span>, chỉ còn <span class="arithmatex">\(c=1\)</span>.</li>
+</ol>
+<p><strong>d) Khớp tự động.</strong> Gọi <span class="arithmatex">\(\mathbf p\)</span> là logarit của năm tham số, <span class="arithmatex">\(\boldsymbol\theta(\mathbf p)\)</span> góc mô phỏng tại các mẫu, <span class="arithmatex">\(\mathbf r=\boldsymbol\theta_\text{meas}-\boldsymbol\theta(\mathbf p)\)</span>. Tối thiểu <span class="arithmatex">\(\lVert\mathbf r\rVert^2\)</span> bằng Levenberg–Marquardt:</p>
+<div class="arithmatex">\[
+\left(\mathbf S^\top\mathbf S+\lambda\operatorname{diag}(\mathbf S^\top\mathbf S)\right)\Delta\mathbf p=\mathbf S^\top\mathbf r,\qquad \mathbf S=\frac{\partial\boldsymbol\theta}{\partial\mathbf p}
+\]</div>
+<ul>
+<li><em>Vì sao logarit</em>: tham số luôn dương, và bước nhảy là <strong>tỉ lệ</strong>, nên <span class="arithmatex">\(10^{-3}\)</span> và <span class="arithmatex">\(0.5\)</span> được đối xử như nhau.</li>
+<li><em>Vì sao so góc, không so tốc độ</em>: encoder đo góc. Lấy hiệu để ra tốc độ làm nhiễu tăng, xem <a href="../../bai/do-toc-do/">bài 8.3</a>.</li>
+<li><em>Độ tin cậy</em>: hiệp phương sai <span class="arithmatex">\(\approx\sigma^2(\mathbf S^\top\mathbf S)^{-1}\)</span>. Trị kỳ dị nhỏ của <span class="arithmatex">\(\mathbf S\)</span> chỉ ra hướng không nhận dạng được.</li>
+<li><em>Trễ phải khớp trơn</em>: lệnh bậc thang trễ đi 0.3 ms không đổi gì nếu bước mô phỏng là 1 ms, đạo hàm bằng 0. Hàm <code>held</code> lấy <strong>trung bình</strong> lệnh trong từng bước nên trơn theo <span class="arithmatex">\(L\)</span>.</li>
+</ul>
+<h2 id="ma-gia">27.2.3. Mã giả</h2>
+<div class="arithmatex">\[
+\begin{array}{l}
+\textbf{FitJoint}(\text{logs},\ \mathbf p_0):\\
+\quad \mathbf p\leftarrow\log\mathbf p_0,\ \lambda\leftarrow10^{-2}\\
+\quad \textbf{repeat}\\
+\qquad \mathbf r\leftarrow\boldsymbol\theta_\text{meas}-\texttt{rollout}(\mathbf p),\quad \mathbf S\leftarrow\text{central differences of }\texttt{rollout}\\
+\qquad \Delta\leftarrow(\mathbf S^\top\mathbf S+\lambda\operatorname{diag}\mathbf S^\top\mathbf S)^{-1}\mathbf S^\top\mathbf r\\
+\qquad \textbf{if } \lVert\mathbf r(\mathbf p+\Delta)\rVert&lt;\lVert\mathbf r\rVert:\ \mathbf p\leftarrow\mathbf p+\Delta,\ \lambda\leftarrow\lambda/5\\
+\qquad \textbf{else } \lambda\leftarrow5\lambda\\
+\quad \textbf{return } e^{\mathbf p},\ \sigma^2(\mathbf S^\top\mathbf S)^{-1}
+\end{array}
+\]</div>
+<h2 id="code-chay-duoc">27.2.4. Code chạy được</h2>
+<p>Mô hình bánh và cách ghi log:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span>
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">plant</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">added</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">0.001</span><span class="p">):</span>
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a><span class="w">    </span><span class="sd">"""Lifted wheel on a motor: gear k (N.m per unit duty) + the three joint parameters."""</span>
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    <span class="n">j</span> <span class="o">=</span> <span class="n">WHEEL</span> <span class="o">+</span> <span class="n">added</span>
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>    <span class="k">return</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjModel</span><span class="o">.</span><span class="n">from_xml_string</span><span class="p">(</span><span class="sa">f</span><span class="s2">"""&lt;mujoco&gt;</span>
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a><span class="s2">      &lt;option timestep="</span><span class="si">{</span><span class="n">h</span><span class="si">}</span><span class="s2">" integrator="implicitfast" gravity="0 0 0"/&gt;</span>
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a><span class="s2">      &lt;worldbody&gt;&lt;body&gt;&lt;joint name="w" axis="0 1 0" armature="</span><span class="si">{</span><span class="n">p</span><span class="p">[</span><span class="s1">'armature'</span><span class="p">]</span><span class="si">}</span><span class="s2">" damping="</span><span class="si">{</span><span class="n">p</span><span class="p">[</span><span class="s1">'damping'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a><span class="s2">        frictionloss="</span><span class="si">{</span><span class="n">p</span><span class="p">[</span><span class="s1">'frictionloss'</span><span class="p">]</span><span class="si">}</span><span class="s2">"/&gt;&lt;inertial pos="0 0 0" mass="0.05" diaginertia="</span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">j</span><span class="si">}</span><span class="s2">"/&gt;&lt;/body&gt;&lt;/worldbody&gt;</span>
+</span><span id="__span-1-8"><a href="#__codelineno-1-8" id="__codelineno-1-8" name="__codelineno-1-8"></a><span class="s2">      &lt;actuator&gt;&lt;motor joint="w" gear="</span><span class="si">{</span><span class="n">p</span><span class="p">[</span><span class="s1">'k'</span><span class="p">]</span><span class="si">}</span><span class="s2">"/&gt;&lt;/actuator&gt;&lt;/mujoco&gt;"""</span><span class="p">)</span>
+</span><span id="__span-1-9"><a href="#__codelineno-1-9" id="__codelineno-1-9" name="__codelineno-1-9"></a>
+</span><span id="__span-1-10"><a href="#__codelineno-1-10" id="__codelineno-1-10" name="__codelineno-1-10"></a>
+</span><span id="__span-1-11"><a href="#__codelineno-1-11" id="__codelineno-1-11" name="__codelineno-1-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">held</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">delay</span><span class="p">,</span> <span class="n">h</span><span class="p">):</span>
+</span><span id="__span-1-12"><a href="#__codelineno-1-12" id="__codelineno-1-12" name="__codelineno-1-12"></a><span class="w">    </span><span class="sd">"""The duty sequence (one value per LOOP) as seen by the motor `delay` seconds later, averaged over each step."""</span>
+</span><span id="__span-1-13"><a href="#__codelineno-1-13" id="__codelineno-1-13" name="__codelineno-1-13"></a>    <span class="n">edges</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">duty</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">LOOP</span>
+</span><span id="__span-1-14"><a href="#__codelineno-1-14" id="__codelineno-1-14" name="__codelineno-1-14"></a>    <span class="n">area</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([[</span><span class="mi">0</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">duty</span><span class="p">)</span> <span class="o">*</span> <span class="n">LOOP</span><span class="p">])</span>               <span class="c1"># integral of the command</span>
+</span><span id="__span-1-15"><a href="#__codelineno-1-15" id="__codelineno-1-15" name="__codelineno-1-15"></a>    <span class="n">t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">duty</span><span class="p">)</span> <span class="o">*</span> <span class="n">LOOP</span> <span class="o">/</span> <span class="n">h</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">h</span> <span class="o">-</span> <span class="n">delay</span>
+</span><span id="__span-1-16"><a href="#__codelineno-1-16" id="__codelineno-1-16" name="__codelineno-1-16"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">interp</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">edges</span><span class="p">,</span> <span class="n">area</span><span class="p">))</span> <span class="o">/</span> <span class="n">h</span>                      <span class="c1"># smooth in `delay`: needed for the fit</span>
+</span><span id="__span-1-17"><a href="#__codelineno-1-17" id="__codelineno-1-17" name="__codelineno-1-17"></a>
+</span><span id="__span-1-18"><a href="#__codelineno-1-18" id="__codelineno-1-18" name="__codelineno-1-18"></a>
+</span><span id="__span-1-19"><a href="#__codelineno-1-19" id="__codelineno-1-19" name="__codelineno-1-19"></a><span class="k">def</span><span class="w"> </span><span class="nf">angle</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">duty</span><span class="p">,</span> <span class="n">added</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">0.001</span><span class="p">):</span>
+</span><span id="__span-1-20"><a href="#__codelineno-1-20" id="__codelineno-1-20" name="__codelineno-1-20"></a><span class="w">    </span><span class="sd">"""Wheel angle (rad) at the end of every LOOP."""</span>
+</span><span id="__span-1-21"><a href="#__codelineno-1-21" id="__codelineno-1-21" name="__codelineno-1-21"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">plant</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">added</span><span class="p">,</span> <span class="n">h</span><span class="p">)</span>
+</span><span id="__span-1-22"><a href="#__codelineno-1-22" id="__codelineno-1-22" name="__codelineno-1-22"></a>    <span class="n">d</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjData</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+</span><span id="__span-1-23"><a href="#__codelineno-1-23" id="__codelineno-1-23" name="__codelineno-1-23"></a>    <span class="n">start</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">mujoco</span><span class="o">.</span><span class="n">mj_stateSize</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">mjtState</span><span class="o">.</span><span class="n">mjSTATE_FULLPHYSICS</span><span class="p">))</span>
+</span><span id="__span-1-24"><a href="#__codelineno-1-24" id="__codelineno-1-24" name="__codelineno-1-24"></a>    <span class="n">states</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">rollout</span><span class="o">.</span><span class="n">rollout</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">held</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">p</span><span class="p">[</span><span class="s2">"delay"</span><span class="p">],</span> <span class="n">h</span><span class="p">)[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:,</span> <span class="kc">None</span><span class="p">])</span>
+</span><span id="__span-1-25"><a href="#__codelineno-1-25" id="__codelineno-1-25" name="__codelineno-1-25"></a>    <span class="n">every</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">LOOP</span> <span class="o">/</span> <span class="n">h</span><span class="p">)</span>
+</span><span id="__span-1-26"><a href="#__codelineno-1-26" id="__codelineno-1-26" name="__codelineno-1-26"></a>    <span class="k">return</span> <span class="n">states</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="n">every</span> <span class="o">-</span> <span class="mi">1</span><span class="p">::</span><span class="n">every</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span>                              <span class="c1"># columns: time, qpos, qvel, ...</span>
+</span><span id="__span-1-27"><a href="#__codelineno-1-27" id="__codelineno-1-27" name="__codelineno-1-27"></a>
+</span><span id="__span-1-28"><a href="#__codelineno-1-28" id="__codelineno-1-28" name="__codelineno-1-28"></a>
+</span><span id="__span-1-29"><a href="#__codelineno-1-29" id="__codelineno-1-29" name="__codelineno-1-29"></a><span class="k">def</span><span class="w"> </span><span class="nf">record</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="n">TRUE</span><span class="p">,</span> <span class="n">added</span><span class="o">=</span><span class="mf">0.0</span><span class="p">):</span>
+</span><span id="__span-1-30"><a href="#__codelineno-1-30" id="__codelineno-1-30" name="__codelineno-1-30"></a><span class="w">    </span><span class="sd">"""What the ESP32 would log: whole encoder ticks."""</span>
+</span><span id="__span-1-31"><a href="#__codelineno-1-31" id="__codelineno-1-31" name="__codelineno-1-31"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">floor</span><span class="p">(</span><span class="n">angle</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">duty</span><span class="p">,</span> <span class="n">added</span><span class="p">)</span> <span class="o">/</span> <span class="n">TICK</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Ba thí nghiệm làm tay:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">by_hand</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">levels</span><span class="o">=</span><span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.7</span><span class="p">,</span> <span class="mf">0.9</span><span class="p">),</span> <span class="n">p</span><span class="o">=</span><span class="n">TRUE</span><span class="p">):</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""Three experiments, no optimiser. k comes from a spring scale: k = F * r / duty at stall."""</span>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a>    <span class="n">speed</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a>    <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">levels</span><span class="p">:</span>                                                   <span class="c1"># 1. steady speed at a few duties</span>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a>        <span class="n">ticks</span> <span class="o">=</span> <span class="n">record</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">150</span><span class="p">,</span> <span class="n">u</span><span class="p">),</span> <span class="n">p</span><span class="p">)</span>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a>        <span class="n">speed</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">ticks</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">ticks</span><span class="p">[</span><span class="o">-</span><span class="mi">51</span><span class="p">])</span> <span class="o">*</span> <span class="n">TICK</span> <span class="o">/</span> <span class="p">(</span><span class="mi">50</span> <span class="o">*</span> <span class="n">LOOP</span><span class="p">))</span>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a>    <span class="n">slope</span><span class="p">,</span> <span class="n">offset</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">polyfit</span><span class="p">(</span><span class="n">speed</span><span class="p">,</span> <span class="n">k</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">levels</span><span class="p">),</span> <span class="mi">1</span><span class="p">)</span>         <span class="c1"># k u = b w + f</span>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a>    <span class="n">duty</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="mi">100</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">100</span><span class="p">)])</span>          <span class="c1"># 2. cut the power, watch it coast</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a>    <span class="n">ticks</span> <span class="o">=</span> <span class="n">record</span><span class="p">(</span><span class="n">duty</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span> <span class="o">*</span> <span class="n">TICK</span>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a>    <span class="n">w0</span> <span class="o">=</span> <span class="p">(</span><span class="n">ticks</span><span class="p">[</span><span class="mi">99</span><span class="p">]</span> <span class="o">-</span> <span class="n">ticks</span><span class="p">[</span><span class="mi">89</span><span class="p">])</span> <span class="o">/</span> <span class="p">(</span><span class="mi">10</span> <span class="o">*</span> <span class="n">LOOP</span><span class="p">)</span>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a>    <span class="n">turned</span> <span class="o">=</span> <span class="n">ticks</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">ticks</span><span class="p">[</span><span class="mi">99</span><span class="p">]</span> <span class="o">-</span> <span class="n">w0</span> <span class="o">*</span> <span class="n">p</span><span class="p">[</span><span class="s2">"delay"</span><span class="p">]</span>                   <span class="c1"># angle after the power really went off</span>
+</span><span id="__span-2-12"><a href="#__codelineno-2-12" id="__codelineno-2-12" name="__codelineno-2-12"></a>    <span class="c1"># J dw/dt = -b w - f  integrated until standstill: J w0 = b * turned + f * t_stop, t_stop from the closed form</span>
+</span><span id="__span-2-13"><a href="#__codelineno-2-13" id="__codelineno-2-13" name="__codelineno-2-13"></a>    <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="mf">1e-6</span><span class="p">,</span> <span class="mf">1.0</span>
+</span><span id="__span-2-14"><a href="#__codelineno-2-14" id="__codelineno-2-14" name="__codelineno-2-14"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">60</span><span class="p">):</span>
+</span><span id="__span-2-15"><a href="#__codelineno-2-15" id="__codelineno-2-15" name="__codelineno-2-15"></a>        <span class="n">inertia</span> <span class="o">=</span> <span class="p">(</span><span class="n">lo</span> <span class="o">+</span> <span class="n">hi</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-2-16"><a href="#__codelineno-2-16" id="__codelineno-2-16" name="__codelineno-2-16"></a>        <span class="n">t_stop</span> <span class="o">=</span> <span class="n">inertia</span> <span class="o">/</span> <span class="n">slope</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">slope</span> <span class="o">*</span> <span class="n">w0</span> <span class="o">/</span> <span class="n">offset</span><span class="p">)</span>
+</span><span id="__span-2-17"><a href="#__codelineno-2-17" id="__codelineno-2-17" name="__codelineno-2-17"></a>        <span class="n">lo</span><span class="p">,</span> <span class="n">hi</span> <span class="o">=</span> <span class="p">(</span><span class="n">inertia</span><span class="p">,</span> <span class="n">hi</span><span class="p">)</span> <span class="k">if</span> <span class="n">slope</span> <span class="o">*</span> <span class="n">turned</span> <span class="o">+</span> <span class="n">offset</span> <span class="o">*</span> <span class="n">t_stop</span> <span class="o">&gt;</span> <span class="n">inertia</span> <span class="o">*</span> <span class="n">w0</span> <span class="k">else</span> <span class="p">(</span><span class="n">lo</span><span class="p">,</span> <span class="n">inertia</span><span class="p">)</span>
+</span><span id="__span-2-18"><a href="#__codelineno-2-18" id="__codelineno-2-18" name="__codelineno-2-18"></a>    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">damping</span><span class="o">=</span><span class="n">slope</span><span class="p">,</span> <span class="n">frictionloss</span><span class="o">=</span><span class="n">offset</span><span class="p">,</span> <span class="n">armature</span><span class="o">=</span><span class="n">inertia</span> <span class="o">-</span> <span class="n">WHEEL</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Khớp tự động:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span>
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">sensitivities</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">logs</span><span class="p">,</span> <span class="n">names</span><span class="p">):</span>
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a><span class="w">    </span><span class="sd">"""d(angle)/d(log parameter), stacked over all experiments; rows: samples, columns: parameters."""</span>
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>    <span class="n">columns</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>    <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">names</span><span class="p">:</span>
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>        <span class="n">up</span><span class="p">,</span> <span class="n">down</span> <span class="o">=</span> <span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="o">**</span><span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="n">p</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">s</span><span class="p">)})</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">1e-3</span><span class="p">,</span> <span class="o">-</span><span class="mf">1e-3</span><span class="p">))</span>
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a>        <span class="n">columns</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([(</span><span class="n">angle</span><span class="p">(</span><span class="n">up</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="o">-</span> <span class="n">angle</span><span class="p">(</span><span class="n">down</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">a</span><span class="p">))</span> <span class="o">/</span> <span class="mf">2e-3</span> <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">logs</span><span class="p">]))</span>
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">columns</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>
+</span><span id="__span-3-9"><a href="#__codelineno-3-9" id="__codelineno-3-9" name="__codelineno-3-9"></a>
+</span><span id="__span-3-10"><a href="#__codelineno-3-10" id="__codelineno-3-10" name="__codelineno-3-10"></a><span class="k">def</span><span class="w"> </span><span class="nf">fit</span><span class="p">(</span><span class="n">logs</span><span class="p">,</span> <span class="n">start</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="n">NAMES</span><span class="p">,</span> <span class="n">rounds</span><span class="o">=</span><span class="mi">30</span><span class="p">):</span>
+</span><span id="__span-3-11"><a href="#__codelineno-3-11" id="__codelineno-3-11" name="__codelineno-3-11"></a><span class="w">    </span><span class="sd">"""Levenberg-Marquardt on log parameters. logs: [(duty, ticks, added inertia)]. Returns (p, relative sigma, rms)."""</span>
+</span><span id="__span-3-12"><a href="#__codelineno-3-12" id="__codelineno-3-12" name="__codelineno-3-12"></a>    <span class="n">p</span><span class="p">,</span> <span class="n">lam</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">start</span><span class="p">),</span> <span class="mf">1e-2</span>
+</span><span id="__span-3-13"><a href="#__codelineno-3-13" id="__codelineno-3-13" name="__codelineno-3-13"></a>    <span class="n">measured</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([(</span><span class="n">t</span> <span class="o">+</span> <span class="mf">0.5</span><span class="p">)</span> <span class="o">*</span> <span class="n">TICK</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">logs</span><span class="p">])</span>          <span class="c1"># centre of the tick, not its edge</span>
+</span><span id="__span-3-14"><a href="#__codelineno-3-14" id="__codelineno-3-14" name="__codelineno-3-14"></a>    <span class="n">error</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">q</span><span class="p">:</span> <span class="n">measured</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">concatenate</span><span class="p">([</span><span class="n">angle</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">logs</span><span class="p">])</span>
+</span><span id="__span-3-15"><a href="#__codelineno-3-15" id="__codelineno-3-15" name="__codelineno-3-15"></a>    <span class="n">r</span> <span class="o">=</span> <span class="n">error</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+</span><span id="__span-3-16"><a href="#__codelineno-3-16" id="__codelineno-3-16" name="__codelineno-3-16"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">rounds</span><span class="p">):</span>
+</span><span id="__span-3-17"><a href="#__codelineno-3-17" id="__codelineno-3-17" name="__codelineno-3-17"></a>        <span class="n">s</span> <span class="o">=</span> <span class="n">sensitivities</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">logs</span><span class="p">,</span> <span class="n">names</span><span class="p">)</span>
+</span><span id="__span-3-18"><a href="#__codelineno-3-18" id="__codelineno-3-18" name="__codelineno-3-18"></a>        <span class="n">a</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">s</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">r</span>
+</span><span id="__span-3-19"><a href="#__codelineno-3-19" id="__codelineno-3-19" name="__codelineno-3-19"></a>        <span class="n">step</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">a</span> <span class="o">+</span> <span class="n">lam</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">a</span><span class="p">))</span> <span class="o">+</span> <span class="mf">1e-12</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)),</span> <span class="n">g</span><span class="p">)</span>
+</span><span id="__span-3-20"><a href="#__codelineno-3-20" id="__codelineno-3-20" name="__codelineno-3-20"></a>        <span class="n">trial</span> <span class="o">=</span> <span class="n">p</span> <span class="o">|</span> <span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="n">p</span><span class="p">[</span><span class="n">n</span><span class="p">]</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">step</span><span class="p">)}</span>
+</span><span id="__span-3-21"><a href="#__codelineno-3-21" id="__codelineno-3-21" name="__codelineno-3-21"></a>        <span class="n">new</span> <span class="o">=</span> <span class="n">error</span><span class="p">(</span><span class="n">trial</span><span class="p">)</span>
+</span><span id="__span-3-22"><a href="#__codelineno-3-22" id="__codelineno-3-22" name="__codelineno-3-22"></a>        <span class="k">if</span> <span class="n">new</span> <span class="o">@</span> <span class="n">new</span> <span class="o">&lt;</span> <span class="n">r</span> <span class="o">@</span> <span class="n">r</span><span class="p">:</span>
+</span><span id="__span-3-23"><a href="#__codelineno-3-23" id="__codelineno-3-23" name="__codelineno-3-23"></a>            <span class="n">p</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">lam</span> <span class="o">=</span> <span class="n">trial</span><span class="p">,</span> <span class="n">new</span><span class="p">,</span> <span class="n">lam</span> <span class="o">/</span> <span class="mi">5</span>
+</span><span id="__span-3-24"><a href="#__codelineno-3-24" id="__codelineno-3-24" name="__codelineno-3-24"></a>            <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">step</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="mf">1e-5</span><span class="p">:</span>
+</span><span id="__span-3-25"><a href="#__codelineno-3-25" id="__codelineno-3-25" name="__codelineno-3-25"></a>                <span class="k">break</span>
+</span><span id="__span-3-26"><a href="#__codelineno-3-26" id="__codelineno-3-26" name="__codelineno-3-26"></a>        <span class="k">else</span><span class="p">:</span>
+</span><span id="__span-3-27"><a href="#__codelineno-3-27" id="__codelineno-3-27" name="__codelineno-3-27"></a>            <span class="n">lam</span> <span class="o">*=</span> <span class="mi">5</span>
+</span><span id="__span-3-28"><a href="#__codelineno-3-28" id="__codelineno-3-28" name="__codelineno-3-28"></a>    <span class="n">s</span> <span class="o">=</span> <span class="n">sensitivities</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">logs</span><span class="p">,</span> <span class="n">names</span><span class="p">)</span>
+</span><span id="__span-3-29"><a href="#__codelineno-3-29" id="__codelineno-3-29" name="__codelineno-3-29"></a>    <span class="n">noise</span> <span class="o">=</span> <span class="n">r</span> <span class="o">@</span> <span class="n">r</span> <span class="o">/</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">))</span>
+</span><span id="__span-3-30"><a href="#__codelineno-3-30" id="__codelineno-3-30" name="__codelineno-3-30"></a>    <span class="k">return</span> <span class="n">p</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">noise</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">pinv</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">s</span><span class="p">))))),</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">r</span><span class="o">**</span><span class="mi">2</span><span class="p">))</span>
+</span></code></pre></div>
+<p><strong>Làm trên robot thật.</strong> Firmware repo A in <code>duty</code> và <code>tick</code> mỗi giây một lần (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/main.cpp:73-85</code>), quá thưa. Cần ghi vào RAM mỗi chu kỳ 20 ms rồi in ra sau khi thử xong: 210 mẫu × 8 byte cho 4.2 s. <code>[Đề xuất mới - chưa có trong repo gốc]</code></p>
+<p><code>mujoco.sysid</code> (<code>pip install "mujoco[sysid]"</code>, từ 3.5) làm cùng việc này cho mô hình nhiều khớp: Gauss–Newton, sai phân hữu hạn, <code>rollout</code> song song, có khớp cả quán tính 10 tham số. Viết tay một lần để hiểu, sau đó dùng thư viện.</p>
+<h2 id="phan-tich">27.2.5. Phân tích</h2>
+<ul>
+<li><strong>Độ phức tạp</strong>: mỗi vòng <span class="arithmatex">\(2n_p+1\)</span> lần mô phỏng cho mỗi log. 5 tham số, 2 log, 4.2 s dữ liệu: khoảng 4 s cho cả quá trình trên một nhân CPU.</li>
+<li><strong>Tham số chỉnh</strong>: lệnh kích thích. Phải có nhiều mức duty (tách <span class="arithmatex">\(b\)</span> khỏi <span class="arithmatex">\(f\)</span>), có đoạn tắt điện (thấy <span class="arithmatex">\(f\)</span>), có đảo chiều, có nhảy bậc (thấy <span class="arithmatex">\(J\)</span> và <span class="arithmatex">\(L\)</span>).</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Duty chỉ một mức</strong>: <span class="arithmatex">\(b\)</span> và <span class="arithmatex">\(f\)</span> dính nhau.</li>
+<li><strong>Ma sát tĩnh lớn hơn ma sát động</strong> (stiction, hiệu ứng Stribeck): MuJoCo chỉ có một <code>frictionloss</code>. Hộp số giun rẻ tiền lệch rõ ở duty thấp. Khớp trong vùng tốc độ bạn thật sự dùng.</li>
+<li><strong>Khe hở bánh răng</strong> (backlash): góc động cơ khác góc bánh. Triệu chứng là phần dư nhảy bậc mỗi lần đảo chiều.</li>
+<li><strong>Pin tụt trong lúc đo</strong>: <span class="arithmatex">\(k\)</span> trôi. Ghi điện áp, chia duty cho nó.</li>
+</ul>
+</li>
+</ul>
+<h2 id="vi-du-tinh-so">27.2.6. Ví dụ tính số</h2>
+<p>Robot giấu tham số: <span class="arithmatex">\(k=0.45\)</span>, <span class="arithmatex">\(b=0.021\)</span>, <span class="arithmatex">\(f=0.055\)</span>, <span class="arithmatex">\(I_a=0.0021\)</span>, <span class="arithmatex">\(L=34\)</span> ms.</p>
+<p><strong>a) Làm tay.</strong> <span class="arithmatex">\(k=0.45\)</span> biết từ cân lò xo.</p>
+<p><em>Bước 1</em>, bốn mức duty, tốc độ ổn định:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(u\)</span></th>
+<th>0.3</th>
+<th>0.5</th>
+<th>0.7</th>
+<th>0.9</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(ku\)</span> (N·m)</td>
+<td>0.135</td>
+<td>0.225</td>
+<td>0.315</td>
+<td>0.405</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\omega_{ss}\)</span> (rad/s)</td>
+<td>3.809</td>
+<td>8.097</td>
+<td>12.386</td>
+<td>16.666</td>
+</tr>
+</tbody>
+</table>
+<p>Độ dốc <span class="arithmatex">\(b=\frac{0.405-0.135}{16.666-3.809}=0.0210\)</span>. Cắt trục: <span class="arithmatex">\(f=0.135-0.0210\cdot3.809=0.0550\)</span>.</p>
+<p><em>Bước 2</em>, duty 1 rồi tắt: <span class="arithmatex">\(\omega_0=18.81\)</span> rad/s, encoder đếm thêm 257 xung, tức 2.018 rad. Trừ phần quay trong lúc lệnh tắt còn đang trễ: <span class="arithmatex">\(18.81\cdot0.034=0.640\)</span>, còn <span class="arithmatex">\(\Delta\theta=1.379\)</span> rad.</p>
+<p><em>Bước 3</em>, giải <span class="arithmatex">\(J\omega_0=b\Delta\theta+f\,t_\text{stop}(J)\)</span>. Thử <span class="arithmatex">\(J=2.176\cdot10^{-3}\)</span>:</p>
+<ul>
+<li><span class="arithmatex">\(t_\text{stop}=\frac{2.176\cdot10^{-3}}{0.021}\ln\left(1+\frac{0.021\cdot18.81}{0.055}\right)=0.1036\cdot2.102=0.2178\)</span> s</li>
+<li>vế phải <span class="arithmatex">\(0.021\cdot1.379+0.055\cdot0.2178=0.04094\)</span>, vế trái <span class="arithmatex">\(2.176\cdot10^{-3}\cdot18.81=0.04093\)</span>. Khớp.</li>
+</ul>
+<p><span class="arithmatex">\(I_a=2.176\cdot10^{-3}-7.6\cdot10^{-5}=2.10\cdot10^{-3}\)</span> kg·m². Đúng giá trị giấu.</p>
+<p><code>armature</code> lớn gấp <strong>28 lần</strong> quán tính bánh ghi trong URDF. Bỏ nó đi thì bánh mô phỏng tăng tốc nhanh gấp 29 lần bánh thật.</p>
+<p><strong>b) Không biết <span class="arithmatex">\(k\)</span>.</strong> Trị kỳ dị nhỏ nhất của <span class="arithmatex">\(\mathbf S\)</span> (đã chuẩn hóa cột): một log ra <strong>0.0000</strong>, hướng yếu nhất gồm <span class="arithmatex">\(k\)</span>, <span class="arithmatex">\(b\)</span>, <span class="arithmatex">\(f\)</span>, <span class="arithmatex">\(I_a\)</span> cùng chiều, đúng như mệnh đề. Thêm log thứ hai với đĩa <span class="arithmatex">\(\Delta J=0.002\)</span> kg·m²: 0.0185.</p>
+<p><strong>c) Khớp tự động</strong> từ điểm xuất phát sai 2–3 lần, hai log 4.2 s:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Xuất phát</th>
+<th>Tìm được</th>
+<th>Thật</th>
+<th>Sai</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(k\)</span></td>
+<td>0.8</td>
+<td>0.45016</td>
+<td>0.45</td>
+<td><span class="arithmatex">\(+0.0\,\%\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(b\)</span></td>
+<td>0.01</td>
+<td>0.02101</td>
+<td>0.021</td>
+<td><span class="arithmatex">\(+0.0\,\%\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(f\)</span></td>
+<td>0.02</td>
+<td>0.05503</td>
+<td>0.055</td>
+<td><span class="arithmatex">\(+0.0\,\%\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(I_a\)</span></td>
+<td>0.006</td>
+<td>0.00210</td>
+<td>0.0021</td>
+<td><span class="arithmatex">\(+0.2\,\%\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(L\)</span></td>
+<td>10 ms</td>
+<td>33.8 ms</td>
+<td>34 ms</td>
+<td><span class="arithmatex">\(-0.5\,\%\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Phần dư RMS 0.28 xung, sát giới hạn lý thuyết <span class="arithmatex">\(\frac1{\sqrt{12}}=0.289\)</span> xung của encoder: không còn gì để khớp thêm. Trên một log lạ: bộ số ban đầu sai 915 xung, bộ số đã khớp sai <strong>0.31 xung</strong>.</p>
+<p>Sai số thật của <span class="arithmatex">\(I_a\)</span> gấp 3 lần độ lệch chuẩn mà công thức báo (0.06 %). Công thức giả định nhiễu các mẫu độc lập, còn nhiễu lượng tử thì không. Nhân đôi, nhân ba con số đó khi dùng.</p>
+<h2 id="tu-kiem-tra">27.2.7. Tự kiểm tra</h2>
+<details>
+<summary>Tay repo C dùng servo PWM, không có encoder ngoài. Khớp <code>armature</code> cho khớp vai thế nào?</summary>
+<p>Cần nguồn đo góc độc lập: quay video chậm có thước góc, hoặc gắn IMU lên khâu rồi so <span class="arithmatex">\(\dot q\)</span>. Firmware giới hạn tốc độ lệnh theo <code>max_speed_dps</code> cho từng servo, nên trong mô hình phải có bộ giới hạn tốc độ <strong>trước</strong> servo <code>position</code>, nếu không sẽ gán nhầm sự chậm chạp đó cho <code>armature</code>.</p>
+</details>
+<details>
+<summary>Khớp ra <code>frictionloss</code> 0.055 và <code>damping</code> 0.021. Bánh có tự quay được ở duty 0.1 không?</summary>
+<p><span class="arithmatex">\(ku=0.045&lt;0.055\)</span> N·m: không. Ngưỡng là <span class="arithmatex">\(u_0=\frac fk=0.122\)</span>. Đây chính là <code>min_duty</code> của feedforward ở <a href="../../bai/nhan-dang-dong-co/#identify">mục 8.2.2</a>, nhưng đo lúc không tải.</p>
+</details>
+

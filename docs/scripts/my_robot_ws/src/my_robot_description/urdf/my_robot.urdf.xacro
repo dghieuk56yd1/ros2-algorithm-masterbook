@@ -1,0 +1,119 @@
+<?xml version="1.0"?>
+<robot name="my_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <!-- drive:=plugin   Gazebo drives the wheels by itself
+       drive:=control  ros2_control drives them in Gazebo, as on a real robot
+       drive:=serial   the real robot: ros2_control talks to the board at port:=...
+       drive:=none     no simulator, only the body -->
+  <!-- -8<- [start:properties] -->
+  <xacro:arg name="drive" default="none"/>
+  <xacro:arg name="controllers" default=""/>
+  <xacro:arg name="prefix" default=""/>   <!-- "amr1/" when several robots share one world -->
+  <xacro:arg name="port" default="/dev/esp32_base"/>
+
+  <xacro:property name="wheel_radius" value="0.055"/>
+  <xacro:property name="wheel_separation" value="0.223"/>
+  <xacro:property name="wheel_width" value="0.026"/>
+  <xacro:property name="body_x" value="0.28"/>
+  <xacro:property name="body_y" value="0.18"/>
+  <xacro:property name="body_z" value="0.08"/>
+  <xacro:property name="body_mass" value="1.6"/>
+  <xacro:property name="lidar_x" value="0.128"/>
+  <xacro:property name="lidar_height" value="0.1475"/>   <!-- above the floor -->
+  <!-- -8<- [end:properties] -->
+
+  <xacro:include filename="inertia.xacro"/>
+
+  <material name="blue"><color rgba="0.16 0.35 0.70 1"/></material>
+  <material name="black"><color rgba="0.1 0.1 0.1 1"/></material>
+  <material name="grey"><color rgba="0.6 0.6 0.6 1"/></material>
+
+  <!-- body -->
+  <link name="base_footprint"/>
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${wheel_radius}"/>
+  </joint>
+  <!-- -8<- [start:body] -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0.02 0 0.03"/>
+      <geometry><box size="${body_x} ${body_y} ${body_z}"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <collision>
+      <origin xyz="0.02 0 0.03"/>
+      <geometry><box size="${body_x} ${body_y} ${body_z}"/></geometry>
+    </collision>
+    <xacro:box_inertial m="${body_mass}" x="${body_x}" y="${body_y}" z="${body_z}">
+      <origin xyz="0.02 0 0.03"/>
+    </xacro:box_inertial>
+  </link>
+  <!-- -8<- [end:body] -->
+
+  <!-- -8<- [start:wheel] -->
+  <xacro:macro name="wheel" params="side sign">
+    <link name="${side}_wheel">
+      <visual>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>   <!-- a ball touches the floor in the middle of the wheel; a cylinder may touch it at an edge -->
+        <geometry><sphere radius="${wheel_radius}"/></geometry>
+      </collision>
+      <xacro:wheel_inertial m="0.12" r="${wheel_radius}" w="${wheel_width}"/>
+    </link>
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${side}_wheel"/>
+      <origin xyz="0 ${sign*wheel_separation/2} 0"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:wheel side="left" sign="1"/>
+  <xacro:wheel side="right" sign="-1"/>
+  <!-- -8<- [end:wheel] -->
+
+  <!-- -8<- [start:caster] -->
+  <xacro:property name="caster_radius" value="0.02"/>
+  <link name="caster">
+    <visual><geometry><sphere radius="${caster_radius}"/></geometry><material name="grey"/></visual>
+    <collision><geometry><sphere radius="${caster_radius}"/></geometry></collision>
+    <xacro:box_inertial m="0.03" x="0.032" y="0.032" z="0.032"><origin xyz="0 0 0"/></xacro:box_inertial>
+  </link>
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="caster"/>
+    <origin xyz="0.12 0 ${caster_radius - wheel_radius}"/>
+  </joint>
+  <gazebo reference="caster">
+    <mu1>0.01</mu1><mu2>0.01</mu2>   <!-- the ball slides instead of rolling, so it must be slippery -->
+  </gazebo>
+  <!-- -8<- [end:caster] -->
+
+  <!-- sensors -->
+  <link name="laser_frame">
+    <visual><geometry><cylinder radius="0.035" length="0.035"/></geometry><material name="black"/></visual>
+    <xacro:box_inertial m="0.15" x="0.06" y="0.06" z="0.035"><origin xyz="0 0 0"/></xacro:box_inertial>
+  </link>
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="laser_frame"/>
+    <origin xyz="${lidar_x} 0 ${lidar_height - wheel_radius}"/>
+  </joint>
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 0.03"/>
+  </joint>
+
+  <xacro:if value="${'$(arg drive)' in ('plugin', 'control')}">
+    <xacro:include filename="gazebo.xacro"/>
+  </xacro:if>
+  <xacro:if value="${'$(arg drive)' == 'serial'}">
+    <xacro:include filename="hardware.xacro"/>
+  </xacro:if>
+</robot>

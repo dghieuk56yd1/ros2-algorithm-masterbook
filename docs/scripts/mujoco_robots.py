@@ -16,7 +16,7 @@ G, S = mujoco.mjtGeom, mujoco.mjtSensor
 
 # --8<-- [start:common]
 def scene(spec):
-    """Solver settings of section 02.8, geom groups for lidar and camera, light and floor."""
+    """Solver settings of section 25.7.2, geom groups for lidar and camera, light and floor."""
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone, spec.option.impratio = mujoco.mjtCone.mjCONE_ELLIPTIC, 10
     spec.option.timestep = 0.002

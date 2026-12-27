@@ -1,0 +1,299 @@
+<h1>19.7. Động lực học: Euler-Lagrange và RNEA</h1>
+<h2 id="tai-sao-can">19.7.1. Tại sao cần</h2>
+<p>Động học không biết khối lượng. Nó không trả lời được vì sao vai võng 2°, servo có nâng nổi chai nước không, hay cần bù mô-men bao nhiêu để tay không giật. Những câu đó cần quan hệ giữa mô-men và gia tốc.</p>
+<h2 id="hinh-dung">19.7.2. Hình dung</h2>
+<div class="arithmatex">\[
+\boxed{\underbrace{\mathbf M(\mathbf q)\ddot{\mathbf q}}_{\text{đẩy cho nhanh lên}}+\underbrace{\mathbf C(\mathbf q,\dot{\mathbf q})\dot{\mathbf q}}_{\text{lực do đang quay}}+\underbrace{\mathbf g(\mathbf q)}_{\text{giữ cho khỏi rơi}}=\boldsymbol\tau}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(\mathbf M\)</span> (kg·m²): "độ ì" nhìn từ khớp. Tay duỗi thì ì hơn tay co. Phần tử chéo <span class="arithmatex">\(M_{ij}\)</span>: khớp <span class="arithmatex">\(j\)</span> tăng tốc làm khớp <span class="arithmatex">\(i\)</span> phải gồng.</li>
+<li><span class="arithmatex">\(\mathbf C\dot{\mathbf q}\)</span> (N·m): lực ly tâm (<span class="arithmatex">\(\dot q_i^2\)</span>) và Coriolis (<span class="arithmatex">\(\dot q_i\dot q_j\)</span>). Đứng yên thì bằng 0.</li>
+<li><span class="arithmatex">\(\mathbf g\)</span> (N·m): mô-men giữ trọng lượng. Có cả khi đứng yên.</li>
+</ul>
+<pre class="mermaid"><code>flowchart LR
+    subgraph F["Lượt đi: gốc → ngọn"]
+        direction LR
+        A0["ω, α, a của đế"] --&gt; A1["link 1"] --&gt; A2["link 2"] --&gt; A3["link n"]
+    end
+    subgraph B["Lượt về: ngọn → gốc"]
+        direction LR
+        B3["lực, mô-men&lt;br/&gt;link n"] --&gt; B2["link 2"] --&gt; B1["link 1"]
+    end
+    A3 --&gt; B3
+    B1 --&gt; T["τ_i = trục khớp · mô-men"]</code></pre>
+<h2 id="giai-phau">19.7.3. Giải phẫu</h2>
+<p><strong>Euler-Lagrange tổng quát.</strong> Link <span class="arithmatex">\(i\)</span> có khối lượng <span class="arithmatex">\(m_i\)</span> (kg), quán tính quanh trọng tâm <span class="arithmatex">\(\mathbf I_i\)</span> (kg·m²). Vận tốc trọng tâm và vận tốc góc đều tuyến tính theo <span class="arithmatex">\(\dot{\mathbf q}\)</span>: <span class="arithmatex">\(\mathbf v_{ci}=\mathbf J_{vi}\dot{\mathbf q}\)</span>, <span class="arithmatex">\(\boldsymbol\omega_i=\mathbf J_{\omega i}\dot{\mathbf q}\)</span>. Động năng:</p>
+<div class="arithmatex">\[
+K=\sum_i\tfrac12m_i\|\mathbf v_{ci}\|^2+\tfrac12\boldsymbol\omega_i^\top\mathbf I_i\boldsymbol\omega_i
+=\tfrac12\dot{\mathbf q}^\top\underbrace{\Big[\sum_im_i\mathbf J_{vi}^\top\mathbf J_{vi}+\mathbf J_{\omega i}^\top\mathbf I_i\mathbf J_{\omega i}\Big]}_{\mathbf M(\mathbf q)}\dot{\mathbf q}
+\]</div>
+<p><span class="arithmatex">\(\mathbf M\)</span> đối xứng, và xác định dương vì động năng luôn dương khi có chuyển động. Thế năng <span class="arithmatex">\(P(\mathbf q)=\sum_im_ig_0z_{ci}\)</span>, <span class="arithmatex">\(g_0=9.81\)</span> m/s². Với <span class="arithmatex">\(\mathcal L=K-P\)</span>, phương trình <span class="arithmatex">\(\frac{d}{dt}\frac{\partial\mathcal L}{\partial\dot{\mathbf q}}-\frac{\partial\mathcal L}{\partial\mathbf q}=\boldsymbol\tau\)</span> cho:</p>
+<ol>
+<li><span class="arithmatex">\(\frac{\partial\mathcal L}{\partial\dot{\mathbf q}}=\mathbf M\dot{\mathbf q}\)</span>, đạo hàm theo thời gian là <span class="arithmatex">\(\mathbf M\ddot{\mathbf q}+\dot{\mathbf M}\dot{\mathbf q}\)</span>.</li>
+<li><span class="arithmatex">\(\frac{\partial\mathcal L}{\partial\mathbf q}=\frac12\frac{\partial(\dot{\mathbf q}^\top\mathbf M\dot{\mathbf q})}{\partial\mathbf q}-\frac{\partial P}{\partial\mathbf q}\)</span>.</li>
+<li>Gom lại: <span class="arithmatex">\(\mathbf g=\frac{\partial P}{\partial\mathbf q}\)</span> và <span class="arithmatex">\(\mathbf C\dot{\mathbf q}=\dot{\mathbf M}\dot{\mathbf q}-\frac12\frac{\partial(\dot{\mathbf q}^\top\mathbf M\dot{\mathbf q})}{\partial\mathbf q}\)</span>.</li>
+</ol>
+<p>Vậy <span class="arithmatex">\(\mathbf C\)</span> xuất hiện chỉ vì <span class="arithmatex">\(\mathbf M\)</span> <strong>thay đổi theo tư thế</strong>. Nhiều ma trận <span class="arithmatex">\(\mathbf C\)</span> cho cùng <span class="arithmatex">\(\mathbf C\dot{\mathbf q}\)</span>; cách chọn chuẩn là ký hiệu Christoffel:</p>
+<div class="arithmatex">\[
+C_{ij}=\sum_k\frac12\Big(\frac{\partial M_{ij}}{\partial q_k}+\frac{\partial M_{ik}}{\partial q_j}-\frac{\partial M_{jk}}{\partial q_i}\Big)\dot q_k
+\]</div>
+<p><strong>Mệnh đề 2.</strong> Với cách chọn này, <span class="arithmatex">\(\mathbf N=\dot{\mathbf M}-2\mathbf C\)</span> phản đối xứng, và <span class="arithmatex">\(\frac{d}{dt}(K+P)=\dot{\mathbf q}^\top\boldsymbol\tau\)</span>.
+<em>Chứng minh.</em> Thay <span class="arithmatex">\(\dot M_{ij}=\sum_k\frac{\partial M_{ij}}{\partial q_k}\dot q_k\)</span> và công thức Christoffel, hai số hạng <span class="arithmatex">\(\frac{\partial M_{ij}}{\partial q_k}\)</span> triệt tiêu:</p>
+<div class="arithmatex">\[
+N_{ij}=\sum_k\Big(\frac{\partial M_{jk}}{\partial q_i}-\frac{\partial M_{ik}}{\partial q_j}\Big)\dot q_k
+\]</div>
+<p>Đổi chỗ <span class="arithmatex">\(i\)</span> và <span class="arithmatex">\(j\)</span> thì đổi dấu, nên <span class="arithmatex">\(\mathbf N^\top=-\mathbf N\)</span> và <span class="arithmatex">\(\dot{\mathbf q}^\top\mathbf N\dot{\mathbf q}=0\)</span>. Đạo hàm động năng rồi thay <span class="arithmatex">\(\mathbf M\ddot{\mathbf q}=\boldsymbol\tau-\mathbf C\dot{\mathbf q}-\mathbf g\)</span>:</p>
+<div class="arithmatex">\[
+\dot K=\dot{\mathbf q}^\top\mathbf M\ddot{\mathbf q}+\tfrac12\dot{\mathbf q}^\top\dot{\mathbf M}\dot{\mathbf q}
+=\dot{\mathbf q}^\top(\boldsymbol\tau-\mathbf g)+\tfrac12\dot{\mathbf q}^\top\mathbf N\dot{\mathbf q}
+=\dot{\mathbf q}^\top\boldsymbol\tau-\dot P
+\]</div>
+<p>∎ Năng lượng chỉ đổi do mô-men đưa vào; <span class="arithmatex">\(\mathbf C\)</span> không sinh công. Tính chất này (<em>passivity</em>) là nền của chứng minh ổn định cho PD cộng bù trọng lực và Computed Torque ở <a href="../../bai/lqr-mpc/">bài 22.3</a>. Test tích phân tay 2 khớp thả tự do và thấy năng lượng giữ nguyên.</p>
+<p><strong>Tuyến tính theo khối lượng.</strong> <span class="arithmatex">\(\boldsymbol\tau\)</span> phi tuyến theo <span class="arithmatex">\(\mathbf q\)</span> nhưng <strong>tuyến tính</strong> theo khối lượng, tích khối lượng với trọng tâm, và quán tính, vì cả <span class="arithmatex">\(K\)</span> lẫn <span class="arithmatex">\(P\)</span> đều vậy. Gom các ẩn vào <span class="arithmatex">\(\boldsymbol\pi\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\boldsymbol\tau=\mathbf Y(\mathbf q,\dot{\mathbf q},\ddot{\mathbf q})\,\boldsymbol\pi},\qquad
+\hat{\boldsymbol\pi}=\arg\min_{\boldsymbol\pi}\sum_t\|\mathbf Y_t\boldsymbol\pi-\boldsymbol\tau_t\|^2
+\]</div>
+<p><span class="arithmatex">\(\mathbf Y\)</span> gọi là <em>regressor</em>, chỉ chứa đại lượng đo được. Đo mô-men dọc một quỹ đạo rồi giải bình phương tối thiểu là ra khối lượng, không cần tháo tay ra cân. Điều kiện: <span class="arithmatex">\(\sum\mathbf Y_t^\top\mathbf Y_t\)</span> phải khả nghịch, tức quỹ đạo phải <strong>kích thích đủ</strong> mọi tham số.</p>
+<p><strong>Tay 2 bậc tự do trong mặt phẳng đứng.</strong> <span class="arithmatex">\(q_1\)</span> đo từ phương ngang, <span class="arithmatex">\(q_2\)</span> là góc của link 2 so với link 1. <span class="arithmatex">\(l_1\)</span>: chiều dài link 1; <span class="arithmatex">\(c_1,c_2\)</span>: khoảng cách từ khớp đến trọng tâm; <span class="arithmatex">\(I_1,I_2\)</span>: quán tính quanh trọng tâm.</p>
+<p><em>Vận tốc trọng tâm.</em> <span class="arithmatex">\(\|\mathbf v_{c1}\|^2=c_1^2\dot q_1^2\)</span>. Link 2 cộng hai chuyển động lệch nhau góc <span class="arithmatex">\(q_2\)</span>, nên theo định lý cosin:</p>
+<div class="arithmatex">\[
+\|\mathbf v_{c2}\|^2=l_1^2\dot q_1^2+c_2^2(\dot q_1+\dot q_2)^2+2l_1c_2\cos q_2\,\dot q_1(\dot q_1+\dot q_2)
+\]</div>
+<p><em>Đọc <span class="arithmatex">\(\mathbf M\)</span> ra từ động năng.</em> Đặt <span class="arithmatex">\(k=m_2l_1c_2\cos q_2\)</span>. Hệ số của <span class="arithmatex">\(\frac12\dot q_1^2\)</span>, <span class="arithmatex">\(\dot q_1\dot q_2\)</span>, <span class="arithmatex">\(\frac12\dot q_2^2\)</span> lần lượt là:</p>
+<div class="arithmatex">\[
+\begin{aligned}
+M_{11}&amp;=I_1+I_2+m_1c_1^2+m_2(l_1^2+c_2^2)+2k\\
+M_{12}&amp;=M_{21}=I_2+m_2c_2^2+k\\
+M_{22}&amp;=I_2+m_2c_2^2
+\end{aligned}
+\]</div>
+<p><em>Christoffel.</em> Đặt <span class="arithmatex">\(h=m_2l_1c_2\sin q_2\)</span>. Chỉ có <span class="arithmatex">\(\frac{\partial M_{11}}{\partial q_2}=-2h\)</span> và <span class="arithmatex">\(\frac{\partial M_{12}}{\partial q_2}=-h\)</span> khác 0:</p>
+<div class="arithmatex">\[
+\mathbf C=\begin{bmatrix}-h\dot q_2&amp;-h(\dot q_1+\dot q_2)\\ h\dot q_1&amp;0\end{bmatrix},\qquad
+\mathbf C\dot{\mathbf q}=\begin{bmatrix}-h(2\dot q_1\dot q_2+\dot q_2^2)\\ h\dot q_1^2\end{bmatrix}
+\]</div>
+<p><span class="arithmatex">\(2\dot q_1\dot q_2\)</span> là Coriolis, các số hạng bình phương là ly tâm.</p>
+<p><em>Trọng lực.</em> <span class="arithmatex">\(P=m_1g_0c_1\sin q_1+m_2g_0\big(l_1\sin q_1+c_2\sin(q_1+q_2)\big)\)</span>, đạo hàm:</p>
+<div class="arithmatex">\[
+\mathbf g=\begin{bmatrix}(m_1c_1+m_2l_1)g_0\cos q_1+m_2c_2g_0\cos(q_1+q_2)\\ m_2c_2g_0\cos(q_1+q_2)\end{bmatrix}
+\]</div>
+<p><em>Tham số gộp.</em> Bảy số <span class="arithmatex">\(m_1,m_2,c_1,c_2,l_1,I_1,I_2\)</span> chỉ xuất hiện qua năm tổ hợp:</p>
+<div class="arithmatex">\[
+\boldsymbol\pi=\big(I_1+m_1c_1^2+m_2l_1^2,\ \ I_2+m_2c_2^2,\ \ m_2l_1c_2,\ \ m_1c_1+m_2l_1,\ \ m_2c_2\big)
+\]</div>
+<p>Thay vào ba kết quả trên: <span class="arithmatex">\(M_{11}=\pi_1+\pi_2+2\pi_3\cos q_2\)</span>, <span class="arithmatex">\(M_{12}=\pi_2+\pi_3\cos q_2\)</span>, <span class="arithmatex">\(M_{22}=\pi_2\)</span>, <span class="arithmatex">\(h=\pi_3\sin q_2\)</span>, <span class="arithmatex">\(g_2=\pi_5g_0\cos(q_1+q_2)\)</span>. Không phép đo mô-men nào tách riêng được <span class="arithmatex">\(I_1\)</span> khỏi <span class="arithmatex">\(m_1c_1^2\)</span>, và cũng không cần tách.</p>
+<p><strong>RNEA.</strong> Viết Lagrange cho 5 đến 7 khớp dài hàng trang. Newton-Euler đi thẳng từ định luật Newton cho <strong>từng link</strong>, truyền kết quả sang link kế. Mọi vector của link <span class="arithmatex">\(i\)</span> viết trong frame của chính nó; <span class="arithmatex">\(\mathbf R_i\)</span> là hướng của link <span class="arithmatex">\(i\)</span> trong link cha, <span class="arithmatex">\(\mathbf o_i\)</span> là gốc khớp trong link cha, <span class="arithmatex">\(\mathbf a_i\)</span> là trục khớp, <span class="arithmatex">\(\mathbf c_i\)</span> là trọng tâm.</p>
+<p><em>Lượt đi</em> (vận tốc và gia tốc, từ đế ra kẹp), với <span class="arithmatex">\(\bar{\boldsymbol\omega}=\mathbf R_i^\top\boldsymbol\omega_{i-1}\)</span>:</p>
+<div class="arithmatex">\[
+\begin{aligned}
+\boldsymbol\omega_i&amp;=\bar{\boldsymbol\omega}+\mathbf a_i\dot q_i\\
+\boldsymbol\alpha_i&amp;=\mathbf R_i^\top\boldsymbol\alpha_{i-1}+\bar{\boldsymbol\omega}\times\mathbf a_i\dot q_i+\mathbf a_i\ddot q_i\\
+\dot{\mathbf v}_i&amp;=\mathbf R_i^\top\big(\dot{\mathbf v}_{i-1}+\boldsymbol\alpha_{i-1}\times\mathbf o_i+\boldsymbol\omega_{i-1}\times(\boldsymbol\omega_{i-1}\times\mathbf o_i)\big)\\
+\dot{\mathbf v}_{ci}&amp;=\dot{\mathbf v}_i+\boldsymbol\alpha_i\times\mathbf c_i+\boldsymbol\omega_i\times(\boldsymbol\omega_i\times\mathbf c_i)
+\end{aligned}
+\]</div>
+<p><em>Newton và Euler cho link <span class="arithmatex">\(i\)</span></em>: <span class="arithmatex">\(\mathbf F_i=m_i\dot{\mathbf v}_{ci}\)</span>, <span class="arithmatex">\(\ \mathbf N_i=\mathbf I_i\boldsymbol\alpha_i+\boldsymbol\omega_i\times\mathbf I_i\boldsymbol\omega_i\)</span>.</p>
+<p><em>Lượt về</em> (lực và mô-men, từ kẹp về đế). Khớp <span class="arithmatex">\(i\)</span> phải gánh link <span class="arithmatex">\(i\)</span> và mọi thứ phía sau:</p>
+<div class="arithmatex">\[
+\begin{aligned}
+\mathbf f_i&amp;=\mathbf F_i+\mathbf R_{i+1}\mathbf f_{i+1}\\
+\mathbf n_i&amp;=\mathbf N_i+\mathbf c_i\times\mathbf F_i+\mathbf R_{i+1}\mathbf n_{i+1}+\mathbf o_{i+1}\times\mathbf R_{i+1}\mathbf f_{i+1}\\
+\tau_i&amp;=\mathbf a_i\cdot\mathbf n_i
+\end{aligned}
+\]</div>
+<p><strong>Mẹo trọng lực</strong>: đặt gia tốc của đế <span class="arithmatex">\(\dot{\mathbf v}_0=(0,0,+9.81)\)</span>. Đứng trong thang máy tăng tốc lên không phân biệt được với trọng lực, nên mọi link tự nhận đúng phần của mình.</p>
+<h2 id="ma-gia-va-code">19.7.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-14-1"><a href="#__codelineno-14-1" id="__codelineno-14-1" name="__codelineno-14-1"></a>function RNEA(q, qd, qdd):
+</span><span id="__span-14-2"><a href="#__codelineno-14-2" id="__codelineno-14-2" name="__codelineno-14-2"></a>    w, al &lt;- 0;  a &lt;- -gravity
+</span><span id="__span-14-3"><a href="#__codelineno-14-3" id="__codelineno-14-3" name="__codelineno-14-3"></a>    for i = 1..n:   propagate w, al, a;  F_i &lt;- m_i * a_ci;  N_i &lt;- I_i al + w x I_i w
+</span><span id="__span-14-4"><a href="#__codelineno-14-4" id="__codelineno-14-4" name="__codelineno-14-4"></a>    f, n &lt;- external force and moment at the tool
+</span><span id="__span-14-5"><a href="#__codelineno-14-5" id="__codelineno-14-5" name="__codelineno-14-5"></a>    for i = n..1:   f &lt;- F_i + R f;  n &lt;- N_i + c_i x F_i + R n + o x R f;  tau_i &lt;- axis_i . n
+</span><span id="__span-14-6"><a href="#__codelineno-14-6" id="__codelineno-14-6" name="__codelineno-14-6"></a>g(q)      = RNEA(q, 0, 0)
+</span><span id="__span-14-7"><a href="#__codelineno-14-7" id="__codelineno-14-7" name="__codelineno-14-7"></a>C(q,qd)qd = RNEA(q, qd, 0) - g(q)
+</span><span id="__span-14-8"><a href="#__codelineno-14-8" id="__codelineno-14-8" name="__codelineno-14-8"></a>M(q) e_j  = RNEA(q, 0, e_j) with gravity off
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="3:3"><input checked="checked" id="__tabbed_3_1" name="__tabbed_3" type="radio"/><input id="__tabbed_3_2" name="__tabbed_3" type="radio"/><input id="__tabbed_3_3" name="__tabbed_3" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_3_1">RNEA và M(q)</label><label for="__tabbed_3_2">Tay 2R dạng đóng</label><label for="__tabbed_3_3">Regressor tay 2R</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/manipulator_dls_ik.py</span>
+<pre><span></span><code><span id="__span-15-1"><a href="#__codelineno-15-1" id="__codelineno-15-1" name="__codelineno-15-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">rnea</span><span class="p">(</span><span class="n">chain</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="n">qdd</span><span class="p">,</span> <span class="n">gravity</span><span class="o">=</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">9.81</span><span class="p">)):</span>
+</span><span id="__span-15-2"><a href="#__codelineno-15-2" id="__codelineno-15-2" name="__codelineno-15-2"></a><span class="w">    </span><span class="sd">"""Joint torques of a revolute chain. Each link: (origin, axis, mass, com, inertia at com)."""</span>
+</span><span id="__span-15-3"><a href="#__codelineno-15-3" id="__codelineno-15-3" name="__codelineno-15-3"></a>    <span class="n">w</span> <span class="o">=</span> <span class="n">al</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-15-4"><a href="#__codelineno-15-4" id="__codelineno-15-4" name="__codelineno-15-4"></a>    <span class="n">a</span> <span class="o">=</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">gravity</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>                         <span class="c1"># accelerate the base up instead of gravity</span>
+</span><span id="__span-15-5"><a href="#__codelineno-15-5" id="__codelineno-15-5" name="__codelineno-15-5"></a>    <span class="n">fwd</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-15-6"><a href="#__codelineno-15-6" id="__codelineno-15-6" name="__codelineno-15-6"></a>    <span class="k">for</span> <span class="p">(</span><span class="n">origin</span><span class="p">,</span> <span class="n">axis</span><span class="p">,</span> <span class="n">m</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">inertia</span><span class="p">),</span> <span class="n">qi</span><span class="p">,</span> <span class="n">di</span><span class="p">,</span> <span class="n">ddi</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">chain</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="n">qdd</span><span class="p">):</span>
+</span><span id="__span-15-7"><a href="#__codelineno-15-7" id="__codelineno-15-7" name="__codelineno-15-7"></a>        <span class="n">r</span> <span class="o">=</span> <span class="n">exp_so3</span><span class="p">(</span><span class="n">axis</span> <span class="o">*</span> <span class="n">qi</span><span class="p">)</span>                              <span class="c1"># parent &lt;- link</span>
+</span><span id="__span-15-8"><a href="#__codelineno-15-8" id="__codelineno-15-8" name="__codelineno-15-8"></a>        <span class="n">a</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="p">(</span><span class="n">a</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">al</span><span class="p">,</span> <span class="n">origin</span><span class="p">)</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">origin</span><span class="p">)))</span>
+</span><span id="__span-15-9"><a href="#__codelineno-15-9" id="__codelineno-15-9" name="__codelineno-15-9"></a>        <span class="n">w_in</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">w</span>
+</span><span id="__span-15-10"><a href="#__codelineno-15-10" id="__codelineno-15-10" name="__codelineno-15-10"></a>        <span class="n">w</span> <span class="o">=</span> <span class="n">w_in</span> <span class="o">+</span> <span class="n">axis</span> <span class="o">*</span> <span class="n">di</span>
+</span><span id="__span-15-11"><a href="#__codelineno-15-11" id="__codelineno-15-11" name="__codelineno-15-11"></a>        <span class="n">al</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">al</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">w_in</span><span class="p">,</span> <span class="n">axis</span> <span class="o">*</span> <span class="n">di</span><span class="p">)</span> <span class="o">+</span> <span class="n">axis</span> <span class="o">*</span> <span class="n">ddi</span>
+</span><span id="__span-15-12"><a href="#__codelineno-15-12" id="__codelineno-15-12" name="__codelineno-15-12"></a>        <span class="n">ac</span> <span class="o">=</span> <span class="n">a</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">al</span><span class="p">,</span> <span class="n">c</span><span class="p">)</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">c</span><span class="p">))</span>
+</span><span id="__span-15-13"><a href="#__codelineno-15-13" id="__codelineno-15-13" name="__codelineno-15-13"></a>        <span class="n">fwd</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">r</span><span class="p">,</span> <span class="n">m</span> <span class="o">*</span> <span class="n">ac</span><span class="p">,</span> <span class="n">inertia</span> <span class="o">@</span> <span class="n">al</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">inertia</span> <span class="o">@</span> <span class="n">w</span><span class="p">)))</span>
+</span><span id="__span-15-14"><a href="#__codelineno-15-14" id="__codelineno-15-14" name="__codelineno-15-14"></a>    <span class="n">f</span> <span class="o">=</span> <span class="n">n</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-15-15"><a href="#__codelineno-15-15" id="__codelineno-15-15" name="__codelineno-15-15"></a>    <span class="n">tau</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">chain</span><span class="p">))</span>
+</span><span id="__span-15-16"><a href="#__codelineno-15-16" id="__codelineno-15-16" name="__codelineno-15-16"></a>    <span class="n">r_next</span><span class="p">,</span> <span class="n">p_next</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-15-17"><a href="#__codelineno-15-17" id="__codelineno-15-17" name="__codelineno-15-17"></a>    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">chain</span><span class="p">))):</span>
+</span><span id="__span-15-18"><a href="#__codelineno-15-18" id="__codelineno-15-18" name="__codelineno-15-18"></a>        <span class="n">origin</span><span class="p">,</span> <span class="n">axis</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">chain</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+</span><span id="__span-15-19"><a href="#__codelineno-15-19" id="__codelineno-15-19" name="__codelineno-15-19"></a>        <span class="n">r</span><span class="p">,</span> <span class="n">force</span><span class="p">,</span> <span class="n">moment</span> <span class="o">=</span> <span class="n">fwd</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+</span><span id="__span-15-20"><a href="#__codelineno-15-20" id="__codelineno-15-20" name="__codelineno-15-20"></a>        <span class="n">f_child</span> <span class="o">=</span> <span class="n">r_next</span> <span class="o">@</span> <span class="n">f</span>
+</span><span id="__span-15-21"><a href="#__codelineno-15-21" id="__codelineno-15-21" name="__codelineno-15-21"></a>        <span class="n">n</span> <span class="o">=</span> <span class="n">moment</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">force</span><span class="p">)</span> <span class="o">+</span> <span class="n">r_next</span> <span class="o">@</span> <span class="n">n</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">p_next</span><span class="p">,</span> <span class="n">f_child</span><span class="p">)</span>
+</span><span id="__span-15-22"><a href="#__codelineno-15-22" id="__codelineno-15-22" name="__codelineno-15-22"></a>        <span class="n">f</span> <span class="o">=</span> <span class="n">force</span> <span class="o">+</span> <span class="n">f_child</span>
+</span><span id="__span-15-23"><a href="#__codelineno-15-23" id="__codelineno-15-23" name="__codelineno-15-23"></a>        <span class="n">tau</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">axis</span> <span class="o">@</span> <span class="n">n</span>
+</span><span id="__span-15-24"><a href="#__codelineno-15-24" id="__codelineno-15-24" name="__codelineno-15-24"></a>        <span class="n">r_next</span><span class="p">,</span> <span class="n">p_next</span> <span class="o">=</span> <span class="n">r</span><span class="p">,</span> <span class="n">origin</span>
+</span><span id="__span-15-25"><a href="#__codelineno-15-25" id="__codelineno-15-25" name="__codelineno-15-25"></a>    <span class="k">return</span> <span class="n">tau</span>
+</span><span id="__span-15-26"><a href="#__codelineno-15-26" id="__codelineno-15-26" name="__codelineno-15-26"></a>
+</span><span id="__span-15-27"><a href="#__codelineno-15-27" id="__codelineno-15-27" name="__codelineno-15-27"></a>
+</span><span id="__span-15-28"><a href="#__codelineno-15-28" id="__codelineno-15-28" name="__codelineno-15-28"></a><span class="k">def</span><span class="w"> </span><span class="nf">mass_matrix</span><span class="p">(</span><span class="n">chain</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+</span><span id="__span-15-29"><a href="#__codelineno-15-29" id="__codelineno-15-29" name="__codelineno-15-29"></a><span class="w">    </span><span class="sd">"""Column j of M(q) is the torque for unit acceleration of joint j, no speed, no gravity."""</span>
+</span><span id="__span-15-30"><a href="#__codelineno-15-30" id="__codelineno-15-30" name="__codelineno-15-30"></a>    <span class="n">z</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">chain</span><span class="p">)),</span> <span class="nb">len</span><span class="p">(</span><span class="n">chain</span><span class="p">)</span>
+</span><span id="__span-15-31"><a href="#__codelineno-15-31" id="__codelineno-15-31" name="__codelineno-15-31"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">rnea</span><span class="p">(</span><span class="n">chain</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">n</span><span class="p">)[</span><span class="n">j</span><span class="p">],</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)])</span><span class="o">.</span><span class="n">T</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/manipulator_dls_ik.py</span>
+<pre><span></span><code><span id="__span-16-1"><a href="#__codelineno-16-1" id="__codelineno-16-1" name="__codelineno-16-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">planar_2r</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="n">l1</span><span class="p">,</span> <span class="n">c1</span><span class="p">,</span> <span class="n">c2</span><span class="p">,</span> <span class="n">m1</span><span class="p">,</span> <span class="n">m2</span><span class="p">,</span> <span class="n">i1</span><span class="p">,</span> <span class="n">i2</span><span class="p">,</span> <span class="n">g</span><span class="o">=</span><span class="mf">9.81</span><span class="p">):</span>
+</span><span id="__span-16-2"><a href="#__codelineno-16-2" id="__codelineno-16-2" name="__codelineno-16-2"></a><span class="w">    </span><span class="sd">"""M, C, g of a 2R arm in a vertical plane; q1 from the horizontal, q2 relative to link 1."""</span>
+</span><span id="__span-16-3"><a href="#__codelineno-16-3" id="__codelineno-16-3" name="__codelineno-16-3"></a>    <span class="n">k</span><span class="p">,</span> <span class="n">h</span> <span class="o">=</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">l1</span> <span class="o">*</span> <span class="n">c2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">l1</span> <span class="o">*</span> <span class="n">c2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-16-4"><a href="#__codelineno-16-4" id="__codelineno-16-4" name="__codelineno-16-4"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">i1</span> <span class="o">+</span> <span class="n">i2</span> <span class="o">+</span> <span class="n">m1</span> <span class="o">*</span> <span class="n">c1</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">m2</span> <span class="o">*</span> <span class="p">(</span><span class="n">l1</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">c2</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span> <span class="o">+</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">k</span><span class="p">,</span> <span class="n">i2</span> <span class="o">+</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">c2</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">k</span><span class="p">],</span>
+</span><span id="__span-16-5"><a href="#__codelineno-16-5" id="__codelineno-16-5" name="__codelineno-16-5"></a>                  <span class="p">[</span><span class="n">i2</span> <span class="o">+</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">c2</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">k</span><span class="p">,</span> <span class="n">i2</span> <span class="o">+</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">c2</span> <span class="o">**</span> <span class="mi">2</span><span class="p">]])</span>
+</span><span id="__span-16-6"><a href="#__codelineno-16-6" id="__codelineno-16-6" name="__codelineno-16-6"></a>    <span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="o">-</span><span class="n">h</span> <span class="o">*</span> <span class="n">qd</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="o">-</span><span class="n">h</span> <span class="o">*</span> <span class="p">(</span><span class="n">qd</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">qd</span><span class="p">[</span><span class="mi">1</span><span class="p">])],</span> <span class="p">[</span><span class="n">h</span> <span class="o">*</span> <span class="n">qd</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="mf">0.0</span><span class="p">]])</span>
+</span><span id="__span-16-7"><a href="#__codelineno-16-7" id="__codelineno-16-7" name="__codelineno-16-7"></a>    <span class="n">g2</span> <span class="o">=</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">c2</span> <span class="o">*</span> <span class="n">g</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-16-8"><a href="#__codelineno-16-8" id="__codelineno-16-8" name="__codelineno-16-8"></a>    <span class="k">return</span> <span class="n">m</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([(</span><span class="n">m1</span> <span class="o">*</span> <span class="n">c1</span> <span class="o">+</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">l1</span><span class="p">)</span> <span class="o">*</span> <span class="n">g</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">+</span> <span class="n">g2</span><span class="p">,</span> <span class="n">g2</span><span class="p">])</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/manipulator_dls_ik.py</span>
+<pre><span></span><code><span id="__span-17-1"><a href="#__codelineno-17-1" id="__codelineno-17-1" name="__codelineno-17-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">regressor_2r</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">qd</span><span class="p">,</span> <span class="n">qdd</span><span class="p">,</span> <span class="n">g</span><span class="o">=</span><span class="mf">9.81</span><span class="p">):</span>
+</span><span id="__span-17-2"><a href="#__codelineno-17-2" id="__codelineno-17-2" name="__codelineno-17-2"></a><span class="w">    </span><span class="sd">"""tau = Y(q, qd, qdd) @ pi for the 2R arm: every unknown mass property sits in pi."""</span>
+</span><span id="__span-17-3"><a href="#__codelineno-17-3" id="__codelineno-17-3" name="__codelineno-17-3"></a>    <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-17-4"><a href="#__codelineno-17-4" id="__codelineno-17-4" name="__codelineno-17-4"></a>    <span class="n">g1</span><span class="p">,</span> <span class="n">g12</span> <span class="o">=</span> <span class="n">g</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">g</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-17-5"><a href="#__codelineno-17-5" id="__codelineno-17-5" name="__codelineno-17-5"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">qdd</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">qdd</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">qdd</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span>
+</span><span id="__span-17-6"><a href="#__codelineno-17-6" id="__codelineno-17-6" name="__codelineno-17-6"></a>                      <span class="n">c</span> <span class="o">*</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">qdd</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">qdd</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">-</span> <span class="n">s</span> <span class="o">*</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">qd</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">qd</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">qd</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">**</span> <span class="mi">2</span><span class="p">),</span> <span class="n">g1</span><span class="p">,</span> <span class="n">g12</span><span class="p">],</span>
+</span><span id="__span-17-7"><a href="#__codelineno-17-7" id="__codelineno-17-7" name="__codelineno-17-7"></a>                     <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">qdd</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">qdd</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">c</span> <span class="o">*</span> <span class="n">qdd</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">s</span> <span class="o">*</span> <span class="n">qd</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">g12</span><span class="p">]])</span>
+</span><span id="__span-17-8"><a href="#__codelineno-17-8" id="__codelineno-17-8" name="__codelineno-17-8"></a>
+</span><span id="__span-17-9"><a href="#__codelineno-17-9" id="__codelineno-17-9" name="__codelineno-17-9"></a>
+</span><span id="__span-17-10"><a href="#__codelineno-17-10" id="__codelineno-17-10" name="__codelineno-17-10"></a><span class="k">def</span><span class="w"> </span><span class="nf">parameters_2r</span><span class="p">(</span><span class="n">l1</span><span class="p">,</span> <span class="n">c1</span><span class="p">,</span> <span class="n">c2</span><span class="p">,</span> <span class="n">m1</span><span class="p">,</span> <span class="n">m2</span><span class="p">,</span> <span class="n">i1</span><span class="p">,</span> <span class="n">i2</span><span class="p">):</span>
+</span><span id="__span-17-11"><a href="#__codelineno-17-11" id="__codelineno-17-11" name="__codelineno-17-11"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">i1</span> <span class="o">+</span> <span class="n">m1</span> <span class="o">*</span> <span class="n">c1</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">l1</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">i2</span> <span class="o">+</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">c2</span> <span class="o">**</span> <span class="mi">2</span><span class="p">,</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">l1</span> <span class="o">*</span> <span class="n">c2</span><span class="p">,</span>
+</span><span id="__span-17-12"><a href="#__codelineno-17-12" id="__codelineno-17-12" name="__codelineno-17-12"></a>                     <span class="n">m1</span> <span class="o">*</span> <span class="n">c1</span> <span class="o">+</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">l1</span><span class="p">,</span> <span class="n">m2</span> <span class="o">*</span> <span class="n">c2</span><span class="p">])</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Bài toán thuận</strong> (mô phỏng cần): biết <span class="arithmatex">\(\boldsymbol\tau\)</span>, tìm <span class="arithmatex">\(\ddot{\mathbf q}=\mathbf M^{-1}(\boldsymbol\tau-\mathbf C\dot{\mathbf q}-\mathbf g)\)</span>. Lấy <span class="arithmatex">\(\mathbf M\)</span> và vế phải từ RNEA rồi giải bằng Cholesky, vì <span class="arithmatex">\(\mathbf M\)</span> đối xứng xác định dương. Tay trên khoảng 10 khớp thì dùng Articulated Body Algorithm, <span class="arithmatex">\(O(n)\)</span>.</p>
+<p><strong>Độ phức tạp</strong>: RNEA <span class="arithmatex">\(O(n)\)</span>; <span class="arithmatex">\(\mathbf M\)</span> bằng <span class="arithmatex">\(n\)</span> lần RNEA là <span class="arithmatex">\(O(n^2)\)</span>; khai triển Lagrange trực tiếp là <span class="arithmatex">\(O(n^4)\)</span>. <strong>Tham số</strong>: khối lượng, trọng tâm, quán tính từng link. Sai khối lượng tải ở kẹp ảnh hưởng nhiều nhất.</p>
+<p>RNEA khớp dạng đóng của tay 2R, và khớp <code>mj_inverse</code> của MuJoCo trên tay 5 khớp, có và không có tải.</p>
+<h2 id="vi-du-so">19.7.5. Ví dụ số</h2>
+<p><strong>a) Tay 2R.</strong> Số giả định cỡ tay repo C: <span class="arithmatex">\(l_1=0.12\)</span>, <span class="arithmatex">\(c_1=0.06\)</span>, <span class="arithmatex">\(c_2=0.09\)</span> m, <span class="arithmatex">\(m_1=0.095\)</span>, <span class="arithmatex">\(m_2=0.170\)</span> kg, <span class="arithmatex">\(I_1=1.2\cdot10^{-4}\)</span>, <span class="arithmatex">\(I_2=5\cdot10^{-4}\)</span> kg·m². Trạng thái <span class="arithmatex">\(\mathbf q=(30°,45°)\)</span>, <span class="arithmatex">\(\dot{\mathbf q}=(1,-0.5)\)</span> rad/s, <span class="arithmatex">\(\ddot{\mathbf q}=(2,1)\)</span> rad/s².</p>
+<ol>
+<li><span class="arithmatex">\(m_2l_1c_2=0.001836\)</span>; <span class="arithmatex">\(\cos45°=\sin45°\)</span> nên <span class="arithmatex">\(k=h=0.001298\)</span>.</li>
+<li><span class="arithmatex">\(M_{11}=0.00012+0.0005+0.000342+0.003825+0.002597=0.007383\)</span>; <span class="arithmatex">\(M_{12}=0.0005+0.001377+0.001298=0.003175\)</span>; <span class="arithmatex">\(M_{22}=0.001877\)</span>.</li>
+<li><span class="arithmatex">\(\mathbf M\ddot{\mathbf q}=(0.007383\cdot2+0.003175,\ 0.003175\cdot2+0.001877)=(0.01794,\ 0.00823)\)</span>.</li>
+<li><span class="arithmatex">\(\mathbf C\dot{\mathbf q}=(-0.001298\,(2\cdot1\cdot(-0.5)+0.25),\ 0.001298\cdot1)=(0.00097,\ 0.00130)\)</span>.</li>
+<li><span class="arithmatex">\(g_2=0.0153\cdot9.81\cos75°=0.03885\)</span>; <span class="arithmatex">\(g_1=0.0261\cdot9.81\cos30°+0.03885=0.26059\)</span>.</li>
+<li><span class="arithmatex">\(\boldsymbol\tau=(0.2795,\ 0.0484)\)</span> N·m. RNEA cho <span class="arithmatex">\((0.279501,\ 0.048373)\)</span>.</li>
+</ol>
+<p>Trọng lực chiếm 93 % mô-men khớp 1. Với tay nhỏ chạy chậm, <strong>bù trọng lực</strong> quan trọng hơn mọi số hạng khác.</p>
+<p><strong>b) Vai của repo C có nâng nổi không?</strong> Tay duỗi ngang (xấu nhất; URDF chặn khớp 2 ở 1.22 rad nên đây là cận trên), khối lượng theo URDF, giới hạn servo MG996R trong URDF là 0.9 N·m (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:46</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Tải ở kẹp</th>
+<th><span class="arithmatex">\(\lvert\tau_2\rvert\)</span></th>
+<th>So với 0.9 N·m</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>0.387 N·m</td>
+<td>43 %</td>
+</tr>
+<tr>
+<td>0.05 kg</td>
+<td>0.559</td>
+<td>62 %</td>
+</tr>
+<tr>
+<td>0.10 kg</td>
+<td>0.731</td>
+<td>81 %</td>
+</tr>
+<tr>
+<td>0.20 kg</td>
+<td>1.074</td>
+<td><strong>119 %, không giữ nổi</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Tải tối đa: <span class="arithmatex">\(m=\frac{0.9-0.387}{9.81\cdot0.35}=0.149\)</span> kg. Ở tư thế gắp <span class="arithmatex">\(x=0.22\)</span> m không tải, <span class="arithmatex">\(|\tau_2|=0.290\)</span> N·m. Mô-men này kéo servo RC lệch khỏi lệnh vì servo chỉ sinh lực khi có sai lệch góc, và đó là gốc của hiện tượng võng ở bài 19.2.</p>
+<p><strong>c) Tìm lại khối lượng từ mô-men.</strong> Tay 2R ở câu a, 200 mẫu, mô-men có nhiễu 3 mN·m:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><span class="arithmatex">\(\pi_1\)</span></th>
+<th><span class="arithmatex">\(\pi_2\)</span></th>
+<th><span class="arithmatex">\(\pi_3\)</span></th>
+<th><span class="arithmatex">\(\pi_4\)</span></th>
+<th><span class="arithmatex">\(\pi_5\)</span></th>
+<th>Hạng của <span class="arithmatex">\(\mathbf Y\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Thật</td>
+<td>0.00291</td>
+<td>0.00188</td>
+<td>0.00184</td>
+<td>0.02610</td>
+<td>0.01530</td>
+<td></td>
+</tr>
+<tr>
+<td>Ước lượng khi tay chuyển động</td>
+<td>0.00292</td>
+<td>0.00188</td>
+<td>0.00183</td>
+<td>0.02607</td>
+<td>0.01530</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Ước lượng khi tay đứng yên</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+<td>0.02607</td>
+<td>0.01532</td>
+<td><strong>2</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Đo tĩnh chỉ thấy hai tham số trọng lực: đủ để bù trọng lực, không đủ cho Computed Torque.</p>
+<h2 id="bay-hay-gap">19.7.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Quán tính tạm trong URDF.</strong> Quán tính các link chính của repo C đều là <span class="arithmatex">\(10^{-4}\)</span> kg·m². Đủ cho mô-men tĩnh, không đủ cho mô phỏng chuyển động nhanh.</li>
+<li><strong>Quán tính quanh khớp hay quanh trọng tâm?</strong> URDF dùng trọng tâm. Dời trục phải cộng <span class="arithmatex">\(m\,d^2\)</span>.</li>
+<li><strong>Bỏ quên quán tính rotor.</strong> Hộp số tỉ số <span class="arithmatex">\(N\)</span> làm quán tính rotor nhân <span class="arithmatex">\(N^2\)</span>, thường lớn hơn cả <span class="arithmatex">\(\mathbf M\)</span> của tay nhỏ. Chương này không có số liệu servo nên không tính.</li>
+<li><strong>Bỏ quên ma sát.</strong> Phương trình ở trên không có ma sát; servo hobby có ma sát khô đáng kể.</li>
+<li><strong>Đặt sai dấu gia tốc đế</strong> trong mẹo trọng lực: mọi <span class="arithmatex">\(\mathbf g\)</span> đảo dấu, bù trọng lực thành kéo xuống.</li>
+<li><strong>Nhận dạng khối lượng bằng một quỹ đạo quá hiền</strong>: <span class="arithmatex">\(\mathbf Y\)</span> gần thiếu hạng, vài tham số ra số vô lý (thậm chí khối lượng âm) mà sai số khớp vẫn nhỏ. Kiểm tra giá trị kỳ dị của <span class="arithmatex">\(\mathbf Y\)</span> trước.</li>
+<li><strong><code>effort</code> trong URDF là mô-men giữ</strong>, không phải mô-men dùng lâu dài. Chừa ít nhất một nửa.</li>
+</ul>
+<h2 id="tu-kiem-tra">19.7.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Tay đứng yên có cần <span class="arithmatex">\(\mathbf M\)</span> và <span class="arithmatex">\(\mathbf C\)</span> không?</summary>
+<p>Không. <span class="arithmatex">\(\dot{\mathbf q}=\ddot{\mathbf q}=\mathbf 0\)</span> nên <span class="arithmatex">\(\boldsymbol\tau=\mathbf g(\mathbf q)\)</span>.</p>
+</details>
+<details>
+<summary>2. Ở tay 2R, tư thế nào làm <span class="arithmatex">\(M_{11}\)</span> nhỏ nhất, và vì sao điều đó quan trọng khi chỉnh PID?</summary>
+<p><span class="arithmatex">\(q_2=180°\)</span>: <span class="arithmatex">\(\cos q_2=-1\)</span>, tay gập lại. <span class="arithmatex">\(M_{11}\)</span> thay đổi <span class="arithmatex">\(4m_2l_1c_2\)</span> giữa duỗi và gập, nên bộ PID chỉnh ở một tư thế có thể dao động hoặc ì ở tư thế khác.</p>
+</details>
+<details>
+<summary>3. Tải ở kẹp thêm 0.05 kg, tay duỗi ngang. Mô-men vai tăng bao nhiêu?</summary>
+<p><span class="arithmatex">\(0.05\cdot9.81\cdot0.35=0.172\)</span> N·m. Đúng bằng hiệu hai dòng đầu của bảng.</p>
+</details>
+

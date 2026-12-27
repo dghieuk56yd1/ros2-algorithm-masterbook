@@ -1,4 +1,4 @@
-"""Tests for chapter 04 (SLAM). The comparison with GTSAM is skipped when gtsam is not installed."""
+"""Tests for chapter 14 (SLAM). The comparison with GTSAM is skipped when gtsam is not installed."""
 import math
 import sys
 from pathlib import Path
@@ -8,8 +8,8 @@ import pytest
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-import ch03_lidar as c3  # noqa: E402
-import ch04_amcl as c4  # noqa: E402
+import lidar_scan as c3  # noqa: E402
+import amcl_localization as c4  # noqa: E402
 import slam_occupancy_posegraph as s  # noqa: E402
 from estimation_ekf2d import numeric_jacobian  # noqa: E402
 from se3_quaternion_slerp import exp_se3, inv_se3, log_se3, log_so3  # noqa: E402

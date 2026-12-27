@@ -1,0 +1,350 @@
+<h1>21.7. Chọn thuật toán thị giác và giao thức</h1>
+<h2 id="tai-sao-can">21.7.1. Tại sao cần</h2>
+<p>Phần lớn dự án thất bại không vì chọn thuật toán kém, mà vì chọn thứ cần dữ kiện mình không có: PBVS khi chưa hiệu chuẩn, reliable khi mạng hay rớt.</p>
+<h2 id="hinh-dung">21.7.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart LR
+    Q1{"Có mô hình 3D&lt;br/&gt;hoặc marker?"}
+    Q1 --&gt;|có| Q2{"Đã hiệu chuẩn&lt;br/&gt;camera, hand-eye?"}
+    Q1 --&gt;|"không,&lt;br/&gt;có depth"| D["Mask + depth + PCA&lt;br/&gt;+ lọc pose"]
+    Q1 --&gt;|"không,&lt;br/&gt;chỉ RGB"| I["IBVS một điểm&lt;br/&gt;+ Z từ động học"]
+    Q2 --&gt;|"tốt"| P["PnP + RANSAC&lt;br/&gt;rồi PBVS hoặc MoveIt"]
+    Q2 --&gt;|"kém"| H["IBVS 4 điểm&lt;br/&gt;dạy đích bằng tay"]
+    H --&gt;|"xoay quanh trục&lt;br/&gt;quang trên 90°"| L["Lai 2½D hoặc&lt;br/&gt;chia đích trung gian"]</code></pre>
+<h2 id="giai-phau">21.7.3. Giải phẫu</h2>
+<p><strong>Thị giác:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Bài toán</th>
+<th>Chọn</th>
+<th>Khi nào đổi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hiệu chuẩn camera</td>
+<td>Zhang + LM, 15 đến 30 ảnh</td>
+<td>Góc rộng trên 120°: mô hình fisheye</td>
+</tr>
+<tr>
+<td>Pose từ marker phẳng</td>
+<td>Homography hoặc IPPE, so hai nghiệm</td>
+<td>Marker nhỏ, xa: bảng nhiều marker</td>
+</tr>
+<tr>
+<td>Pose từ nhiều điểm 3D</td>
+<td>RANSAC với P3P, rồi EPnP + Gauss–Newton</td>
+<td>Trên 60 % cặp sai: cải thiện khâu ghép cặp trước</td>
+</tr>
+<tr>
+<td>Hand-eye</td>
+<td>Park–Martin, rồi tinh chỉnh theo trạm</td>
+<td><span class="arithmatex">\(\chi^2\gg1\)</span>: hiệu chuẩn động học tay cùng lúc</td>
+</tr>
+<tr>
+<td>Điều khiển, hiệu chuẩn kém</td>
+<td>IBVS</td>
+<td>Xoay lớn quanh trục quang: ma trận trung bình hoặc 2½D</td>
+</tr>
+<tr>
+<td>Điều khiển, cần đường thẳng</td>
+<td>PBVS</td>
+<td>FOV hẹp: 2½D</td>
+</tr>
+<tr>
+<td>Vật không có mô hình</td>
+<td>Mask + depth + PCA</td>
+<td>Vật tròn: bỏ bậc quay không quan sát được</td>
+</tr>
+<tr>
+<td>Pose rung</td>
+<td>Kalman + gate + đếm</td>
+<td>Vật chạy trên 2 cm/s: thêm vận tốc vào trạng thái</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tốn bao nhiêu CPU.</strong> Đo trên một nhân Xeon 2.8 GHz, OpenCV 5.1 một luồng, ảnh 640×480, trung vị. Cột cuối là số lần mỗi giây ở camera 30 Hz:</p>
+<table>
+<thead>
+<tr>
+<th>Khối</th>
+<th>OpenCV</th>
+<th>Python trong sách</th>
+<th>Chạy lúc nào</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Giải nén JPEG 70 kB</td>
+<td>1.8 ms</td>
+<td></td>
+<td>30 Hz</td>
+</tr>
+<tr>
+<td>Khử méo cả ảnh màu (bảng tra sẵn)</td>
+<td>1.4 ms</td>
+<td></td>
+<td>30 Hz, bỏ được nếu chỉ khử méo điểm</td>
+</tr>
+<tr>
+<td>Tìm marker ArUco (một marker, nền trơn)</td>
+<td>2.2 ms</td>
+<td></td>
+<td>30 Hz</td>
+</tr>
+<tr>
+<td>Pose marker, IPPE 4 góc</td>
+<td>0.02 ms</td>
+<td></td>
+<td>30 Hz</td>
+</tr>
+<tr>
+<td>EPnP 50 điểm</td>
+<td>0.05 ms</td>
+<td>1.5 ms</td>
+<td>30 Hz</td>
+</tr>
+<tr>
+<td>RANSAC 50 điểm, 20 / 40 / 60 % sai</td>
+<td>0.8 / 3.2 / 23 ms</td>
+<td>15 / 33 / 68 ms</td>
+<td>30 Hz</td>
+</tr>
+<tr>
+<td>Mask 4400 px + depth → pose</td>
+<td></td>
+<td>0.9 ms</td>
+<td>30 Hz</td>
+</tr>
+<tr>
+<td>Một bước lọc pose</td>
+<td></td>
+<td>0.06 ms</td>
+<td>30 Hz</td>
+</tr>
+<tr>
+<td>Một bước IBVS, 4 điểm</td>
+<td></td>
+<td>0.06 ms</td>
+<td>30 Hz</td>
+</tr>
+<tr>
+<td>Hiệu chuẩn camera, 10 / 25 ảnh</td>
+<td>16 / 37 ms</td>
+<td>162 / 532 ms</td>
+<td>Một lần</td>
+</tr>
+<tr>
+<td>Hand-eye 12 trạm, tinh chỉnh</td>
+<td>1.3 đến 4.2 ms</td>
+<td>33 ms</td>
+<td>Một lần</td>
+</tr>
+<tr>
+<td>YOLO, GPU</td>
+<td>13 ms (lời tác giả repo C)</td>
+<td></td>
+<td>18.5 Hz</td>
+</tr>
+</tbody>
+</table>
+<p>Chuỗi marker trọn vẹn (giải nén, tìm, IPPE, lọc, IBVS) khoảng 4 ms, tức 12 % một nhân ở 30 Hz. Chỉ mạng nhận dạng mới cần GPU. Hiệu chuẩn không bao giờ là vấn đề tốc độ. RANSAC thì có: thời gian của nó phụ thuộc chất lượng ghép cặp, nên phải đặt trần số lần thử.</p>
+<p><strong>Theo phần cứng:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Phần cứng</th>
+<th>RAM</th>
+<th>Đặt ở đó</th>
+<th>Không đặt ở đó</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ESP32 không PSRAM</td>
+<td>520 kB SRAM; micro-ROS cần từ 25 kB</td>
+<td>Encoder, PWM, PID 50 Hz đến 1 kHz, failsafe, đồng bộ giờ</td>
+<td>Ảnh: một khung 640×480 xám đã 307 kB, màu 922 kB</td>
+</tr>
+<tr>
+<td>ESP32 có camera và PSRAM</td>
+<td>vài MB PSRAM</td>
+<td>Chụp và phát JPEG (khoảng 70 kB mỗi khung), gắn giờ chụp</td>
+<td>Nhận dạng, PnP</td>
+</tr>
+<tr>
+<td>Máy tính nhúng ARM (Pi, Jetson Nano)</td>
+<td>Tiến trình Python + OpenCV tìm marker chiếm 54 MB (đo trên x86, chưa tính ROS 2)</td>
+<td>Marker, PnP, IBVS, lọc pose, agent. Chậm hơn bảng trên vài lần (ước lượng, chưa đo)</td>
+<td>YOLO cỡ lớn trên CPU</td>
+</tr>
+<tr>
+<td>PC có GPU</td>
+<td>trên 4 GB, tính cả mạng</td>
+<td>YOLO, segmentation, độ sâu, MoveIt</td>
+<td>Vòng khớp cần nhịp cứng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Theo môi trường thật:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Môi trường</th>
+<th>Hỏng cái gì</th>
+<th>Làm gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vật bóng, trong suốt</td>
+<td>Độ sâu có lỗ hoặc sai có hệ thống</td>
+<td>Bỏ depth ở vùng đó: marker, hoặc PnP trên mô hình</td>
+</tr>
+<tr>
+<td>Marker xa hoặc nhỏ</td>
+<td>Lật pháp tuyến</td>
+<td>Cạnh <span class="arithmatex">\(a\ge Z\sqrt{6\sigma/(f\sin\varphi)}\)</span> (<a href="../../bai/pnp/">bài 21.2</a>)</td>
+</tr>
+<tr>
+<td>Băng tải 0.1 m/s</td>
+<td>Bộ lọc trễ 15 mm, gate bỏ gần nửa số khung</td>
+<td>Vận tốc trong trạng thái, bù trễ ảnh (<a href="../../bai/tu-the-6d/">bài 21.5</a>)</td>
+</tr>
+<tr>
+<td>Đèn yếu, camera di chuyển</td>
+<td>Ảnh nhòe, góc sai có hướng</td>
+<td>Giảm thời gian phơi sáng, tăng đèn; dừng rồi mới chụp khi hiệu chuẩn</td>
+</tr>
+<tr>
+<td>Camera lắp trên tay rung, va chạm</td>
+<td><span class="arithmatex">\(\mathbf X\)</span> đổi mà không ai biết</td>
+<td>Chạy lại phép thử đường vít và <span class="arithmatex">\(\chi^2\)</span> định kỳ (<a href="../../bai/hand-eye/">bài 21.3</a>)</td>
+</tr>
+<tr>
+<td>Wi-Fi đông, mất 5 % gói</td>
+<td>Publish reliable còn 25 Hz, giờ lệch hơn 20 ms</td>
+<td>Timeout 30 ms, heartbeat 10 ms, lọc RTT nhỏ nhất; quá 5 % thì đi dây</td>
+</tr>
+<tr>
+<td>Dây UART dài, động cơ gần</td>
+<td>Lỗi bit</td>
+<td>Khung có CRC-16; giao thức ASCII phải thêm checksum</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Giao thức giữa vi điều khiển và ROS 2:</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>micro-ROS qua UDP (repo A)</th>
+<th>micro-ROS qua UART</th>
+<th>Serial tự định nghĩa + <code>ros2_control</code> (repo C)</th>
+<th>UDP tự định nghĩa (LiDAR repo A)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hợp với</td>
+<td>Robot di động không dây</td>
+<td>Bo mạch cắm USB cạnh máy tính</td>
+<td>Vòng khớp có <code>hardware_interface</code></td>
+<td>Dữ liệu dày, một chiều</td>
+</tr>
+<tr>
+<td>Trễ</td>
+<td>Theo Wi-Fi, có đuôi dài</td>
+<td>Đều, theo baud</td>
+<td>Đều, theo baud</td>
+<td>Theo Wi-Fi</td>
+</tr>
+<tr>
+<td>Kiểm lỗi</td>
+<td>UDP checksum, stream reliable</td>
+<td>CRC-16, stream reliable</td>
+<td>Repo C <strong>không có</strong></td>
+<td>UDP checksum</td>
+</tr>
+<tr>
+<td>Đồng bộ giờ</td>
+<td>Có sẵn</td>
+<td>Có sẵn</td>
+<td>Tự làm</td>
+<td>Tự làm</td>
+</tr>
+<tr>
+<td>RAM trên MCU</td>
+<td>Từ 25 kB: đệm 12.8 kB và stack 12 kB</td>
+<td>Như bên trái</td>
+<td>Một dòng ký tự</td>
+<td>Một gói</td>
+</tr>
+<tr>
+<td>Rủi ro chính</td>
+<td>Mất Wi-Fi: cần failsafe cục bộ</td>
+<td>Log chen vào khung</td>
+<td>Bit lật thành số khác mà vẫn hợp lệ</td>
+<td>Mất gói</td>
+</tr>
+</tbody>
+</table>
+<p><strong>QoS cho từng loại topic trên MCU:</strong> cảm biến nhỏ và dày → best effort. Message trên 500 byte → reliable (bắt buộc với MTU 512) kèm timeout ngắn. Lệnh vận tốc → best effort <strong>và</strong> timeout ở phía nhận. Lệnh phải tới nơi (đổi chế độ, xóa lỗi) → service.</p>
+<h2 id="quy-trinh-chon">21.7.4. Quy trình chọn</h2>
+<ol>
+<li>Viết ra sai số cho phép tại đầu kẹp (mm, độ) và trễ cho phép (ms).</li>
+<li>Tính ngân sách: <span class="arithmatex">\(Z/f\)</span> mm mỗi px, <span class="arithmatex">\(Z\delta\)</span> do hand-eye, <span class="arithmatex">\(\omega\tau d\)</span> do trễ. Cái lớn nhất là cái phải sửa trước.</li>
+<li>Tính số byte mỗi giây của mọi topic trên MCU, so với baud hoặc với RTT.</li>
+<li>Rút dây mạng khi robot đang chạy trên giá đỡ. Bánh phải dừng.</li>
+</ol>
+<h2 id="vi-du-so">21.7.5. Ví dụ số</h2>
+<p><strong>Ngân sách sai số cho repo C</strong>, gắp ở <span class="arithmatex">\(Z=0.176\)</span> m:</p>
+<table>
+<thead>
+<tr>
+<th>Nguồn</th>
+<th>Tính</th>
+<th>Sai số</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hộp YOLO rung 3 px (giả định)</td>
+<td><span class="arithmatex">\(3\cdot0.176/764\)</span></td>
+<td>0.7 mm</td>
+</tr>
+<tr>
+<td>Dùng <span class="arithmatex">\(f=600\)</span> thay vì 764, vật lệch tâm 100 px</td>
+<td>bài 21.1</td>
+<td>6.3 mm</td>
+</tr>
+<tr>
+<td>Camera nghiêng sai 3° (đo từ ảnh)</td>
+<td><span class="arithmatex">\(0.176\cdot0.0524\)</span></td>
+<td>9.2 mm</td>
+</tr>
+<tr>
+<td>Vai võng 2°</td>
+<td>ghi trong cấu hình của repo</td>
+<td>8 mm</td>
+</tr>
+</tbody>
+</table>
+<p>IBVS với ảnh đích được dạy tại chỗ khử được dòng 2 và 3 ở mặt phẳng ngang. Suy ra IBVS là lựa chọn hợp lý khi camera chưa hiệu chuẩn hand-eye. Muốn chuyển sang MoveIt với pose 6D thì phải trả món nợ 9 mm trước, theo <a href="../../bai/hand-eye/">bài 21.3</a>.</p>
+<p><strong>Lật một bit trong giao thức ASCII</strong> của repo C: <code>J,0.50,...</code> thành <code>J,4.50,...</code> chỉ cần đảo 1 bit (<code>0</code>=<code>0x30</code> thành <code>4</code>=<code>0x34</code>). Dòng vẫn đủ 6 số nên được chấp nhận (<code>_references/esp32-eye-in-hand-arm-ros2-humble/firmware/esp32_arm_controller/src/main.cpp:173-187</code>). Thêm 2 ký tự checksum ở cuối dòng là đủ chặn <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</p>
+<h2 id="bay-hay-gap">21.7.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Chuyển repo C sang micro-ROS "cho hiện đại".</strong> Vòng khớp qua <code>ros2_control</code> cần đọc và ghi đồng bộ trong một chu kỳ. micro-ROS thêm agent và DDS vào giữa. Thứ repo C thiếu là checksum, không phải DDS.</li>
+<li><strong>Đo trễ bằng trung bình.</strong> Đuôi phân phối mới làm robot giật. Ghi lại giá trị ở mức 99 % và lớn nhất.</li>
+<li><strong>Sửa thuật toán trước khi sửa hình học.</strong> Bộ lọc không cứu được một camera nghiêng sai 3°.</li>
+</ul>
+<h2 id="tu-kiem-tra">21.7.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Cánh tay công nghiệp chính xác 0.05 mm, camera cố định trên trần, vật có mô hình CAD. Chọn gì?</summary>
+<p>Eye-to-hand: hiệu chuẩn <span class="arithmatex">\(\mathbf T_{bc}\)</span> với bàn cờ gắn trên tay (nhớ nghịch đảo <span class="arithmatex">\(\mathbf T_{bg}\)</span>). PnP + RANSAC, đi bằng MoveIt. Không cần servoing vì camera không lại gần hơn khi tay tiến tới.</p>
+</details>
+<details>
+<summary>2. Bo ESP32 phát IMU 200 Hz (message 324 byte CDR) qua UART 460800 baud. Đủ không?</summary>
+<p>Mỗi message: <span class="arithmatex">\(324-4+8+4+7=339\)</span> byte, cộng 0.8 % stuffing là 342 byte. <span class="arithmatex">\(200\cdot342\cdot10=684\)</span> kbaud &gt; 460.8. Không đủ. Dùng 921600 (74 %), hoặc bỏ covariance (72 byte ×3), hoặc hạ xuống 100 Hz.</p>
+</details>
+

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chapter 05: trajectory smoothing, time parameterization, anti-windup, LQR, MPC and computed torque.
+"""Lessons 15.5 and 22.3: trajectory smoothing, time parameterization, anti-windup, LQR, MPC and computed torque.
 
 Run from the repo root to print every number used in the chapter (about 10 s):
     python3 docs/scripts/trajectory_optimal_control.py
@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-import ch02_wheel_pid as c2  # noqa: E402
+import wheel_pid as c2  # noqa: E402
 from manipulator_dls_ik import TWO_R, planar_2r  # noqa: E402
 
 
@@ -207,7 +207,7 @@ def jerk_time(d, v, a, j):
 
 # --8<-- [start:backcalc]
 class BackCalcPid(c2.Pid):
-    """PID of chapter 2 with back-calculation: the integrator is pulled back by the clipped amount."""
+    """PID of chapter 8 with back-calculation: the integrator is pulled back by the clipped amount."""
 
     def __init__(self, tt, **kw):
         super().__init__(**kw)
@@ -448,7 +448,7 @@ def model_error_bound(wn, plant, model=TWO_R, period=1.0):
 
 # ---------------------------------------------------------------- printed sections
 def show_poly():
-    print("05.4 one joint from 0 to 1 rad in 2 s, rest to rest")
+    print("15.5 one joint from 0 to 1 rad in 2 s, rest to rest")
     d, T, t = 1.0, 2.0, np.linspace(0, 2, 2001)
     for name, m in (("cubic", 2), ("quintic", 3), ("septic", 4)):
         c = boundary_poly([0.0] * m, [d] + [0.0] * (m - 1), T)
@@ -464,7 +464,7 @@ def show_poly():
 
 
 def show_snap():
-    print("05.4 minimum snap through (0,0) (1,0) (1,1) (2,1), segment times 1 s")
+    print("15.5 minimum snap through (0,0) (1,0) (1,1) (2,1), segment times 1 s")
     pts, T = np.array([[0, 0], [1, 0], [1, 1], [2, 1]], float), [1.0, 1.0, 1.0]
     cs = [min_snap(pts[:, a], T) for a in (0, 1)]
     J = sum(c[s] @ snap_cost(T[s]) @ c[s] for c in cs for s in range(3))
@@ -486,7 +486,7 @@ V_C, A_C = 0.3 * np.array([1.5, 1.0]), 0.3 * np.array([3.0, 2.0])
 
 
 def show_time():
-    print("05.4 time parameterization with joint 1 and 2 of repo C, limits scaled by 0.3:", V_C, "rad/s,", A_C, "rad/s^2")
+    print("15.5 time parameterization with joint 1 and 2 of repo C, limits scaled by 0.3:", V_C, "rad/s,", A_C, "rad/s^2")
     line = [(0, 0), (1.0, 0.5)]
     s, q, d1, d2 = blend_path(line, 0.1)
     t, sd, u = topp(s, d1, d2, V_C, A_C)
@@ -508,7 +508,7 @@ def show_time():
 
 
 def show_windup():
-    print("05.6 wheel blocked for 0.8 s at 3.636 rad/s, motor of chapter 2")
+    print("22.3 wheel blocked for 0.8 s at 3.636 rad/s, motor of chapter 8")
 
     class Loop:
         def __init__(self, pid):
@@ -523,7 +523,7 @@ def show_windup():
 
     target = 3.6364
     big = dict(i_max=1e9)
-    cases = [("no anti-windup", Naive(**big)), ("clamping (chapter 2)", c2.Pid(**big))]
+    cases = [("no anti-windup", Naive(**big)), ("clamping (chapter 8)", c2.Pid(**big))]
     cases += [(f"back-calculation {tt:.2f} s", BackCalcPid(tt, **big)) for tt in (0.02, 0.1, 0.5)]
     for name, pid in cases:
         t, w = c2.simulate(Loop(pid), lambda x: target, 4.0, blocked=lambda x: 1.0 <= x < 1.8)[:2]
@@ -547,7 +547,7 @@ def show_lqr():
     k1 = math.sqrt(Q[0, 0] / R[0, 0])
     k2 = math.sqrt(Q[1, 1] / R[0, 0] + 2 * v * k1)
     wn = math.sqrt(v * K[0, 0])
-    print(f"05.6 lateral LQR at v = 0.2 m/s: K = {K[0].round(4)}, closed form ({k1:.4f}, {k2:.4f}), "
+    print(f"22.3 lateral LQR at v = 0.2 m/s: K = {K[0].round(4)}, closed form ({k1:.4f}, {k2:.4f}), "
           f"wn {wn:.3f} rad/s, damping {K[0, 1] / (2 * wn):.3f}")
     Ad, Bd = lateral_model(v, T)
     Kd, Pd, it = dare(Ad, Bd, Q * T, R * T)
@@ -579,7 +579,7 @@ def show_mpc():
     free = LinearMpc(A, B, Q, R, N, np.inf, [np.inf, np.inf], P)
     x0 = np.array([0.05, 0.1])
     U = -np.linalg.solve(free.H, free.F @ x0)
-    print(f"05.6 MPC, v = {v} m/s, N = {N}, 10 Hz, K = {K[0].round(3)}: without constraints u0 = {U[0]:.6f}, LQR gives {-(K @ x0)[0]:.6f}")
+    print(f"22.3 MPC, v = {v} m/s, N = {N}, 10 Hz, K = {K[0].round(3)}: without constraints u0 = {U[0]:.6f}, LQR gives {-(K @ x0)[0]:.6f}")
     print(f"  size of the QP: {free.H.shape[0]} unknowns, condition number of H {np.linalg.cond(free.H):.0f}")
     mpc = LinearMpc(A, B, Q, R, N, 0.4, [np.inf, 0.6], P)
     nmpc = NonlinearMpc(v, T, N, np.diag(Q), R[0, 0], 0.4, np.diag(P))
@@ -596,7 +596,7 @@ def show_mpc():
 
 
 def show_ctc():
-    print("05.6 2R arm of chapter 02, 1 Hz sine of 34 and 46 deg, torque updated at 500 Hz, wn = 20 rad/s")
+    print("22.3 2R arm of chapter 19, 1 Hz sine of 34 and 46 deg, torque updated at 500 Hz, wn = 20 rad/s")
     heavy = dict(TWO_R, m2=TWO_R["m2"] * 1.3)
     cases = [("joint PD", lambda q, qd, r: joint_pd(q, qd, r, 20.0), TWO_R),
              ("joint PD + gravity", lambda q, qd, r: joint_pd(q, qd, r, 20.0, gravity=True), TWO_R),
@@ -618,7 +618,7 @@ def show_margins():
     K, _ = care(A, B, *bryson())
     for name, gain in (("LQR", K), ("Pure Pursuit, L = 0.3", np.array([[2 * 0.2 / 0.09, 2 * 0.2 / 0.3]]))):
         pm, dm, dist, wc = loop_margins(A, B, gain)
-        print(f"05.6 margins at 0.2 m/s, {name}: crossover {wc:.2f} rad/s, phase margin {math.degrees(pm):.1f} deg, "
+        print(f"22.3 margins at 0.2 m/s, {name}: crossover {wc:.2f} rad/s, phase margin {math.degrees(pm):.1f} deg, "
               f"delay margin {dm:.3f} s, min |1 + L| {dist:.4f}")
     for r in (6.25, 0.625, 0.0625):
         K, _ = care(A, B, bryson()[0], np.array([[r]]))
@@ -638,7 +638,7 @@ def show_horizon():
             m = LinearMpc(A, B, Q, R, N, np.inf, [np.inf, np.inf], Pf)
             Kn = np.linalg.solve(m.H, m.F)[0]
             out.append(np.abs(np.linalg.eigvals(A - B @ Kn[None])).max())
-        print(f"05.6 horizon N = {N:2d}: largest |z| with terminal cost 0: {out[0]:.3f}, Q: {out[1]:.3f}, P: {out[2]:.3f}")
+        print(f"22.3 horizon N = {N:2d}: largest |z| with terminal cost 0: {out[0]:.3f}, Q: {out[1]:.3f}, P: {out[2]:.3f}")
     mpc = LinearMpc(A, B, Q, R, 25, 0.4, [np.inf, 0.6], P)
     for th in (0.55, 0.9):
         x0 = np.array([0.3, th])
@@ -663,7 +663,7 @@ def show_regulate():
     target = np.radians([60.0, 30.0])
     for gravity in (True, False):
         e, V = regulate(target, 20.0, gravity)
-        print(f"05.6 PD to (60, 30) deg, gravity compensation {gravity}: final error {np.degrees(e).round(3)} deg, "
+        print(f"22.3 PD to (60, 30) deg, gravity compensation {gravity}: final error {np.degrees(e).round(3)} deg, "
               f"energy {V[0]:.3f} -> {V[-1]:.2e} J, largest rise {np.diff(V).max():.1e} J")
     m = np.diag(planar_2r(np.array([0.0, math.pi / 2]), np.zeros(2), **TWO_R)[0])
     q = target - regulate(target, 20.0, False)[0]
@@ -679,7 +679,7 @@ def show_regulate():
 def show_jerk():
     v, a, j = 0.45, 0.9, 10.0
     ta = a / j + v / a
-    print(f"05.4 jerk limits v = {v}, a = {a}, j = {j}: a reached above {2 * a ** 3 / j ** 2:.4f} rad, v above {v * ta:.4f} rad")
+    print(f"15.5 jerk limits v = {v}, a = {a}, j = {j}: a reached above {2 * a ** 3 / j ** 2:.4f} rad, v above {v * ta:.4f} rad")
     for d in (0.005, 0.05, 0.2, 1.0):
         print(f"  {d:5.3f} rad: {jerk_time(d, v, a, j):.3f} s, without jerk limit {trapezoid_time(d, v, a):.3f} s")
 

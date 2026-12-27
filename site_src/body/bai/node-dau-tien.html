@@ -1,0 +1,158 @@
+<h1>3.1. Package và node đầu tiên</h1>
+<h2 id="tai-sao-can">3.1.1. Tại sao cần</h2>
+<p>Một file Python chạy bằng <code>python3 x.py</code> đã là node ROS 2 rồi. Nhưng <code>ros2 run</code> không tìm thấy nó, launch file không gọi được nó, và máy khác không cài được nó. Package giải quyết ba việc đó.</p>
+<h2 id="hinh-dung">3.1.2. Hình dung</h2>
+<p>Node là <strong>người trực điện thoại</strong>. Lúc khởi động, họ ghi ra danh sách "chuông nào reo thì làm việc gì". Sau đó họ ngồi chờ. Chuông reo thì làm, làm xong lại chờ. Việc ngồi chờ đó tên là <code>spin</code>.</p>
+<pre class="mermaid"><code>flowchart LR
+    A["init"] --&gt; B["tạo node:&lt;br/&gt;đăng ký chuông"] --&gt; C["spin: ngủ"]
+    C --&gt;|"chuông reo"| D["chạy callback"] --&gt; C
+    C --&gt;|"Ctrl+C"| E["dọn dẹp"]</code></pre>
+<p>Hệ quả quan trọng nhất của cả trang: <strong>trong lúc callback đang chạy thì không ai nghe chuông</strong>. Callback phải ngắn.</p>
+<h2 id="giai-phau">3.1.3. Giải phẫu</h2>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/my_robot/heartbeat.py</span>
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="sd">"""The smallest useful node: one timer, one log line."""</span>
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">rclpy</span>
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">rclpy.executors</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExternalShutdownException</span>
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">rclpy.node</span><span class="w"> </span><span class="kn">import</span> <span class="n">Node</span>
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a>
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a><span class="k">class</span><span class="w"> </span><span class="nc">Heartbeat</span><span class="p">(</span><span class="n">Node</span><span class="p">):</span>
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-3-9"><a href="#__codelineno-3-9" id="__codelineno-3-9" name="__codelineno-3-9"></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="s2">"heartbeat"</span><span class="p">)</span>       <span class="c1"># 1. the name seen by "ros2 node list"</span>
+</span><span id="__span-3-10"><a href="#__codelineno-3-10" id="__codelineno-3-10" name="__codelineno-3-10"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">count</span> <span class="o">=</span> <span class="mi">0</span>                      <span class="c1"># 2. state lives in self</span>
+</span><span id="__span-3-11"><a href="#__codelineno-3-11" id="__codelineno-3-11" name="__codelineno-3-11"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">create_timer</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">on_timer</span><span class="p">)</span>  <span class="c1"># 3. call on_timer every 1.0 s</span>
+</span><span id="__span-3-12"><a href="#__codelineno-3-12" id="__codelineno-3-12" name="__codelineno-3-12"></a>
+</span><span id="__span-3-13"><a href="#__codelineno-3-13" id="__codelineno-3-13" name="__codelineno-3-13"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">on_timer</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-3-14"><a href="#__codelineno-3-14" id="__codelineno-3-14" name="__codelineno-3-14"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">count</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-3-15"><a href="#__codelineno-3-15" id="__codelineno-3-15" name="__codelineno-3-15"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">get_logger</span><span class="p">()</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"alive, </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">count</span><span class="si">}</span><span class="s2"> s"</span><span class="p">)</span>
+</span><span id="__span-3-16"><a href="#__codelineno-3-16" id="__codelineno-3-16" name="__codelineno-3-16"></a>
+</span><span id="__span-3-17"><a href="#__codelineno-3-17" id="__codelineno-3-17" name="__codelineno-3-17"></a>
+</span><span id="__span-3-18"><a href="#__codelineno-3-18" id="__codelineno-3-18" name="__codelineno-3-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+</span><span id="__span-3-19"><a href="#__codelineno-3-19" id="__codelineno-3-19" name="__codelineno-3-19"></a>    <span class="n">rclpy</span><span class="o">.</span><span class="n">init</span><span class="p">()</span>                            <span class="c1"># 4. start the ROS 2 client library</span>
+</span><span id="__span-3-20"><a href="#__codelineno-3-20" id="__codelineno-3-20" name="__codelineno-3-20"></a>    <span class="n">node</span> <span class="o">=</span> <span class="n">Heartbeat</span><span class="p">()</span>
+</span><span id="__span-3-21"><a href="#__codelineno-3-21" id="__codelineno-3-21" name="__codelineno-3-21"></a>    <span class="k">try</span><span class="p">:</span>
+</span><span id="__span-3-22"><a href="#__codelineno-3-22" id="__codelineno-3-22" name="__codelineno-3-22"></a>        <span class="n">rclpy</span><span class="o">.</span><span class="n">spin</span><span class="p">(</span><span class="n">node</span><span class="p">)</span>                    <span class="c1"># 5. sleep, wake up, run callbacks, repeat</span>
+</span><span id="__span-3-23"><a href="#__codelineno-3-23" id="__codelineno-3-23" name="__codelineno-3-23"></a>    <span class="k">except</span> <span class="p">(</span><span class="ne">KeyboardInterrupt</span><span class="p">,</span> <span class="n">ExternalShutdownException</span><span class="p">):</span>
+</span><span id="__span-3-24"><a href="#__codelineno-3-24" id="__codelineno-3-24" name="__codelineno-3-24"></a>        <span class="k">pass</span>                                <span class="c1"># Ctrl+C, or shutdown from outside</span>
+</span><span id="__span-3-25"><a href="#__codelineno-3-25" id="__codelineno-3-25" name="__codelineno-3-25"></a>    <span class="k">finally</span><span class="p">:</span>
+</span><span id="__span-3-26"><a href="#__codelineno-3-26" id="__codelineno-3-26" name="__codelineno-3-26"></a>        <span class="n">node</span><span class="o">.</span><span class="n">destroy_node</span><span class="p">()</span>
+</span><span id="__span-3-27"><a href="#__codelineno-3-27" id="__codelineno-3-27" name="__codelineno-3-27"></a>        <span class="n">rclpy</span><span class="o">.</span><span class="n">try_shutdown</span><span class="p">()</span>                <span class="c1"># 6. safe even if Ctrl+C already shut it down</span>
+</span><span id="__span-3-28"><a href="#__codelineno-3-28" id="__codelineno-3-28" name="__codelineno-3-28"></a>
+</span><span id="__span-3-29"><a href="#__codelineno-3-29" id="__codelineno-3-29" name="__codelineno-3-29"></a>
+</span><span id="__span-3-30"><a href="#__codelineno-3-30" id="__codelineno-3-30" name="__codelineno-3-30"></a><span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+</span><span id="__span-3-31"><a href="#__codelineno-3-31" id="__codelineno-3-31" name="__codelineno-3-31"></a>    <span class="n">main</span><span class="p">()</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Số trong code</th>
+<th>Việc</th>
+<th>Nếu thiếu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Đặt tên node. <code>ros2 node list</code> in tên này</td>
+<td>Lỗi ngay khi tạo</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Trạng thái để trong <code>self</code>, vì callback sau cần đọc lại</td>
+<td>Biến cục bộ mất khi hàm kết thúc</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Đăng ký chuông: mỗi 1.0 s gọi <code>on_timer</code>. Truyền <strong>tên hàm</strong>, không có <code>()</code></td>
+<td>Viết <code>self.on_timer()</code> là gọi ngay một lần rồi đăng ký <code>None</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Nối chương trình với ROS 2, đọc <code>--ros-args</code></td>
+<td><code>NotInitializedException</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>Ngủ, chờ chuông, chạy callback</td>
+<td>Chương trình thoát ngay, không báo lỗi</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Tắt gọn. <code>try_shutdown</code> không báo lỗi khi Ctrl+C đã tắt trước đó</td>
+<td>Traceback mỗi lần Ctrl+C</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Từ file tới <code>ros2 run</code>.</strong> Package Python cần năm thứ:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Vai trò</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>package.xml</code></td>
+<td>Tên, phụ thuộc. <code>rosdep</code> và <code>colcon</code> đọc file này</td>
+</tr>
+<tr>
+<td><code>setup.py</code></td>
+<td>Cài cái gì, vào đâu</td>
+</tr>
+<tr>
+<td><code>setup.cfg</code></td>
+<td>Đặt chương trình vào <code>lib/my_robot</code>, đúng chỗ <code>ros2 run</code> tìm</td>
+</tr>
+<tr>
+<td><code>resource/my_robot</code></td>
+<td>File rỗng, đánh dấu "package này tồn tại"</td>
+</tr>
+<tr>
+<td><code>my_robot/</code></td>
+<td>Code. Thư mục <strong>trùng tên</strong> package, có <code>__init__.py</code></td>
+</tr>
+</tbody>
+</table>
+<p>Dòng nối tên lệnh với hàm nằm trong <code>setup.py</code>:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/my_robot_ws/src/my_robot/setup.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a>    <span class="n">entry_points</span><span class="o">=</span><span class="p">{</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a>        <span class="s2">"console_scripts"</span><span class="p">:</span> <span class="p">[</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>            <span class="s2">"heartbeat = my_robot.heartbeat:main"</span><span class="p">,</span>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a>            <span class="s2">"pulse = my_robot.pulse:main"</span><span class="p">,</span>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a>            <span class="s2">"safety_gate = my_robot.safety_gate:main"</span><span class="p">,</span>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a>            <span class="s2">"hold = my_robot.hold:main"</span><span class="p">,</span>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a>            <span class="s2">"drive_distance = my_robot.drive_distance:main"</span><span class="p">,</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>            <span class="s2">"stuck_detector = my_robot.stuck_detector:main"</span><span class="p">,</span>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>        <span class="p">],</span>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>    <span class="p">},</span>
+</span></code></pre></div>
+<p>Đọc <code>heartbeat = my_robot.heartbeat:main</code> là: lệnh <code>heartbeat</code> gọi hàm <code>main</code> trong file <code>my_robot/heartbeat.py</code>. Repo A khai báo <code>lidar_bridge</code> đúng kiểu này (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/setup.py:26-30</code>).</p>
+<h2 id="vi-du-tung-buoc">3.1.4. Ví dụ từng bước</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-5-1"><a href="#__codelineno-5-1" id="__codelineno-5-1" name="__codelineno-5-1"></a>$ ros2 run my_robot heartbeat
+</span><span id="__span-5-2"><a href="#__codelineno-5-2" id="__codelineno-5-2" name="__codelineno-5-2"></a>[INFO] [1798201687.283832864] [heartbeat]: alive, 6 s
+</span><span id="__span-5-3"><a href="#__codelineno-5-3" id="__codelineno-5-3" name="__codelineno-5-3"></a>[INFO] [1798201688.283774428] [heartbeat]: alive, 7 s
+</span></code></pre></div>
+<ol>
+<li>Số trong ngoặc là thời gian tính bằng giây từ 1970, chín chữ số sau dấu chấm là nano giây.</li>
+<li>Khoảng cách hai dòng: <span class="arithmatex">\(1688.283774-1687.283833=0.999941\)</span> s. Timer lệch 0.06 ms so với 1 s.</li>
+<li>Sửa chữ <code>alive</code> thành chữ khác, lưu, chạy lại: đổi ngay nhờ <code>--symlink-install</code>. Thêm một dòng mới vào <code>entry_points</code> thì phải <code>colcon build</code> lại.</li>
+</ol>
+<h2 id="loi-va-bay-hay-gap">3.1.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong><code>No executable found</code></strong>: quên thêm dòng vào <code>entry_points</code>, hoặc thêm rồi mà chưa build lại.</li>
+<li><strong><code>ModuleNotFoundError: No module named 'my_robot.x'</code></strong>: thiếu <code>__init__.py</code>, hoặc thư mục code không trùng tên package.</li>
+<li><strong>Đặt tên file trùng thư viện</strong>: file <code>rclpy.py</code> hoặc <code>math.py</code> của bạn sẽ che thư viện thật.</li>
+<li><strong>Timer không chạy lần nào, không báo lỗi</strong>: node được bật <code>use_sim_time:=true</code> mà không ai phát <code>/clock</code>. Timer của <code>rclpy</code> đi theo đồng hồ ROS, đồng hồ đó đứng yên ở 0. Đã thử với <code>heartbeat</code>: 8 s không in dòng nào.</li>
+</ul>
+<h2 id="tu-kiem-tra">3.1.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Bạn viết <code>self.create_timer(1.0, self.on_timer())</code>. Chuyện gì xảy ra?</summary>
+<p><code>on_timer</code> chạy một lần ngay lúc tạo node và trả về <code>None</code>. Một giây sau, <code>spin</code> thử gọi <code>None</code> và node chết với <code>TypeError: 'NoneType' object is not callable</code>. Bỏ cặp ngoặc đi.</p>
+</details>
+<details>
+<summary>2. Vì sao không viết vòng <code>while True: ...; time.sleep(1)</code> trong <code>__init__</code>?</summary>
+<p><code>__init__</code> không bao giờ kết thúc nên <code>spin</code> không được gọi. Node vẫn in log nhưng điếc: không nhận topic, service, cả yêu cầu đọc tham số.</p>
+</details><hr/>
+

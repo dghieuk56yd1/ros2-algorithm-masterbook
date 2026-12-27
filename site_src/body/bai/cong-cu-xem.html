@@ -1,0 +1,146 @@
+<h1>2.6. doctor, TF, rqt, rviz2, và bài tổng hợp</h1>
+<h2 id="tai-sao-can">2.6.1. Tại sao cần</h2>
+<p>Số trên terminal không cho thấy robot đứng lệch 90° hay cây TF bị đứt. Nhóm công cụ này trả lời "cả hệ thống nối với nhau ra sao".</p>
+<h2 id="hinh-dung">2.6.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart LR
+    Q1["Node nối với ai?"] --&gt; A1["rqt_graph"]
+    Q2["Khung nối với khung nào?"] --&gt; A2["view_frames"]
+    Q3["Giữa hai khung&lt;br/&gt;là bao nhiêu?"] --&gt; A3["tf2_echo"]
+    Q4["Số thay đổi thế nào?"] --&gt; A4["rqt_plot"]
+    Q5["Trông có đúng không?"] --&gt; A5["rviz2"]</code></pre>
+<h2 id="giai-phau">2.6.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Việc và cờ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ros2 doctor</code></td>
+<td>Kiểm tra nhanh cài đặt, mạng, topic thiếu một đầu</td>
+</tr>
+<tr>
+<td><code>ros2 wtf</code></td>
+<td><strong>Cùng một lệnh</strong>, tên khác</td>
+</tr>
+<tr>
+<td><code>ros2 doctor --report</code></td>
+<td>In toàn bộ: card mạng, RMW, QoS từng cặp. <code>-rf</code> chỉ mục lỗi, <code>-iw</code> coi cảnh báo là lỗi</td>
+</tr>
+<tr>
+<td><code>ros2 doctor hello</code></td>
+<td>Phát và nghe thử giữa nhiều máy</td>
+</tr>
+<tr>
+<td><code>ros2 run tf2_ros tf2_echo odom laser_frame</code></td>
+<td>Transform từ khung thứ nhất tới khung thứ hai. Thêm số để giới hạn Hz</td>
+</tr>
+<tr>
+<td><code>ros2 run tf2_ros tf2_monitor odom laser_frame</code></td>
+<td>Độ trễ của cả chuỗi</td>
+</tr>
+<tr>
+<td><code>ros2 run tf2_tools view_frames</code></td>
+<td>Nghe 5 s, ghi <code>frames_&lt;ngày giờ&gt;.pdf</code></td>
+</tr>
+<tr>
+<td><code>ros2 run tf2_ros static_transform_publisher --x 0.1 --yaw 1.57 --frame-id base_link --child-frame-id cam</code></td>
+<td>Phát một transform cố định (m, rad)</td>
+</tr>
+<tr>
+<td><code>rqt_graph</code></td>
+<td>Đồ thị node và topic. Bỏ chọn <em>Dead sinks</em>, <em>Debug</em> để thấy đủ</td>
+</tr>
+<tr>
+<td><code>rqt_console</code></td>
+<td>Log của mọi node, lọc theo mức</td>
+</tr>
+<tr>
+<td><code>ros2 run rqt_plot rqt_plot /odom/twist/twist/linear/x</code></td>
+<td>Vẽ theo thời gian, trường ngăn bằng dấu <code>/</code></td>
+</tr>
+<tr>
+<td><code>rviz2 -d file.rviz</code></td>
+<td>Mở với cấu hình có sẵn</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>tf2_echo A B</code> in gì.</strong> Kết quả là <span class="arithmatex">\({}^{A}\mathbf T_{B}\)</span>: tư thế của khung <span class="arithmatex">\(B\)</span> nhìn từ khung <span class="arithmatex">\(A\)</span>. Điểm <span class="arithmatex">\(\mathbf p\)</span> đo trong <span class="arithmatex">\(B\)</span> đổi sang <span class="arithmatex">\(A\)</span> bằng</p>
+<div class="arithmatex">\[
+{}^{A}\mathbf p={}^{A}\mathbf R_{B}\,{}^{B}\mathbf p+{}^{A}\mathbf t_{B}
+\]</div>
+<ul>
+<li><span class="arithmatex">\({}^{A}\mathbf R_{B}\)</span>: ma trận quay, không đơn vị. <span class="arithmatex">\({}^{A}\mathbf t_{B}\)</span>: gốc của <span class="arithmatex">\(B\)</span> trong <span class="arithmatex">\(A\)</span> (m).</li>
+<li>Chứng minh và quy ước đầy đủ: <a href="../../bai/tf2/">bài 5.2</a>.</li>
+</ul>
+<h2 id="vi-du-tung-buoc">2.6.4. Ví dụ từng bước</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-30-1"><a href="#__codelineno-30-1" id="__codelineno-30-1" name="__codelineno-30-1"></a>$ ros2 run tf2_ros tf2_echo odom laser_frame
+</span><span id="__span-30-2"><a href="#__codelineno-30-2" id="__codelineno-30-2" name="__codelineno-30-2"></a>Waiting for transform odom -&gt;  laser_frame: Invalid frame ID "odom" passed to canTransform argument target_frame - frame does not exist
+</span><span id="__span-30-3"><a href="#__codelineno-30-3" id="__codelineno-30-3" name="__codelineno-30-3"></a>At time 1798124551.478878898
+</span><span id="__span-30-4"><a href="#__codelineno-30-4" id="__codelineno-30-4" name="__codelineno-30-4"></a>- Translation: [0.128, 0.000, 0.147]
+</span><span id="__span-30-5"><a href="#__codelineno-30-5" id="__codelineno-30-5" name="__codelineno-30-5"></a>- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
+</span></code></pre></div>
+<ol>
+<li>Dòng <code>does not exist</code> <strong>đầu tiên</strong> là bình thường: lệnh vừa bật, chưa nhận được TF. Chỉ đáng lo khi nó lặp mãi.</li>
+<li>Tâm quét cao 0.147 m so với sàn và ở trước trục bánh 0.128 m, khớp với <code>lidar_x</code> trong <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_description/urdf/amr_3wd.urdf.xacro:7</code>.</li>
+<li>README của workspace ghi 16,9 cm. Lấy con số tính từ URDF.</li>
+</ol>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-31-1"><a href="#__codelineno-31-1" id="__codelineno-31-1" name="__codelineno-31-1"></a>$ ros2 run tf2_ros tf2_monitor odom laser_frame
+</span><span id="__span-31-2"><a href="#__codelineno-31-2" id="__codelineno-31-2" name="__codelineno-31-2"></a>Chain is: odom -&gt; base_footprint -&gt; base_link -&gt; laser_frame
+</span><span id="__span-31-3"><a href="#__codelineno-31-3" id="__codelineno-31-3" name="__codelineno-31-3"></a>Net delay     avg = 0.00416558: max = 0.0237248
+</span></code></pre></div>
+<p>Cả chuỗi trễ trung bình 4 ms, tối đa 24 ms.</p>
+<p><code>ros2 doctor</code> trên phòng tập:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-32-1"><a href="#__codelineno-32-1" id="__codelineno-32-1" name="__codelineno-32-1"></a>UserWarning: Publisher without subscriber detected on /scan.
+</span><span id="__span-32-2"><a href="#__codelineno-32-2" id="__codelineno-32-2" name="__codelineno-32-2"></a>All 3 checks passed
+</span></code></pre></div>
+<p>Cảnh báo này đúng: chưa có SLAM nào nghe <code>/scan</code>. Nếu SLAM <strong>đang chạy</strong> mà vẫn thấy dòng này thì tên topic không khớp.</p>
+<h2 id="loi-va-bay-hay-gap">2.6.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong>RViz trống, <code>Fixed Frame [map] does not exist</code></strong>: chưa có SLAM hay AMCL. Đổi <em>Fixed Frame</em> thành <code>odom</code>.</li>
+<li><strong>RViz thấy TF nhưng không thấy <code>/scan</code></strong>: đổi <em>Reliability Policy</em> của mục LaserScan thành <em>Best Effort</em> nếu publisher là best effort.</li>
+<li><strong>Hai cây rời trong <code>view_frames</code></strong>: thiếu node phát cạnh ở giữa. Phòng tập có thể giả lỗi này: <code>-p fault:=c</code> bỏ <code>odom → base_footprint</code>.</li>
+<li><strong>Một khung có hai cha, hoặc nhảy qua lại</strong>: hai node cùng phát một cạnh. Hay gặp nhất: EKF và firmware cùng phát <code>odom → base_footprint</code>.</li>
+<li><strong><code>tf2_echo</code> in tên khung ngược với bạn nghĩ</strong>: khung <strong>thứ nhất</strong> là khung nhìn, khung thứ hai là vật.</li>
+<li><strong>Qua SSH, <code>rviz2</code> báo <code>could not connect to display</code></strong>: chạy RViz trên laptop, cùng <code>ROS_DOMAIN_ID</code>, không chạy trên robot.</li>
+</ul>
+<h2 id="tu-kiem-tra">2.6.6. Tự kiểm tra</h2>
+<details>
+<summary>1. <code>tf2_echo base_link camera</code> in translation <code>[0.1, 0, 0.2]</code>, không quay. Vật ở <code>[0, 0, 1]</code> trong khung camera nằm đâu trong <code>base_link</code>?</summary>
+<p><span class="arithmatex">\(\mathbf R=\mathbf I\)</span> nên cộng thẳng: <span class="arithmatex">\([0.1,\,0,\,1.2]\)</span> m. Nếu số này vô lý (vật trước mặt lại ở trên trời) thì bạn quên phép quay sang khung quang học.</p>
+</details>
+<details>
+<summary>2. Thực hành: thêm một camera giả, cao 0.3 m, nghiêng xuống 20°, gắn vào <code>base_link</code>. Kiểm tra bằng <code>tf2_echo</code>.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-33-1"><a href="#__codelineno-33-1" id="__codelineno-33-1" name="__codelineno-33-1"></a>ros2<span class="w"> </span>run<span class="w"> </span>tf2_ros<span class="w"> </span>static_transform_publisher<span class="w"> </span>--z<span class="w"> </span><span class="m">0</span>.3<span class="w"> </span>--pitch<span class="w"> </span><span class="m">0</span>.349<span class="w"> </span>--frame-id<span class="w"> </span>base_link<span class="w"> </span>--child-frame-id<span class="w"> </span>cam_thu
+</span><span id="__span-33-2"><a href="#__codelineno-33-2" id="__codelineno-33-2" name="__codelineno-33-2"></a>ros2<span class="w"> </span>run<span class="w"> </span>tf2_ros<span class="w"> </span>tf2_echo<span class="w"> </span>base_link<span class="w"> </span>cam_thu
+</span></code></pre></div>
+<p><span class="arithmatex">\(20^\circ=0.349\)</span> rad. Pitch <strong>dương</strong> là chúi xuống, vì trục <span class="arithmatex">\(y\)</span> hướng sang trái.</p>
+</details><hr/>
+<h2 id="tong-hop">2.6.7. Bài tổng hợp chương 1 và 2</h2>
+<p>Không cần robot. Làm lần lượt, tự kiểm tra bằng output.</p>
+<ol>
+<li>Build workspace của repo A theo <a href="../../bai/workspace/">bài 2.1</a>.</li>
+<li>Chạy <code>docs/scripts/run_robot.sh</code> trong <code>tmux</code>. Rời phiên.</li>
+<li>Tìm PID của <code>lidar_bridge</code> và cổng UDP nó đang nghe.</li>
+<li>Gửi <code>SIGKILL</code> cho riêng <code>lidar_bridge</code>. Giải thích vì sao <code>run_robot.sh</code> <strong>không</strong> dừng.</li>
+</ol>
+<details>
+<summary>Lời giải</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-60-1"><a href="#__codelineno-60-1" id="__codelineno-60-1" name="__codelineno-60-1"></a>tmux<span class="w"> </span>new<span class="w"> </span>-s<span class="w"> </span>robot
+</span><span id="__span-60-2"><a href="#__codelineno-60-2" id="__codelineno-60-2" name="__codelineno-60-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">ROS_WS</span><span class="o">=</span>~/esp32-4wd-amr-ros2-humble/ros2_ws
+</span><span id="__span-60-3"><a href="#__codelineno-60-3" id="__codelineno-60-3" name="__codelineno-60-3"></a>docs/scripts/run_robot.sh
+</span><span id="__span-60-4"><a href="#__codelineno-60-4" id="__codelineno-60-4" name="__codelineno-60-4"></a><span class="c1"># Ctrl+B rồi d</span>
+</span><span id="__span-60-5"><a href="#__codelineno-60-5" id="__codelineno-60-5" name="__codelineno-60-5"></a>pgrep<span class="w"> </span>-af<span class="w"> </span><span class="s1">'[l]idar_bridge'</span>
+</span><span id="__span-60-6"><a href="#__codelineno-60-6" id="__codelineno-60-6" name="__codelineno-60-6"></a>sudo<span class="w"> </span>ss<span class="w"> </span>-ulpn<span class="w"> </span><span class="s1">'sport = :8889'</span>
+</span><span id="__span-60-7"><a href="#__codelineno-60-7" id="__codelineno-60-7" name="__codelineno-60-7"></a>pkill<span class="w"> </span>-KILL<span class="w"> </span>-f<span class="w"> </span><span class="s1">'[l]idar_bridge --ros'</span>
+</span></code></pre></div>
+<p><code>run_robot.sh</code> theo dõi <code>ros2 launch</code>, không theo dõi từng node. <code>ros2 launch</code> mặc định vẫn sống khi một node chết, trừ khi node đó khai báo <code>on_exit=Shutdown()</code>. Launch file của repo A không khai báo điều này cho <code>lidar_bridge</code>.</p>
+</details>
+

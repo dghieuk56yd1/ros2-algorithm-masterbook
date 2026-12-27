@@ -1,0 +1,167 @@
+<h1>1.4. USB, serial và tên cố định</h1>
+<h2 id="tai-sao-can">1.4.1. Tại sao cần</h2>
+<p>ESP32 hôm nay là <code>/dev/ttyUSB0</code>, rút cắm lại thành <code>/dev/ttyUSB1</code>. Đây là dòng đầu tiên trong bảng lỗi của repo C (<code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:170</code>). Robot có hai thiết bị serial thì thứ tự khi khởi động là ngẫu nhiên, và driver LiDAR có thể mở nhầm cổng của ESP32.</p>
+<h2 id="hinh-dung">1.4.2. Hình dung</h2>
+<p>Số <code>0</code>, <code>1</code> chỉ là <strong>thứ tự cắm</strong>. Muốn tên cố định phải dựa vào thứ không đổi: mã nhà sản xuất, số serial của chip, hoặc <strong>ổ cắm vật lý</strong>.</p>
+<pre class="mermaid"><code>flowchart LR
+    U["Cắm USB"] --&gt; K["Kernel&lt;br/&gt;tạo ttyUSB0"]
+    K --&gt; D["udev đọc&lt;br/&gt;/etc/udev/rules.d"]
+    D --&gt; S["Symlink&lt;br/&gt;/dev/esp32_base"]
+    D --&gt; G["Nhóm dialout&lt;br/&gt;quyền 0660"]</code></pre>
+<h2 id="giai-phau">1.4.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lsusb</code></td>
+<td>Liệt kê thiết bị USB. <code>-t</code> dạng cây kèm tốc độ, <code>-v -d 10c4:ea60</code> chi tiết một mã</td>
+</tr>
+<tr>
+<td><code>sudo dmesg -w</code></td>
+<td>Log kernel, <code>-w</code> chờ dòng mới. Mở trước, cắm sau</td>
+</tr>
+<tr>
+<td><code>ls -l /dev/serial/by-id/</code></td>
+<td>Tên ổn định mà Ubuntu tự tạo</td>
+</tr>
+<tr>
+<td><code>udevadm info -a -n /dev/ttyUSB0</code></td>
+<td>Mọi thuộc tính dùng được trong luật. <code>-a</code> đi ngược lên thiết bị cha, <code>-n</code> theo tên file</td>
+</tr>
+<tr>
+<td><code>sudo udevadm control --reload</code></td>
+<td>Đọc lại luật</td>
+</tr>
+<tr>
+<td><code>sudo udevadm trigger</code></td>
+<td>Áp dụng cho thiết bị đang cắm</td>
+</tr>
+<tr>
+<td><code>sudo udevadm test /sys/class/tty/ttyUSB0</code></td>
+<td>Chạy thử, in từng luật khớp</td>
+</tr>
+</tbody>
+</table>
+<p>Khi cắm một board ESP32 dùng chip CP2102 (<strong>minh họa</strong>, máy thử không có USB):</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-36-1"><a href="#__codelineno-36-1" id="__codelineno-36-1" name="__codelineno-36-1"></a>$ lsusb
+</span><span id="__span-36-2"><a href="#__codelineno-36-2" id="__codelineno-36-2" name="__codelineno-36-2"></a>Bus 001 Device 007: ID 10c4:ea60 Silicon Labs CP210x UART Bridge
+</span><span id="__span-36-3"><a href="#__codelineno-36-3" id="__codelineno-36-3" name="__codelineno-36-3"></a>$ sudo dmesg -w
+</span><span id="__span-36-4"><a href="#__codelineno-36-4" id="__codelineno-36-4" name="__codelineno-36-4"></a>usb 1-2: New USB device found, idVendor=10c4, idProduct=ea60, bcdDevice= 1.00
+</span><span id="__span-36-5"><a href="#__codelineno-36-5" id="__codelineno-36-5" name="__codelineno-36-5"></a>usb 1-2: SerialNumber: 0001
+</span><span id="__span-36-6"><a href="#__codelineno-36-6" id="__codelineno-36-6" name="__codelineno-36-6"></a>usb 1-2: cp210x converter now attached to ttyUSB0
+</span></code></pre></div>
+<ul>
+<li><code>10c4:ea60</code> là <code>idVendor:idProduct</code>. Chip hay gặp khác: <code>1a86:7523</code> là CH340.</li>
+<li><code>1-2</code> là <strong>vị trí</strong>: bus 1, cổng 2. Cắm sang ổ khác thì số này đổi.</li>
+<li><code>SerialNumber</code> là của chip. CH340 phổ biến không có. Nhiều board CP2102 rẻ tiền cùng mang số <code>0001</code>.</li>
+</ul>
+<p><strong>File luật</strong> <code>[Đề xuất mới - chưa có trong repo gốc]</code>. Ở repo A, LiDAR nối thẳng vào ESP32 nên laptop chỉ thấy một cổng. Luật thứ hai dành cho robot có LiDAR cắm USB.</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-37-1"><a href="#__codelineno-37-1" id="__codelineno-37-1" name="__codelineno-37-1"></a># /etc/udev/rules.d/99-robot-serial.rules : fixed names for the robot's USB serial devices
+</span><span id="__span-37-2"><a href="#__codelineno-37-2" id="__codelineno-37-2" name="__codelineno-37-2"></a>#
+</span><span id="__span-37-3"><a href="#__codelineno-37-3" id="__codelineno-37-3" name="__codelineno-37-3"></a># Find your own values with:  udevadm info -a -n /dev/ttyUSB0 | grep -E 'KERNELS|idVendor|idProduct|serial'
+</span><span id="__span-37-4"><a href="#__codelineno-37-4" id="__codelineno-37-4" name="__codelineno-37-4"></a># Matching keys use "==", assignments use "=" (replace) or "+=" (add). One rule = one line.
+</span><span id="__span-37-5"><a href="#__codelineno-37-5" id="__codelineno-37-5" name="__codelineno-37-5"></a>
+</span><span id="__span-37-6"><a href="#__codelineno-37-6" id="__codelineno-37-6" name="__codelineno-37-6"></a># ESP32 board with a CP2102 chip: this chip has a serial number, so match the board itself
+</span><span id="__span-37-7"><a href="#__codelineno-37-7" id="__codelineno-37-7" name="__codelineno-37-7"></a>SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", ATTRS{serial}=="0001", SYMLINK+="esp32_base", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
+</span><span id="__span-37-8"><a href="#__codelineno-37-8" id="__codelineno-37-8" name="__codelineno-37-8"></a>
+</span><span id="__span-37-9"><a href="#__codelineno-37-9" id="__codelineno-37-9" name="__codelineno-37-9"></a># USB LiDAR adapter with a CH340 chip: no serial number, so match the USB socket it is plugged into
+</span><span id="__span-37-10"><a href="#__codelineno-37-10" id="__codelineno-37-10" name="__codelineno-37-10"></a>SUBSYSTEM=="tty", KERNELS=="1-2", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="lidar", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Phần</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>==</code></td>
+<td><strong>So khớp</strong>. Mọi điều kiện trên dòng phải đúng</td>
+</tr>
+<tr>
+<td><code>=</code>, <code>+=</code></td>
+<td><strong>Gán</strong>, thêm vào danh sách</td>
+</tr>
+<tr>
+<td><code>SUBSYSTEM=="tty"</code></td>
+<td>Chỉ xét file cổng serial, không xét chính con chip USB</td>
+</tr>
+<tr>
+<td><code>ATTRS{...}</code></td>
+<td>Thuộc tính của thiết bị <strong>hoặc một thiết bị cha</strong> (chữ <code>S</code>). <code>ATTR</code> không có <code>S</code> chỉ xét chính nó</td>
+</tr>
+<tr>
+<td><code>KERNELS=="1-2"</code></td>
+<td>Tên của thiết bị cha: ổ cắm vật lý</td>
+</tr>
+<tr>
+<td><code>SYMLINK+="lidar"</code></td>
+<td>Tạo <code>/dev/lidar</code>. Tên <code>ttyUSB0</code> vẫn còn</td>
+</tr>
+<tr>
+<td><code>GROUP</code>, <code>MODE</code></td>
+<td>Nhóm và quyền của file thiết bị</td>
+</tr>
+<tr>
+<td><code>ENV{ID_MM_DEVICE_IGNORE}="1"</code></td>
+<td>Dặn ModemManager đừng thử nói chuyện với cổng này</td>
+</tr>
+</tbody>
+</table>
+<p>Mọi <code>ATTRS</code> và <code>KERNELS</code> trên một dòng phải cùng nằm ở <strong>một</strong> thiết bị cha. <code>udevadm info -a</code> in từng khối cho từng thiết bị: lấy các giá trị trong cùng một khối.</p>
+<p>Số <code>99</code> trong tên file: các file được đọc theo thứ tự tên, <code>99</code> chạy sau cùng.</p>
+<h2 id="vi-du-tung-buoc">1.4.4. Ví dụ từng bước</h2>
+<p>Cài luật và kiểm tra. Output này lấy từ một cổng <code>ttyS0</code> thật, với luật khớp theo <code>KERNEL=="ttyS0"</code>:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-38-1"><a href="#__codelineno-38-1" id="__codelineno-38-1" name="__codelineno-38-1"></a>sudo<span class="w"> </span>cp<span class="w"> </span>docs/scripts/99-robot-serial.rules<span class="w"> </span>/etc/udev/rules.d/
+</span><span id="__span-38-2"><a href="#__codelineno-38-2" id="__codelineno-38-2" name="__codelineno-38-2"></a>sudo<span class="w"> </span>udevadm<span class="w"> </span>control<span class="w"> </span>--reload
+</span><span id="__span-38-3"><a href="#__codelineno-38-3" id="__codelineno-38-3" name="__codelineno-38-3"></a>sudo<span class="w"> </span>udevadm<span class="w"> </span>trigger
+</span><span id="__span-38-4"><a href="#__codelineno-38-4" id="__codelineno-38-4" name="__codelineno-38-4"></a>sudo<span class="w"> </span>udevadm<span class="w"> </span><span class="nb">test</span><span class="w"> </span>/sys/class/tty/ttyS0<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>rules
+</span><span id="__span-38-5"><a href="#__codelineno-38-5" id="__codelineno-38-5" name="__codelineno-38-5"></a>ls<span class="w"> </span>-l<span class="w"> </span>/dev/esp32_base
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-39-1"><a href="#__codelineno-39-1" id="__codelineno-39-1" name="__codelineno-39-1"></a>ttyS0: /etc/udev/rules.d/99-lab.rules:1 GROUP 20
+</span><span id="__span-39-2"><a href="#__codelineno-39-2" id="__codelineno-39-2" name="__codelineno-39-2"></a>ttyS0: /etc/udev/rules.d/99-lab.rules:1 MODE 0660
+</span><span id="__span-39-3"><a href="#__codelineno-39-3" id="__codelineno-39-3" name="__codelineno-39-3"></a>ttyS0: /etc/udev/rules.d/99-lab.rules:1 LINK 'esp32_base'
+</span><span id="__span-39-4"><a href="#__codelineno-39-4" id="__codelineno-39-4" name="__codelineno-39-4"></a>lrwxrwxrwx 1 root root 5 Dec 24 13:46 /dev/esp32_base -&gt; ttyS0
+</span></code></pre></div>
+<p>Ba dòng đầu cho biết <strong>file nào, dòng mấy</strong> đã khớp. Không thấy dòng nào của bạn nghĩa là điều kiện sai.</p>
+<p>Dùng tên mới với driver của repo C, không sửa code:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-40-1"><a href="#__codelineno-40-1" id="__codelineno-40-1" name="__codelineno-40-1"></a>ros2<span class="w"> </span>launch<span class="w"> </span>arm_bringup<span class="w"> </span>robot.launch.py<span class="w"> </span>serial_port:<span class="o">=</span>/dev/esp32_base
+</span></code></pre></div>
+<p>Repo C không có luật <code>udev</code>. Nó tự dò bằng <code>/dev/serial/by-id/</code> và <code>readlink -f</code>: <code>_references/esp32-eye-in-hand-arm-ros2-humble/scripts/robot_real.sh:7</code>. Cách đó đủ khi chỉ có <strong>một</strong> thiết bị serial.</p>
+<h2 id="loi-va-bay-hay-gap">1.4.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong>CH340 cắm vào là mất</strong>: <code>brltty</code> (màn hình chữ nổi) chiếm cổng trên Ubuntu 22.04. Gỡ: <code>sudo apt remove brltty</code>. Cả repo A (<code>_references/esp32-4wd-amr-ros2-humble/README.md:293</code>) và repo C (<code>_references/esp32-eye-in-hand-arm-ros2-humble/docs/nhat_ky.md:48</code>) đều gặp.</li>
+<li><strong>Không thấy gì trong <code>dmesg</code></strong>: cáp chỉ có dây nguồn. Đổi cáp trước khi nghi driver.</li>
+<li><strong>Viết <code>=</code> thay cho <code>==</code></strong>: ở phép so <code>SUBSYSTEM</code>, <code>udev</code> trên Ubuntu 22.04 báo <code>Invalid operator for SUBSYSTEM</code> và bỏ qua dòng đó. Thông báo chỉ hiện trong <code>udevadm test</code> hoặc <code>journalctl</code>, không hiện khi <code>reload</code>.</li>
+<li><strong>Hai board cùng số serial <code>0001</code></strong>: cả hai giành tên <code>/dev/esp32_base</code>. Dùng <code>KERNELS</code> theo ổ cắm.</li>
+<li><strong>Hai chương trình cùng mở một cổng</strong>: mỗi bên nhận một phần số byte, cả hai đều hỏng. Tắt Serial Monitor của PlatformIO trước khi chạy agent.</li>
+<li><strong>Mở cổng làm ESP32 khởi động lại</strong>: mạch nạp tự động nối DTR và RTS với chân EN, IO0. Đợi khoảng 2 giây rồi mới nói chuyện.</li>
+</ul>
+<h2 id="tu-kiem-tra">1.4.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Hai ESP32 giống hệt, cùng <code>10c4:ea60</code>, cùng serial <code>0001</code>. Viết phần điều kiện để phân biệt.</summary>
+<p>Theo ổ cắm: một dòng <code>KERNELS=="1-1"</code>, dòng kia <code>KERNELS=="1-2"</code>, vẫn giữ <code>SUBSYSTEM</code> và hai mã. Điều kiện kèm theo: không được đổi ổ cắm. Dán nhãn lên ổ.</p>
+</details>
+<details>
+<summary>2. Thực hành: xem thuộc tính của một cổng <code>tty</code> có sẵn trên máy bạn.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-41-1"><a href="#__codelineno-41-1" id="__codelineno-41-1" name="__codelineno-41-1"></a>udevadm<span class="w"> </span>info<span class="w"> </span>-a<span class="w"> </span>-n<span class="w"> </span>/dev/ttyS0<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-n<span class="w"> </span><span class="m">20</span>
+</span></code></pre></div>
+<p>Khối đầu có <code>KERNEL=="ttyS0"</code> và <code>ATTR{...}</code>: chính thiết bị. Các khối sau có <code>KERNELS</code>, <code>ATTRS</code>: thiết bị cha.</p>
+</details>
+<details>
+<summary>3. Sửa luật xong, <code>reload</code> xong, <code>/dev/lidar</code> vẫn không có. Hai bước kiểm tra tiếp theo?</summary>
+<p><code>sudo udevadm trigger</code> hoặc rút cắm lại, vì luật chỉ chạy khi có sự kiện. Rồi <code>sudo udevadm test /sys/class/tty/ttyUSB0</code> để xem dòng luật có khớp không.</p>
+</details><hr/>
+

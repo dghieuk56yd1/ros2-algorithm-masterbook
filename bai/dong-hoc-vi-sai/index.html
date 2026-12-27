@@ -1,0 +1,4706 @@
+
+<!doctype html>
+<html lang="vi" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Giáo trình thuật toán robotics và điều khiển trên ROS 2 Humble (Ubuntu 22.04)">
+      
+      
+      
+        <link rel="canonical" href="https://dghieuk56yd1.github.io/ros2-algorithm-masterbook/bai/dong-hoc-vi-sai/">
+      
+      
+        <link rel="prev" href="../../chuong/07/">
+      
+      
+        <link rel="next" href="../odometry/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
+    
+    
+      
+        <title>7.1. Động học vi sai và giới hạn tốc độ bánh - ROS 2 Algorithm Masterbook</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#ky-hieu-frame-va-tham-so" class="md-skip">
+          Bỏ qua
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Đầu trang">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-header__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            ROS 2 Algorithm Masterbook
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              7.1. Động học vi sai và giới hạn tốc độ bánh
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền tối"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền tối" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Chuyển sang nền sáng"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Chuyển sang nền sáng" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Tìm kiếm" placeholder="Tìm kiếm" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Tìm kiếm">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Xoá" aria-label="Xoá" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Thanh điều hướng" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="ROS 2 Algorithm Masterbook" class="md-nav__button md-logo" aria-label="ROS 2 Algorithm Masterbook" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    ROS 2 Algorithm Masterbook
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../.." class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bắt đầu
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_1" id="__nav_1_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Bắt đầu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../loi-noi-dau/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Lời nói đầu
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Cách học
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 1. Công cụ
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 1. Công cụ
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/01/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    1. Linux cho robot
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/02/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    2. Dùng ROS 2 từ dòng lệnh
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/03/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    3. Tự viết node ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/04/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    4. Bên trong ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 2. Chiếc xe đầu tiên
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 2. Chiếc xe đầu tiên
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/05/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    5. Hình học và khung tọa độ
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/06/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    6. Dựng thân robot và cho nó sống trong mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../chuong/07/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7. Xe lăn thế nào: động học và odometry
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    7. Xe lăn thế nào: động học và odometry
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7.1. Động học vi sai và giới hạn tốc độ bánh
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7.1. Động học vi sai và giới hạn tốc độ bánh
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#ky-hieu-frame-va-tham-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.1. Ký hiệu, frame và tham số
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dong-hoc-vi-sai-va-gioi-han-toc-do-banh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2. Động học vi sai và giới hạn tốc độ bánh
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7.1.2. Động học vi sai và giới hạn tốc độ bánh">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7.1.2.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-chay-duoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#lam-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.3. Làm thêm: kiểm công thức trên chiếc xe của bạn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../odometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7.2. Odometry theo cung tròn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../covariance-odometry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7.3. Lan truyền covariance
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../hieu-chinh-banh/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7.4. Hiệu chỉnh bán kính bánh và khoảng cách bánh
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../moi-loai-de/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    7.5. Mọi loại đế: skid-steer, Ackermann, omni, Mecanum
+  
+
+    
+  </span>
+  
+  
+    
+  
+  
+    <span class="md-status md-status--extra" title="Mở rộng, học ở Lượt 2">
+    </span>
+  
+
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/08/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    8. Bánh quay đúng tốc độ: PID
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/09/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    9. LiDAR: từ byte đến vòng quét đúng
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/10/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    10. ESP32: đưa phần cứng lên ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 3. Biết mình ở đâu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 3. Biết mình ở đâu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/11/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    11. Bản đồ lưới và khoảng cách trên đó
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/12/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    12. Định vị trên bản đồ có sẵn
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/13/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    13. Gộp cảm biến: họ bộ lọc Kalman
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/14/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    14. SLAM: vừa vẽ bản đồ vừa định vị
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 4. Tự đi tới đích
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 4. Tự đi tới đích
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/15/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    15. Tìm đường và lên lịch chạy
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/16/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    16. Né vật và bám đường
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/17/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    17. Nav2 từ đầu đến cuối
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/18/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    18. Robot tự làm trọn một việc
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 5. Tay máy và camera
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 5. Tay máy và camera
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/19/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    19. Tay máy: động học và động lực học
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/20/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    20. MoveIt 2: tay máy tự tìm đường
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/21/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    21. Thị giác cho robot
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 6. Điều khiển nâng cao và nhiều robot
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 6. Điều khiển nâng cao và nhiều robot
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/22/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    22. Điều khiển nâng cao
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/23/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    23. Nhiều robot và người đi lại
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 7. Mô phỏng
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 7. Mô phỏng
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/24/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    24. MuJoCo: mô hình robot
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/25/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    25. MuJoCo: vật lý và tiếp xúc
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/26/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    26. Nối MuJoCo với ROS 2
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/27/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    27. Từ mô phỏng ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 8. Ra robot thật
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 8. Ra robot thật
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/28/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    28. Đưa lên xe thật và vận hành
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/29/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    29. Repo A: xe AMR dùng ESP32
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/30/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    30. Repo B: đội AGV phân loại hàng
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/31/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    31. Repo C: tay máy có camera ở cổ tay
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Phần 9. Nâng cấp và nghiên cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Phần 9. Nâng cấp và nghiên cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/32/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    32. Nâng cấp thuật toán cho xe 4WD
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+    
+    
+      
+        
+        
+      
+    
+    <li class="md-nav__item md-nav__item--pruned md-nav__item--nested">
+      
+        
+  
+  
+  
+    <a href="../../chuong/33/" class="md-nav__link">
+      
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    33. Chuyển sang bánh Mecanum
+  
+
+    
+  </span>
+  
+  
+
+      
+        <span class="md-nav__icon md-icon"></span>
+      
+    </a>
+  
+
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+    
+    
+      
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tra cứu
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tra cứu
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../algorithm_ladder/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bậc thang thuật toán
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../chon-thuat-toan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chọn thuật toán
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../thuat-ngu/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Thuật ngữ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Code chạy kèm sách
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../nguon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kiểm chứng và nguồn
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../00_audit_inventory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bản kiểm kê ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../repos/yaml_parameters/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tham số YAML của ba repo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Mục lục">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Mục lục
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#ky-hieu-frame-va-tham-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.1. Ký hiệu, frame và tham số
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dong-hoc-vi-sai-va-gioi-han-toc-do-banh" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2. Động học vi sai và giới hạn tốc độ bánh
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7.1.2. Động học vi sai và giới hạn tốc độ bánh">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#bai-toan" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.1. Bài toán
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7.1.2.1. Bài toán">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#tai-sao-can" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tại sao cần
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hinh-dung" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hình dung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vao-va-ra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Vào và ra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mo-hinh-toan-va-dan-xuat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.2. Mô hình toán và dẫn xuất
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ma-gia" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.3. Mã giả
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-chay-duoc" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.4. Code chạy được
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#phan-tich" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.5. Phân tích
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#vi-du-tinh-so" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.6. Ví dụ tính số
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#bay-hay-gap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.7. Bẫy hay gặp
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tu-kiem-tra" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.2.8. Tự kiểm tra
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#lam-them" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7.1.3. Làm thêm: kiểm công thức trên chiếc xe của bạn
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1>7.1. Động học vi sai và giới hạn tốc độ bánh</h1><div class="lesson" data-slug="dong-hoc-vi-sai"><p class="lesson__line"><a href="../../chuong/07/">Chương 7. Xe lăn thế nào: động học và odometry</a> <span class="stars" title="Độ khó 1 trên 5">★☆☆☆☆</span></p><dl><dt>Cần có trước</dt><dd><a href="../../bai/tf2/">5.2. TF2: đại số cây và nội suy theo thời gian</a></dd><dt>Học xong</dt><dd>Từ /cmd_vel ra tốc độ hai bánh</dd></dl></div>
+<h2 id="ky-hieu-frame-va-tham-so">7.1.1. Ký hiệu, frame và tham số<a class="headerlink" href="#ky-hieu-frame-va-tham-so" title="Permanent link">&para;</a></h2>
+<p>Robot có hai bánh chủ động đồng trục và các bánh phụ tự do. Hệ tọa độ thuận tay phải, <span class="arithmatex">\(x\)</span> hướng về trước, <span class="arithmatex">\(y\)</span> sang trái, <span class="arithmatex">\(z\)</span> lên trên (REP 103); góc dương là ngược chiều kim đồng hồ.</p>
+<details class="note">
+<summary>Ôn nhanh: radian, sin và cos, đạo hàm, tích phân</summary>
+<ul>
+<li><strong>Radian</strong> đo góc bằng độ dài cung chia bán kính. Bánh bán kính <span class="arithmatex">\(r\)</span> quay góc <span class="arithmatex">\(\phi\)</span> (rad) thì lăn được <span class="arithmatex">\(r\phi\)</span> mét. Vì vậy <span class="arithmatex">\(v=r\omega\)</span> chỉ đúng khi <span class="arithmatex">\(\omega\)</span> tính bằng rad/s. <span class="arithmatex">\(\pi\)</span> rad <span class="arithmatex">\(=180°\)</span>, 1 rad <span class="arithmatex">\(\approx57.3°\)</span>.</li>
+<li><strong>sin và cos</strong> tách một bước đi thành hai phần. Đi 1 m theo hướng 30° là đi <span class="arithmatex">\(\cos30°=0.866\)</span> m theo <span class="arithmatex">\(x\)</span> và <span class="arithmatex">\(\sin30°=0.5\)</span> m theo <span class="arithmatex">\(y\)</span>.</li>
+<li><strong>Đạo hàm</strong> <span class="arithmatex">\(\dot x\)</span> là tốc độ thay đổi của <span class="arithmatex">\(x\)</span> theo thời gian. <span class="arithmatex">\(x\)</span> tính bằng m thì <span class="arithmatex">\(\dot x\)</span> tính bằng m/s.</li>
+<li><strong>Tích phân</strong> đi chiều ngược lại: biết tốc độ, cộng dồn rất nhiều mẩu nhỏ để ra quãng đường. Odometry chính là phép cộng dồn này.</li>
+</ul>
+</details>
+<table>
+<thead>
+<tr>
+<th>Ký hiệu</th>
+<th>Ý nghĩa</th>
+<th>Đơn vị</th>
+<th>Frame</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\{O\}\)</span></td>
+<td>Frame <code>odom</code>: cố định với mặt sàn, gốc tại chỗ robot khởi động</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\{B\}\)</span></td>
+<td>Frame <code>base_footprint</code>: gốc tại trung điểm trục bánh</td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(x, y, \theta\)</span></td>
+<td>Pose của <span class="arithmatex">\(\{B\}\)</span>, <span class="arithmatex">\(\theta\in(-\pi,\pi]\)</span></td>
+<td>m, m, rad</td>
+<td><span class="arithmatex">\(\{O\}\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(v, \omega\)</span></td>
+<td>Vận tốc tiến và vận tốc góc của thân</td>
+<td>m/s, rad/s</td>
+<td><span class="arithmatex">\(\{B\}\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\omega_l, \omega_r\)</span></td>
+<td>Tốc độ góc bánh trái, phải (dương khi robot tiến)</td>
+<td>rad/s</td>
+<td>trục bánh</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(r\)</span></td>
+<td>Bán kính bánh</td>
+<td>m</td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(L\)</span></td>
+<td>Khoảng cách hai điểm tiếp xúc bánh trái và phải</td>
+<td>m</td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(N\)</span></td>
+<td>Số tick encoder mỗi vòng bánh</td>
+<td>tick/vòng</td>
+<td></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\Delta s_l, \Delta s_r\)</span></td>
+<td>Quãng đường mỗi bánh trong một chu kỳ</td>
+<td>m</td>
+<td>dọc <span class="arithmatex">\(x_B\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\Delta s, \Delta\theta\)</span></td>
+<td>Quãng đường và góc quay của thân trong một chu kỳ</td>
+<td>m, rad</td>
+<td><span class="arithmatex">\(\{B\}\)</span></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\kappa=\omega/v\)</span></td>
+<td>Độ cong quỹ đạo</td>
+<td>1/m</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Tham số thật của hai robot di động:</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Repo A</th>
+<th>Repo B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(r\)</span></td>
+<td>0.055 m, <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:3</code></td>
+<td>0.085 m, <code>_references/sorting-robot-sim/config/robot.yaml:15</code></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(L\)</span></td>
+<td>0.223 m, <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:4</code></td>
+<td>0.511 m, <code>_references/sorting-robot-sim/config/robot.yaml:19</code></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(N\)</span></td>
+<td>800, <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:7</code></td>
+<td>Không dùng encoder: đọc pose thật từ MuJoCo, <code>_references/sorting-robot-sim/controller/agv.py:49-52</code></td>
+</tr>
+</tbody>
+</table>
+<p>Luồng dữ liệu trong repo A:</p>
+<div class="wide" style="--w:875px"><pre class="mermaid"><code>flowchart LR
+    CMD["/cmd_vel&lt;br/&gt;(v, ω)"] --&gt; KIN["Kẹp v, ω&lt;br/&gt;Động học nghịch&lt;br/&gt;Giới hạn bánh"]
+    KIN --&gt; PID["PID&lt;br/&gt;từng bánh&lt;br/&gt;50 Hz"]
+    PID --&gt; M["Động cơ"]
+    M --&gt; ENC["Encoder"]
+    ENC --&gt;|"tốc độ bánh"| PID
+    ENC --&gt; OD["Odometry2D&lt;br/&gt;::update"]
+    OD --&gt; PUB["/odom, TF&lt;br/&gt;30 Hz"]</code></pre></div>
+<h2 id="dong-hoc-vi-sai-va-gioi-han-toc-do-banh">7.1.2. Động học vi sai và giới hạn tốc độ bánh<a class="headerlink" href="#dong-hoc-vi-sai-va-gioi-han-toc-do-banh" title="Permanent link">&para;</a></h2>
+<h3 id="bai-toan">7.1.2.1. Bài toán<a class="headerlink" href="#bai-toan" title="Permanent link">&para;</a></h3>
+<h4 id="tai-sao-can">Tại sao cần<a class="headerlink" href="#tai-sao-can" title="Permanent link">&para;</a></h4>
+<p>Nav2, tay cầm hay bàn phím chỉ nói ở mức <strong>thân xe</strong>: "tiến 0.2 m/s, vừa đi vừa xoay 0.5 rad/s". Động cơ chỉ hiểu ở mức <strong>bánh xe</strong>: "quay 2.6 rad/s". Không có phép đổi giữa hai mức thì không ra được lệnh cho động cơ.</p>
+<p>Chiều ngược lại cũng cần: encoder đo hai bánh, còn người dùng muốn biết <strong>thân xe</strong> đang chạy nhanh bao nhiêu.</p>
+<h4 id="hinh-dung">Hình dung<a class="headerlink" href="#hinh-dung" title="Permanent link">&para;</a></h4>
+<p>Hai người khiêng một cây đòn đi vòng cua. Người phía ngoài phải đi nhanh hơn vì cung của họ dài hơn. Hai bánh xe cũng vậy, và cây đòn chính là trục bánh dài <span class="arithmatex">\(L\)</span>.</p>
+<ul>
+<li>Phần <span class="arithmatex">\(v\)</span> chia đều: hai bánh nhanh như nhau.</li>
+<li>Phần <span class="arithmatex">\(\omega\)</span> chia ngược dấu: một bánh thêm bao nhiêu, bánh kia bớt bấy nhiêu.</li>
+</ul>
+<pre class="mermaid"><code>flowchart LR
+    V["v: tiến"] --&gt;|"+v"| LW["Bánh trái&lt;br/&gt;v − ωL/2"]
+    V --&gt;|"+v"| RW["Bánh phải&lt;br/&gt;v + ωL/2"]
+    W["ω: xoay trái"] --&gt;|"− ωL/2"| LW
+    W --&gt;|"+ ωL/2"| RW
+    LW --&gt;|"chia r"| L2["ω_l (rad/s)"]
+    RW --&gt;|"chia r"| R2["ω_r (rad/s)"]</code></pre>
+<p>Bốn kiểu chạy của repo A, tính bằng đúng sơ đồ trên:</p>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th><span class="arithmatex">\(v\)</span> (m/s)</th>
+<th><span class="arithmatex">\(\omega\)</span> (rad/s)</th>
+<th><span class="arithmatex">\(\omega_l\)</span> (rad/s)</th>
+<th><span class="arithmatex">\(\omega_r\)</span> (rad/s)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đi thẳng</td>
+<td>0.2</td>
+<td>0</td>
+<td>3.636</td>
+<td>3.636</td>
+</tr>
+<tr>
+<td>Xoay tại chỗ sang trái</td>
+<td>0</td>
+<td>1</td>
+<td>−2.027</td>
+<td>2.027</td>
+</tr>
+<tr>
+<td>Rẽ trái</td>
+<td>0.2</td>
+<td>0.5</td>
+<td>2.623</td>
+<td>4.650</td>
+</tr>
+<tr>
+<td>Bánh trái đứng yên</td>
+<td>0.2</td>
+<td>1.794</td>
+<td>0</td>
+<td>7.273</td>
+</tr>
+</tbody>
+</table>
+<h4 id="vao-va-ra">Vào và ra<a class="headerlink" href="#vao-va-ra" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>Vào</strong>: <span class="arithmatex">\((v,\omega)\)</span> mong muốn trong <span class="arithmatex">\(\{B\}\)</span> và giới hạn <span class="arithmatex">\(\omega_{max}\)</span> của mỗi bánh.</li>
+<li><strong>Ra</strong>: <span class="arithmatex">\((\omega_l,\omega_r)\)</span> sao cho <span class="arithmatex">\(|\omega_l|,|\omega_r|\le\omega_{max}\)</span> và robot vẫn đi đúng cung tròn được yêu cầu.</li>
+</ul>
+<h3 id="mo-hinh-toan-va-dan-xuat">7.1.2.2. Mô hình toán và dẫn xuất<a class="headerlink" href="#mo-hinh-toan-va-dan-xuat" title="Permanent link">&para;</a></h3>
+<p>Giả thiết: thân cứng, bánh <strong>lăn không trượt</strong> và không trượt ngang.</p>
+<p><strong>Bước 1. Vị trí hai bánh.</strong> Điểm tiếp xúc bánh trái và phải nằm tại <span class="arithmatex">\(\mathbf p_l=(0,\,L/2)\)</span> và <span class="arithmatex">\(\mathbf p_r=(0,\,-L/2)\)</span> trong <span class="arithmatex">\(\{B\}\)</span>. Dấu của <span class="arithmatex">\(p_y\)</span> là chỗ duy nhất phân biệt trái với phải.</p>
+<p><strong>Bước 2. Vận tốc của một điểm gắn với thân.</strong> Mọi điểm đều có vận tốc tiến <span class="arithmatex">\((v,0)\)</span> của thân. Khi thân xoay <span class="arithmatex">\(\omega\)</span>, điểm <span class="arithmatex">\(\mathbf p=(p_x,p_y)\)</span> chạy thêm theo hướng vuông góc với cánh tay đòn <span class="arithmatex">\(\mathbf p\)</span>, nhanh <span class="arithmatex">\(\omega|\mathbf p|\)</span>. Xoay <span class="arithmatex">\(\mathbf p\)</span> đi 90° ngược chiều kim đồng hồ được <span class="arithmatex">\((-p_y,\,p_x)\)</span>, nên phần thêm là <span class="arithmatex">\(\omega(-p_y,\,p_x)\)</span>. Cộng hai phần:</p>
+<div class="arithmatex">\[
+\mathbf v_p=\begin{bmatrix}v-\omega p_y\\ \omega p_x\end{bmatrix}
+\]</div>
+<p><strong>Bước 3. Thay vị trí bánh vào.</strong> Với <span class="arithmatex">\(p_x=0\)</span>, thành phần ngang bằng 0. Thành phần tiến là <span class="arithmatex">\(v_l=v-\omega L/2\)</span> và <span class="arithmatex">\(v_r=v+\omega L/2\)</span>. Kiểm tra bằng trực giác: rẽ trái là <span class="arithmatex">\(\omega&gt;0\)</span>, bánh trái nằm phía trong nên phải chậm hơn. Đúng dấu.</p>
+<p><strong>Bước 4. Đổi mét mỗi giây sang vòng quay.</strong> Lăn không trượt cho <span class="arithmatex">\(v_l=r\omega_l\)</span>, <span class="arithmatex">\(v_r=r\omega_r\)</span>. Chia hai vế cho <span class="arithmatex">\(r\)</span> được <strong>động học nghịch</strong> (từ thân xuống bánh):</p>
+<div class="arithmatex">\[
+\begin{bmatrix}\omega_l\\ \omega_r\end{bmatrix}
+=\frac1r\begin{bmatrix}1&amp;-L/2\\ 1&amp;L/2\end{bmatrix}
+\begin{bmatrix}v\\ \omega\end{bmatrix}
+\]</div>
+<p><strong>Bước 5. Đi ngược lại.</strong> Cộng <span class="arithmatex">\(r\omega_l=v-\omega L/2\)</span> với <span class="arithmatex">\(r\omega_r=v+\omega L/2\)</span> thì <span class="arithmatex">\(\omega\)</span> triệt tiêu, còn <span class="arithmatex">\(r(\omega_l+\omega_r)=2v\)</span>. Trừ hai phương trình thì <span class="arithmatex">\(v\)</span> triệt tiêu, còn <span class="arithmatex">\(r(\omega_r-\omega_l)=\omega L\)</span>. Đó là <strong>động học thuận</strong>: <span class="arithmatex">\(v\)</span> là <strong>trung bình</strong>, <span class="arithmatex">\(\omega\)</span> là <strong>hiệu</strong> của hai bánh. Cách này luôn làm được vì ma trận trên có định thức <span class="arithmatex">\(L/r^2\ne0\)</span> (đã gồm hệ số <span class="arithmatex">\(1/r\)</span>):</p>
+<div class="arithmatex">\[
+v=\frac r2(\omega_r+\omega_l),\qquad \omega=\frac rL(\omega_r-\omega_l)
+\]</div>
+<p><strong>Mệnh đề (giữ độ cong).</strong> Nhân cả hai tốc độ bánh với cùng <span class="arithmatex">\(\lambda&gt;0\)</span> thì <span class="arithmatex">\(\kappa\)</span> không đổi.</p>
+<p><em>Chứng minh.</em> Động học thuận tuyến tính và thuần nhất, nên <span class="arithmatex">\((\lambda\omega_l,\lambda\omega_r)\mapsto(\lambda v,\lambda\omega)\)</span> và <span class="arithmatex">\(\frac{\lambda\omega}{\lambda v}=\kappa\)</span>. <span class="arithmatex">\(\blacksquare\)</span></p>
+<p><span class="arithmatex">\(\kappa=\omega/v\)</span> là độ cong, nghịch đảo của bán kính cua <span class="arithmatex">\(R=v/\omega\)</span>. Giữ <span class="arithmatex">\(\kappa\)</span> nghĩa là giữ nguyên vòng cua trên mặt sàn, chỉ đi chậm lại.</p>
+<p>Hệ số lớn nhất thỏa giới hạn là</p>
+<div class="arithmatex">\[
+\lambda=\min\!\left(1,\ \frac{\omega_{max}}{\max(|\omega_l|,|\omega_r|)}\right)
+\]</div>
+<p>Robot đi chậm hơn nhưng vẫn trên cung tròn cũ. Nếu cắt riêng từng bánh, <span class="arithmatex">\(\kappa\)</span> thay đổi và robot rời khỏi đường đã lập.</p>
+<h3 id="ma-gia">7.1.2.3. Mã giả<a class="headerlink" href="#ma-gia" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>function WHEEL_COMMAND(v, w):
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>    wl &lt;- (v - w*L/2) / r
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    wr &lt;- (v + w*L/2) / r
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>    peak &lt;- max(|wl|, |wr|)
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>    if peak &gt; w_max:
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>        wl &lt;- wl * w_max / peak
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>        wr &lt;- wr * w_max / peak
+</span><span id="__span-1-8"><a href="#__codelineno-1-8" id="__codelineno-1-8" name="__codelineno-1-8"></a>    return wl, wr
+</span></code></pre></div>
+<h3 id="code-chay-duoc">7.1.2.4. Code chạy được<a class="headerlink" href="#code-chay-duoc" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/diff_drive.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">inverse</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">r</span><span class="o">=</span><span class="n">R</span><span class="p">,</span> <span class="n">l</span><span class="o">=</span><span class="n">L</span><span class="p">):</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""Body twist (v [m/s], w [rad/s]) -&gt; wheel speeds (left, right) [rad/s]."""</span>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a>    <span class="k">return</span> <span class="p">(</span><span class="n">v</span> <span class="o">-</span> <span class="n">w</span> <span class="o">*</span> <span class="n">l</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">r</span><span class="p">,</span> <span class="p">(</span><span class="n">v</span> <span class="o">+</span> <span class="n">w</span> <span class="o">*</span> <span class="n">l</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="n">r</span>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="n">wl</span><span class="p">,</span> <span class="n">wr</span><span class="p">,</span> <span class="n">r</span><span class="o">=</span><span class="n">R</span><span class="p">,</span> <span class="n">l</span><span class="o">=</span><span class="n">L</span><span class="p">):</span>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a><span class="w">    </span><span class="sd">"""Wheel speeds (left, right) [rad/s] -&gt; body twist (v, w)."""</span>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a>    <span class="k">return</span> <span class="n">r</span> <span class="o">*</span> <span class="p">(</span><span class="n">wr</span> <span class="o">+</span> <span class="n">wl</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">r</span> <span class="o">*</span> <span class="p">(</span><span class="n">wr</span> <span class="o">-</span> <span class="n">wl</span><span class="p">)</span> <span class="o">/</span> <span class="n">l</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a><span class="k">def</span><span class="w"> </span><span class="nf">limit_wheels</span><span class="p">(</span><span class="n">wl</span><span class="p">,</span> <span class="n">wr</span><span class="p">,</span> <span class="n">w_max</span><span class="p">):</span>
+</span><span id="__span-2-12"><a href="#__codelineno-2-12" id="__codelineno-2-12" name="__codelineno-2-12"></a><span class="w">    </span><span class="sd">"""Scale both wheels by one factor so that max(|wl|, |wr|) &lt;= w_max."""</span>
+</span><span id="__span-2-13"><a href="#__codelineno-2-13" id="__codelineno-2-13" name="__codelineno-2-13"></a>    <span class="n">peak</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">wl</span><span class="p">),</span> <span class="nb">abs</span><span class="p">(</span><span class="n">wr</span><span class="p">))</span>
+</span><span id="__span-2-14"><a href="#__codelineno-2-14" id="__codelineno-2-14" name="__codelineno-2-14"></a>    <span class="n">s</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">w_max</span> <span class="o">/</span> <span class="n">peak</span><span class="p">)</span> <span class="k">if</span> <span class="n">peak</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="mf">1.0</span>
+</span><span id="__span-2-15"><a href="#__codelineno-2-15" id="__codelineno-2-15" name="__codelineno-2-15"></a>    <span class="k">return</span> <span class="n">s</span> <span class="o">*</span> <span class="n">wl</span><span class="p">,</span> <span class="n">s</span> <span class="o">*</span> <span class="n">wr</span>
+</span></code></pre></div>
+<p>Bản gốc C++: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_diff_drive.cpp:7-33</code>. Repo B dùng cùng công thức nhưng không giới hạn tốc độ bánh ở bước này: <code>_references/sorting-robot-sim/controller/agv.py:86-88</code>.</p>
+<h3 id="phan-tich">7.1.2.5. Phân tích<a class="headerlink" href="#phan-tich" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span> thời gian và bộ nhớ.</li>
+<li><strong>Tham số</strong>: <span class="arithmatex">\(\omega_{max}\)</span> phải thấp hơn tốc độ bánh đạt được khi <strong>có tải và pin yếu</strong>, nếu không PID bão hòa và bánh chậm hơn lệnh. Repo A đặt 15 rad/s (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:22</code>).</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Bộ giới hạn không bao giờ chạy với cấu hình hiện tại của repo A.</strong> Lệnh lớn nhất <span class="arithmatex">\((0.40,\ 3.0)\)</span> chỉ cần <span class="arithmatex">\(\omega_r=13.355&lt;15\)</span> rad/s.</li>
+<li><strong>Kẹp <span class="arithmatex">\(v\)</span> và <span class="arithmatex">\(\omega\)</span> độc lập</strong> (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:157,158</code>) xảy ra trước đó và làm đổi độ cong: lệnh <span class="arithmatex">\((0.6,\ 1.5)\)</span> thành <span class="arithmatex">\((0.4,\ 1.5)\)</span>, <span class="arithmatex">\(\kappa\)</span> từ 2.50 lên 3.75 1/m. Cách sửa: nhân cả <span class="arithmatex">\(v\)</span> và <span class="arithmatex">\(\omega\)</span> với <span class="arithmatex">\(\min(1,\ 0.40/|v|,\ 3.0/|\omega|)\)</span>, tức cùng một hệ số cho hai giới hạn thân, <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</li>
+<li><strong>Vùng chết</strong>: tốc độ đặt dưới 0.1 rad/s bị đưa về 0 (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:160,161</code>). Khi <span class="arithmatex">\(v\approx\omega L/2\)</span>, bánh phía trong đứng yên và độ cong thực lệch nhẹ so với lệnh.</li>
+<li><strong>Trượt bánh</strong> phá vỡ giả thiết lăn không trượt; công thức không tự phát hiện được.</li>
+</ul>
+</li>
+</ul>
+<h3 id="vi-du-tinh-so">7.1.2.6. Ví dụ tính số<a class="headerlink" href="#vi-du-tinh-so" title="Permanent link">&para;</a></h3>
+<p>Repo A, lệnh <span class="arithmatex">\(v=0.2\)</span> m/s, <span class="arithmatex">\(\omega=0.5\)</span> rad/s:</p>
+<div class="arithmatex">\[
+\begin{aligned}
+\omega_l&amp;=\frac{0.2-0.5\cdot0.1115}{0.055}=2.6227\ \text{rad/s}\\
+\omega_r&amp;=\frac{0.2+0.5\cdot0.1115}{0.055}=4.6500\ \text{rad/s}
+\end{aligned}
+\]</div>
+<p>Kiểm tra ngược: <span class="arithmatex">\(v=\frac{0.055}{2}(4.6500+2.6227)=0.2\)</span> m/s, <span class="arithmatex">\(\omega=\frac{0.055}{0.223}(4.6500-2.6227)=0.5\)</span> rad/s.</p>
+<p>Kiểm tra bằng hình học: bán kính cua <span class="arithmatex">\(R=\frac{0.2}{0.5}=0.4\)</span> m. Bánh trái chạy vòng tròn bán kính <span class="arithmatex">\(0.4-0.1115=0.2885\)</span> m, nên nhanh <span class="arithmatex">\(0.2885\cdot0.5=0.14425\)</span> m/s, tức <span class="arithmatex">\(\frac{0.14425}{0.055}=2.6227\)</span> rad/s. Trùng với kết quả trên.</p>
+<p>Giả sử bánh chỉ đạt 10 rad/s, lệnh <span class="arithmatex">\((0.4,\ 3.0)\)</span> cần <span class="arithmatex">\((1.191,\ 13.355)\)</span> rad/s:</p>
+<table>
+<thead>
+<tr>
+<th>Cách xử lý</th>
+<th><span class="arithmatex">\(\omega_l\)</span></th>
+<th><span class="arithmatex">\(\omega_r\)</span></th>
+<th><span class="arithmatex">\(v\)</span> (m/s)</th>
+<th><span class="arithmatex">\(\omega\)</span> (rad/s)</th>
+<th><span class="arithmatex">\(\kappa\)</span> (1/m)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lệnh gốc</td>
+<td>1.191</td>
+<td>13.355</td>
+<td>0.4000</td>
+<td>3.0000</td>
+<td>7.500</td>
+</tr>
+<tr>
+<td>Cùng tỉ lệ, <span class="arithmatex">\(\lambda=0.7488\)</span></td>
+<td>0.892</td>
+<td>10.000</td>
+<td>0.2995</td>
+<td>2.2464</td>
+<td><strong>7.500</strong></td>
+</tr>
+<tr>
+<td>Cắt riêng bánh phải</td>
+<td>1.191</td>
+<td>10.000</td>
+<td>0.3078</td>
+<td>2.1726</td>
+<td>7.060</td>
+</tr>
+</tbody>
+</table>
+<h3 id="bay-hay-gap">7.1.2.7. Bẫy hay gặp<a class="headerlink" href="#bay-hay-gap" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lệnh đi thẳng mà xe xoay tại chỗ</td>
+<td>Hai động cơ lắp đối xứng gương, cùng một chiều điện thì một bánh quay lùi</td>
+<td>Cờ đảo chiều từng bánh. Repo A: <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:9,10</code></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\omega&gt;0\)</span> mà xe xoay sang phải</td>
+<td>Đổi chỗ dây hai bánh, hoặc sai dấu <span class="arithmatex">\(\pm\omega L/2\)</span></td>
+<td>Gửi <span class="arithmatex">\((0,\ 1)\)</span>: bánh <strong>phải</strong> phải quay tới</td>
+</tr>
+<tr>
+<td>Xoay nhanh gấp đôi hoặc bằng nửa lệnh</td>
+<td>Nhầm <span class="arithmatex">\(L\)</span> với <span class="arithmatex">\(L/2\)</span>, hoặc nhầm <span class="arithmatex">\(r\)</span> với đường kính</td>
+<td>Kê bánh, gửi <span class="arithmatex">\(v=0.2\)</span> m/s: mỗi bánh phải quay 34.7 vòng/phút</td>
+</tr>
+<tr>
+<td>Tốc độ sai khoảng 57 lần</td>
+<td>Đưa độ vào chỗ của radian</td>
+<td><span class="arithmatex">\(\omega\)</span> trong <code>/cmd_vel</code> luôn là rad/s</td>
+</tr>
+<tr>
+<td>Xoay luôn thiếu một ít, đi thẳng thì đúng</td>
+<td><span class="arithmatex">\(L\)</span> đo theo mép ngoài bánh, hoặc bánh trượt ngang khi xoay</td>
+<td><span class="arithmatex">\(L\)</span> là khoảng cách hai <strong>điểm tiếp xúc</strong>; đo lại theo <a class="later" title="Bài phía sau, chưa cần mở" href="../hieu-chinh-banh/#calibration">mục 7.4.1</a></td>
+</tr>
+</tbody>
+</table>
+<h3 id="tu-kiem-tra">7.1.2.8. Tự kiểm tra<a class="headerlink" href="#tu-kiem-tra" title="Permanent link">&para;</a></h3>
+<details>
+<summary>1. Encoder báo bánh trái 3 rad/s, bánh phải 5 rad/s. Xe đang làm gì?</summary>
+<p><span class="arithmatex">\(v=\frac{0.055}{2}(5+3)=0.22\)</span> m/s, <span class="arithmatex">\(\omega=\frac{0.055}{0.223}(5-3)=0.493\)</span> rad/s. Xe tiến và rẽ trái, bán kính cua <span class="arithmatex">\(R=\frac{0.22}{0.493}=0.446\)</span> m.</p>
+</details>
+<details>
+<summary>2. Muốn xe xoay quanh đúng bánh trái (bánh trái đứng yên) khi v = 0.2 m/s thì ω bằng bao nhiêu?</summary>
+<p>Cần <span class="arithmatex">\(v-\omega\frac L2=0\)</span>, nên <span class="arithmatex">\(\omega=\frac{2v}{L}=\frac{0.4}{0.223}=1.794\)</span> rad/s. Bánh phải khi đó chạy <span class="arithmatex">\(\frac{2v}{r}=7.27\)</span> rad/s, gấp đôi lúc đi thẳng.</p>
+</details>
+<details>
+<summary>3. Lệnh (0.4 m/s, −3.0 rad/s), bánh chỉ đạt 10 rad/s. Hai bánh nhận tốc độ nào?</summary>
+<p>Dấu âm là rẽ phải, nên bánh trái nhanh hơn: <span class="arithmatex">\((13.355,\ 1.191)\)</span> rad/s. Nhân cả hai với <span class="arithmatex">\(\frac{10}{13.355}=0.7488\)</span> được <span class="arithmatex">\((10.000,\ 0.892)\)</span>. Đây là ảnh gương của bảng ở mục 7.1.2.6.</p>
+</details>
+<details>
+<summary>4. Chạy lùi mà ω vẫn dương, ví dụ (−0.2, 0.5). Bánh nào quay nhanh hơn?</summary>
+<p><span class="arithmatex">\(\omega_l=\frac{-0.2-0.05575}{0.055}=-4.65\)</span>, <span class="arithmatex">\(\omega_r=\frac{-0.2+0.05575}{0.055}=-2.62\)</span> rad/s. Bánh trái quay lùi nhanh hơn. Mũi xe vẫn xoay ngược chiều kim đồng hồ, đúng nghĩa của <span class="arithmatex">\(\omega&gt;0\)</span>: dấu của <span class="arithmatex">\(\omega\)</span> nói về <strong>hướng mũi xe</strong>, không nói về bên mà xe đi tới.</p>
+</details>
+
+<h2 id="lam-them">7.1.3. Làm thêm: kiểm công thức trên chiếc xe của bạn<a class="headerlink" href="#lam-them" title="Permanent link">&para;</a></h2>
+<p>Công thức chỉ đáng tin khi máy cho ra đúng số bạn vừa tính tay. Xe ở <a href="../gazebo-the-gioi/">bài 6.5</a> có hai bánh, và <code>/joint_states</code> báo tốc độ từng bánh.</p>
+<p><strong>Bước 1. Tính trước.</strong> Lệnh <span class="arithmatex">\(v=0.2\)</span> m/s, <span class="arithmatex">\(\omega=0.5\)</span> rad/s, với <span class="arithmatex">\(r=0.055\)</span> m, <span class="arithmatex">\(L=0.223\)</span> m:</p>
+<div class="arithmatex">\[
+\dot\phi_l=\frac{0.2-0.5\times0.1115}{0.055}=2.623,\qquad
+\dot\phi_r=\frac{0.2+0.5\times0.1115}{0.055}=4.650\ \text{rad/s}
+\]</div>
+<p><strong>Bước 2. Hỏi máy.</strong> Ba terminal:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-t0-1"><a id="__codelineno-t0-1" name="__codelineno-t0-1" href="#__codelineno-t0-1"></a>ros2<span class="w"> </span>launch<span class="w"> </span>my_robot_bringup<span class="w"> </span>sim.launch.py<span class="w"> </span>drive:<span class="o">=</span>control
+</span><span id="__span-t0-2"><a id="__codelineno-t0-2" name="__codelineno-t0-2" href="#__codelineno-t0-2"></a>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>-r<span class="w"> </span><span class="m">20</span><span class="w"> </span>/cmd_vel<span class="w"> </span>geometry_msgs/msg/Twist<span class="w"> </span><span class="s2">"{linear: {x: 0.2}, angular: {z: 0.5}}"</span>
+</span><span id="__span-t0-3"><a id="__codelineno-t0-3" name="__codelineno-t0-3" href="#__codelineno-t0-3"></a>ros2<span class="w"> </span>topic<span class="w"> </span><span class="nb">echo</span><span class="w"> </span>--once<span class="w"> </span>/joint_states
+</span></code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-t1-1"><a id="__codelineno-t1-1" name="__codelineno-t1-1" href="#__codelineno-t1-1"></a>name: [left_wheel_joint, right_wheel_joint]
+</span><span id="__span-t1-2"><a id="__codelineno-t1-2" name="__codelineno-t1-2" href="#__codelineno-t1-2"></a>velocity: [2.6227272727512556, 4.649999999960698]
+</span></code></pre></div>
+<p>Khớp tới chữ số thứ chín. Mô phỏng không biết công thức của bạn; bộ điều khiển đã tính bằng đúng công thức đó, và bánh quay đúng như nó đòi.</p>
+<p><strong>Bước 3. Đoán rồi mới thử.</strong> Với mỗi dòng dưới đây, ghi hai con số ra giấy <strong>trước</strong> khi gửi lệnh:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(v\)</span> (m/s)</th>
+<th><span class="arithmatex">\(\omega\)</span> (rad/s)</th>
+<th><span class="arithmatex">\(\dot\phi_l\)</span></th>
+<th><span class="arithmatex">\(\dot\phi_r\)</span></th>
+<th>Xe làm gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>1.0</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>0.1115</td>
+<td>1.0</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>−0.1</td>
+<td>0</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<details class="question">
+<summary>Đáp án</summary>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(v\)</span></th>
+<th><span class="arithmatex">\(\omega\)</span></th>
+<th><span class="arithmatex">\(\dot\phi_l\)</span></th>
+<th><span class="arithmatex">\(\dot\phi_r\)</span></th>
+<th>Xe làm gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>1.0</td>
+<td>−2.027</td>
+<td>2.027</td>
+<td>quay tại chỗ, ngược chiều kim đồng hồ</td>
+</tr>
+<tr>
+<td>0.1115</td>
+<td>1.0</td>
+<td>0</td>
+<td>4.055</td>
+<td>xoay quanh bánh trái, vì <span class="arithmatex">\(v=\omega L/2\)</span></td>
+</tr>
+<tr>
+<td>−0.1</td>
+<td>0</td>
+<td>−1.818</td>
+<td>−1.818</td>
+<td>lùi thẳng</td>
+</tr>
+</tbody>
+</table>
+</details>
+<details class="question">
+<summary>Bài tập. Muốn xe chạy vòng tròn bán kính 0.5 m quanh cái bàn, mỗi vòng 20 giây. Gửi lệnh gì? Hai bánh quay bao nhiêu? Có vượt 10 rad/s không?</summary>
+<p><span class="arithmatex">\(\omega=2\pi/20=0.314\)</span> rad/s, <span class="arithmatex">\(v=\omega R=0.157\)</span> m/s. Bánh trái <span class="arithmatex">\((0.157-0.314\times0.1115)/0.055=2.22\)</span>, bánh phải <span class="arithmatex">\(3.49\)</span> rad/s. Còn xa 10 rad/s.</p>
+<p>Nếu xe không về đúng chỗ sau một vòng thì xem đồng hồ: 20 giây của <strong>mô phỏng</strong>, không phải của bạn.</p>
+</details><div class="lesson lesson--end"><label class="lesson__done"><input type="checkbox" data-done="dong-hoc-vi-sai"> Đã học xong bài này</label><p><strong>Bài này dùng lại ở:</strong> <a href="../../bai/odometry/">7.2. Odometry theo cung tròn</a>, <a href="../../bai/moi-loai-de/">7.5. Mọi loại đế: skid-steer, Ackermann, omni, Mecanum</a>, <a href="../../bai/nhan-dang-dong-co/">8.2. Mô hình động cơ và nhận dạng tham số</a>, <a href="../../bai/repo-b-thuat-toan/">30.1. Kiến trúc và giải phẫu thuật toán</a></p><p><a href="../../nguon/#d1">Code, mức kiểm chứng và nguồn của bài</a></p></div><script src="../../vendor/mermaid/mermaid.min.js"></script>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Trở lại mục lục
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Chân trang" >
+        
+          
+          <a href="../../chuong/07/" class="md-footer__link md-footer__link--prev" aria-label="Trước: Chương 7. Xe lăn thế nào: động học và odometry">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Trước
+              </span>
+              <div class="md-ellipsis">
+                Chương 7. Xe lăn thế nào: động học và odometry
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../odometry/" class="md-footer__link md-footer__link--next" aria-label="Sau: 7.2. Odometry theo cung tròn">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Sau
+              </span>
+              <div class="md-ellipsis">
+                7.2. Odometry theo cung tròn
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.indexes", "navigation.prune", "navigation.footer", "navigation.top", "toc.follow", "content.code.copy", "content.code.annotate", "content.tabs.link", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u0110\u00e3 sao ch\u00e9p", "clipboard.copy": "Sao ch\u00e9p v\u00e0o b\u1ed9 nh\u1edb t\u1ea1m", "search.result.more.one": "1 t\u1eeb kh\u00e1c trong trang", "search.result.more.other": "# t\u1eeb kh\u00e1c trong trang", "search.result.none": "Kh\u00f4ng t\u00ecm th\u1ea5y t\u00e0i li\u1ec7u li\u00ean quan", "search.result.one": "1 t\u00e0i li\u1ec7u li\u00ean quan", "search.result.other": "# t\u00e0i li\u1ec7u li\u00ean quan", "search.result.placeholder": "Nh\u1eadp \u0111\u1ec3 b\u1eaft \u0111\u1ea7u t\u00ecm ki\u1ebfm", "search.result.term.missing": "Kh\u00f4ng", "select.version": "Ch\u1ecdn phi\u00ean b\u1ea3n"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../javascripts/progress.js"></script>
+      
+        <script src="../../javascripts/offline.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="../../vendor/mathjax/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

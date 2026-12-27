@@ -1,0 +1,159 @@
+<h1>9.3. Mốc thời gian của vòng quét</h1>
+<h2 id="bai-toan">9.3.1. Bài toán</h2>
+<h3 id="tai-sao-can_2">Tại sao cần</h3>
+<p>Một vòng quét kèm giờ sai cũng tai hại như một vòng quét sai. TF2 dùng con số giờ đó để hỏi "lúc ấy xe đang ở đâu". Xe đang xoay 0.4 rad/s mà giờ lệch 218 ms thì mọi bức tường bị đặt lệch 5°, tức 26 cm ở khoảng cách 3 m.</p>
+<p>Thêm nữa, ESP32 và laptop có <strong>hai đồng hồ khác nhau</strong>, và gói tin đi qua Wi-Fi mất thời gian không đều.</p>
+<h3 id="hinh-dung_2">Hình dung</h3>
+<p>Bạn chụp ảnh <strong>toàn cảnh</strong> bằng cách lia máy từ trái sang phải trong 0.2 s, rồi gửi ảnh cho bạn bè. Ghi giờ nào lên ảnh: lúc bắt đầu lia, lúc lia xong, hay lúc bạn bè nhận được? Ba con số khác nhau. Quy ước của ROS là <strong>lúc bắt đầu</strong>.</p>
+<pre class="mermaid"><code>sequenceDiagram
+    participant L as LiDAR và ESP32
+    participant P as Laptop
+    Note over L: t_s: tia đầu tiên (header.stamp phải là đây)
+    L-&gt;&gt;L: quét một vòng, T = 208 ms
+    Note over L: t_s + T: quét xong
+    L-&gt;&gt;P: gói UDP, trễ ℓ
+    Note over P: t_rx = t_s + T + ℓ
+    Note over P: Mất đồng bộ đồng hồ thì chỉ còn biết t_rx,&lt;br/&gt;phải tự trừ T và ℓ</code></pre>
+<h3 id="vao-va-ra_2">Vào và ra</h3>
+<ul>
+<li><strong>Vào</strong>: giờ ESP32 lúc bắt đầu vòng, giờ laptop lúc nhận gói, <span class="arithmatex">\(T\)</span>, trạng thái đồng bộ đồng hồ.</li>
+<li><strong>Ra</strong>: <span class="arithmatex">\(t_s\)</span> theo giờ ROS và thời điểm <span class="arithmatex">\(t_i\)</span> của từng tia.</li>
+</ul>
+<p><code>LaserScan</code> của Humble định nghĩa <code>header.stamp</code> là lúc đo <strong>tia đầu tiên</strong>, còn <code>time_increment</code> là thời gian giữa hai lần đo, dùng để nội suy vị trí điểm khi cảm biến di chuyển.</p>
+<h2 id="mo-hinh-toan-va-dan-xuat">9.3.2. Mô hình toán và dẫn xuất</h2>
+<p><strong>Thời điểm từng tia.</strong> Giả sử đầu quét quay đều trong một vòng, mẫu <span class="arithmatex">\(k\)</span> đo lúc <span class="arithmatex">\(t_s+\frac{k}{360}T\)</span>. Muốn biết giờ của ô <span class="arithmatex">\(i\)</span> thì phải hỏi ngược lại: ô <span class="arithmatex">\(i\)</span> do mẫu <span class="arithmatex">\(k\)</span> nào điền? Đảo phép đánh số tia ở bài 9.2 (trừ <span class="arithmatex">\(\beta\)</span>, rồi đổi chiều) được <span class="arithmatex">\(k\)</span>, chia 360 được phần của vòng quay <span class="arithmatex">\(\lambda_i\in[0,1)\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{t_i=t_s+\lambda_i T,\qquad \lambda_i=\frac{\big(s(\tfrac{360}{N}i-\beta)\big)\bmod 360}{360}}
+\]</div>
+<p><strong>Mệnh đề 3.</strong> <code>time_increment</code> mô tả đúng vòng quét chỉ khi <span class="arithmatex">\(s=+1\)</span> và <span class="arithmatex">\(\beta=0\)</span>; khi đó nó bằng <span class="arithmatex">\(T/N\)</span>.
+<em>Chứng minh.</em> <code>time_increment</code> buộc <span class="arithmatex">\(t_i\)</span> tuyến tính theo <span class="arithmatex">\(i\)</span>. Với <span class="arithmatex">\(s=+1\)</span>, <span class="arithmatex">\(\beta=0\)</span>: <span class="arithmatex">\(\lambda_i=i/N\)</span>. Với <span class="arithmatex">\(\beta\ne0\)</span>, <span class="arithmatex">\(\lambda_i\)</span> nhảy từ gần 1 về 0 ở tia có <span class="arithmatex">\(\varphi_i=\beta\)</span>. Với <span class="arithmatex">\(s=-1\)</span>, <span class="arithmatex">\(\lambda_0=0\)</span> rồi <span class="arithmatex">\(\lambda_i\)</span> giảm từ gần 1. Cả hai đều không tuyến tính. ∎</p>
+<p><strong>Đồng bộ đồng hồ.</strong> micro-ROS dùng cách của NTP. Client gửi lúc <span class="arithmatex">\(t_0\)</span>, server nhận lúc <span class="arithmatex">\(t_1\)</span>, trả lời lúc <span class="arithmatex">\(t_2\)</span>, client nhận lúc <span class="arithmatex">\(t_3\)</span>; <span class="arithmatex">\(t_0,t_3\)</span> theo đồng hồ client, <span class="arithmatex">\(t_1,t_2\)</span> theo đồng hồ server. Gọi <span class="arithmatex">\(\theta\)</span> là độ lệch server trừ client, <span class="arithmatex">\(d_u,d_d\)</span> là trễ hai chiều:</p>
+<div class="arithmatex">\[
+t_1=t_0+d_u+\theta,\qquad t_3=t_2+d_d-\theta
+\]</div>
+<p>Có hai phương trình nhưng ba ẩn <span class="arithmatex">\(\theta,d_u,d_d\)</span>, nên không giải đúng được. Mẹo của NTP là <strong>giả sử hai chiều trễ như nhau</strong>. Từ phương trình đầu, <span class="arithmatex">\(t_1-t_0=d_u+\theta\)</span>. Từ phương trình sau, <span class="arithmatex">\(t_2-t_3=\theta-d_d\)</span>. Lấy trung bình thì phần trễ gần như triệt tiêu:</p>
+<div class="arithmatex">\[
+\hat\theta=\frac{(t_1-t_0)+(t_2-t_3)}2=\theta+\frac{d_u-d_d}2,
+\qquad
+|\hat\theta-\theta|\le\frac{(t_3-t_0)-(t_2-t_1)}2
+\]</div>
+<p><strong>Khi chưa đồng bộ</strong>, chỉ còn giờ nhận gói <span class="arithmatex">\(t_{rx}\)</span>. Gói được gửi sau khi quét xong nên <span class="arithmatex">\(t_s=t_{rx}-\ell-T\)</span>. Repo A lại dùng thẳng <span class="arithmatex">\(t_{rx}\)</span>, tức đổi nghĩa của stamp từ <strong>đầu vòng</strong> sang <strong>cuối vòng</strong>.</p>
+<p><strong>Khi nơi dùng coi cả vòng là tức thời</strong>, mọi tia được đặt bằng tư thế xe tại <span class="arithmatex">\(t^*\)</span>. Tia <span class="arithmatex">\(i\)</span> sai một lượng tỉ lệ với <span class="arithmatex">\(|t_i-t^*|\)</span> (dẫn xuất ở mục 9.4.1). Đặt <span class="arithmatex">\(c=(t^*-t_s)/T\)</span>:</p>
+<div class="arithmatex">\[
+\frac1T\int_{t_s}^{t_s+T}(t-t^*)^2dt=T^2\Big[\frac1{12}+\big(c-\tfrac12\big)^2\Big]
+\]</div>
+<p>Vế trái là trung bình của bình phương độ lệch giờ trên cả vòng. <span class="arithmatex">\(\frac1{12}\)</span> là phần không tránh được vì vòng quét kéo dài; <span class="arithmatex">\((c-\frac12)^2\)</span> là phần phạt vì đặt mốc lệch khỏi giữa. Thay <span class="arithmatex">\(c=0\)</span> được <span class="arithmatex">\(\frac1{12}+\frac14=\frac13\)</span>.</p>
+<p>Giá trị nhỏ nhất ở <span class="arithmatex">\(c=\frac12\)</span>. Hệ số RMS là <span class="arithmatex">\(T/\sqrt3\)</span> nếu stamp ở đầu vòng, <span class="arithmatex">\(T/\sqrt{12}\)</span> nếu ở <strong>giữa vòng</strong>: giảm một nửa. Ngoài ra, stamp ở đầu vòng làm cả vòng quét trông như bị xoay <span class="arithmatex">\(-\omega T/2\)</span>, stamp ở cuối vòng xoay <span class="arithmatex">\(+\omega T/2\)</span>.</p>
+<h2 id="ma-gia">9.3.3. Mã giả</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a>function SCAN_START(packet, t_rx):
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a>    if packet.clock_synced and |t_rx - packet.stamp - T| &lt;= tolerance:
+</span><span id="__span-6-3"><a href="#__codelineno-6-3" id="__codelineno-6-3" name="__codelineno-6-3"></a>        return packet.stamp
+</span><span id="__span-6-4"><a href="#__codelineno-6-4" id="__codelineno-6-4" name="__codelineno-6-4"></a>    return t_rx - latency - T                       # same meaning: first ray
+</span><span id="__span-6-5"><a href="#__codelineno-6-5" id="__codelineno-6-5" name="__codelineno-6-5"></a>
+</span><span id="__span-6-6"><a href="#__codelineno-6-6" id="__codelineno-6-6" name="__codelineno-6-6"></a>function RAY_TIMES(t_s):
+</span><span id="__span-6-7"><a href="#__codelineno-6-7" id="__codelineno-6-7" name="__codelineno-6-7"></a>    return [t_s + lambda_i * T for i in 0..N-1]
+</span></code></pre></div>
+<h2 id="code-chay-duoc">9.3.4. Code chạy được</h2>
+<div class="language-python highlight"><span class="filename">docs/scripts/lidar_scan.py</span>
+<pre><span></span><code><span id="__span-7-1"><a href="#__codelineno-7-1" id="__codelineno-7-1" name="__codelineno-7-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">clock_offset</span><span class="p">(</span><span class="n">t0</span><span class="p">,</span> <span class="n">t1</span><span class="p">,</span> <span class="n">t2</span><span class="p">,</span> <span class="n">t3</span><span class="p">):</span>
+</span><span id="__span-7-2"><a href="#__codelineno-7-2" id="__codelineno-7-2" name="__codelineno-7-2"></a><span class="w">    </span><span class="sd">"""NTP offset (server - client) and its error bound.</span>
+</span><span id="__span-7-3"><a href="#__codelineno-7-3" id="__codelineno-7-3" name="__codelineno-7-3"></a>
+</span><span id="__span-7-4"><a href="#__codelineno-7-4" id="__codelineno-7-4" name="__codelineno-7-4"></a><span class="sd">    t0, t3: request sent / reply received (client clock); t1, t2: received / sent (server clock).</span>
+</span><span id="__span-7-5"><a href="#__codelineno-7-5" id="__codelineno-7-5" name="__codelineno-7-5"></a><span class="sd">    """</span>
+</span><span id="__span-7-6"><a href="#__codelineno-7-6" id="__codelineno-7-6" name="__codelineno-7-6"></a>    <span class="k">return</span> <span class="p">((</span><span class="n">t1</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">t2</span> <span class="o">-</span> <span class="n">t3</span><span class="p">))</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="p">((</span><span class="n">t3</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span> <span class="o">-</span> <span class="p">(</span><span class="n">t2</span> <span class="o">-</span> <span class="n">t1</span><span class="p">))</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-7-7"><a href="#__codelineno-7-7" id="__codelineno-7-7" name="__codelineno-7-7"></a>
+</span><span id="__span-7-8"><a href="#__codelineno-7-8" id="__codelineno-7-8" name="__codelineno-7-8"></a>
+</span><span id="__span-7-9"><a href="#__codelineno-7-9" id="__codelineno-7-9" name="__codelineno-7-9"></a><span class="k">def</span><span class="w"> </span><span class="nf">ray_phase</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="n">N_BINS</span><span class="p">,</span> <span class="n">offset_deg</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">clockwise</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+</span><span id="__span-7-10"><a href="#__codelineno-7-10" id="__codelineno-7-10" name="__codelineno-7-10"></a><span class="w">    </span><span class="sd">"""Fraction of the revolution at which each published ray was measured."""</span>
+</span><span id="__span-7-11"><a href="#__codelineno-7-11" id="__codelineno-7-11" name="__codelineno-7-11"></a>    <span class="n">a</span> <span class="o">=</span> <span class="mf">360.0</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span><span class="p">)</span> <span class="o">/</span> <span class="n">n</span> <span class="o">-</span> <span class="n">offset_deg</span>
+</span><span id="__span-7-12"><a href="#__codelineno-7-12" id="__codelineno-7-12" name="__codelineno-7-12"></a>    <span class="k">return</span> <span class="p">((</span><span class="o">-</span><span class="n">a</span> <span class="k">if</span> <span class="n">clockwise</span> <span class="k">else</span> <span class="n">a</span><span class="p">)</span> <span class="o">%</span> <span class="mf">360.0</span><span class="p">)</span> <span class="o">/</span> <span class="mf">360.0</span>
+</span><span id="__span-7-13"><a href="#__codelineno-7-13" id="__codelineno-7-13" name="__codelineno-7-13"></a>
+</span><span id="__span-7-14"><a href="#__codelineno-7-14" id="__codelineno-7-14" name="__codelineno-7-14"></a>
+</span><span id="__span-7-15"><a href="#__codelineno-7-15" id="__codelineno-7-15" name="__codelineno-7-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">scan_start</span><span class="p">(</span><span class="n">t_device</span><span class="p">,</span> <span class="n">t_receive</span><span class="p">,</span> <span class="n">scan_time</span><span class="p">,</span> <span class="n">synced</span><span class="p">,</span> <span class="n">latency</span><span class="o">=</span><span class="mf">0.0</span><span class="p">):</span>
+</span><span id="__span-7-16"><a href="#__codelineno-7-16" id="__codelineno-7-16" name="__codelineno-7-16"></a><span class="w">    </span><span class="sd">"""Time of the first ray in ROS time, with or without a synchronised device clock."""</span>
+</span><span id="__span-7-17"><a href="#__codelineno-7-17" id="__codelineno-7-17" name="__codelineno-7-17"></a>    <span class="k">return</span> <span class="n">t_device</span> <span class="k">if</span> <span class="n">synced</span> <span class="k">else</span> <span class="n">t_receive</span> <span class="o">-</span> <span class="n">latency</span> <span class="o">-</span> <span class="n">scan_time</span>
+</span></code></pre></div>
+<p>Sửa cho repo A <code>[Đề xuất mới - chưa có trong repo gốc]</code>, trong <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/amr_lidar_bridge/bridge_node.py:39,42</code>:</p>
+<div class="language-diff highlight">
+<pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a><span class="gd">-    stamp_ns = now_ns</span>
+</span><span id="__span-8-2"><a href="#__codelineno-8-2" id="__codelineno-8-2" name="__codelineno-8-2"></a><span class="gi">+    stamp_ns = now_ns - int(packet.scan_time * NS_PER_S)</span>
+</span><span id="__span-8-3"><a href="#__codelineno-8-3" id="__codelineno-8-3" name="__codelineno-8-3"></a>...
+</span><span id="__span-8-4"><a href="#__codelineno-8-4" id="__codelineno-8-4" name="__codelineno-8-4"></a><span class="gd">-        skew = (now_ns - packet.stamp_ns) / NS_PER_S</span>
+</span><span id="__span-8-5"><a href="#__codelineno-8-5" id="__codelineno-8-5" name="__codelineno-8-5"></a><span class="gi">+        skew = (now_ns - packet.stamp_ns) / NS_PER_S - packet.scan_time</span>
+</span></code></pre></div>
+<p>Đã thử trên bản sao: 6 trong 9 test của <code>test_scan_msg.py</code> và <code>test_bridge_node.py</code> vẫn pass. Ba test khóa cứng nghĩa cũ của stamp (<code>test_rejects_device_stamp_with_large_skew</code>, <code>test_ignores_unsynced_or_disabled_device_stamp</code>, <code>test_time_offset_is_added</code>) phải sửa theo.</p>
+<h2 id="phan-tich">9.3.5. Phân tích</h2>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span> cho <span class="arithmatex">\(t_s\)</span>, <span class="arithmatex">\(O(N)\)</span> cho <span class="arithmatex">\(t_i\)</span>.</li>
+<li><strong>Tham số</strong> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/config/lidar_bridge.yaml:7,8</code>):<ul>
+<li><code>max_stamp_skew</code> = 1.0 s. Độ lệch bình thường đã là <span class="arithmatex">\(T+\ell\approx0.22\)</span> s, nên đồng hồ ESP32 chậm tới 0.78 s hoặc nhanh tới 1.22 s vẫn được chấp nhận. Chậm 0.78 s ở 0.4 rad/s là lệch hướng 18°. Sau khi trừ <span class="arithmatex">\(T\)</span> như trên, có thể hạ ngưỡng xuống khoảng 0.1 đến 0.2 s, nhưng phải cao hơn trễ Wi-Fi lớn nhất đo được.</li>
+<li><code>time_offset</code>. Nếu <strong>chưa</strong> khử méo, đặt bằng <span class="arithmatex">\(+T/2=0.104\)</span> s sẽ giảm nửa sai số RMS mà không sửa code. Chỉ đúng khi stamp lấy từ ESP32. Nếu đã khử méo thì để 0.</li>
+</ul>
+</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Wi-Fi trễ lệch hai chiều</strong>: sai số đồng bộ bằng nửa độ chênh, và client không tự phát hiện được.</li>
+<li><strong>Motor quay không đều trong một vòng</strong>: <span class="arithmatex">\(\lambda_i\)</span> sai. Có thể ghi thời điểm từng khung thay vì chia đều.</li>
+<li><strong>Trễ bên trong cảm biến</strong>: không có tài liệu. Phải đo bằng thực nghiệm rồi bù qua <code>time_offset</code>.</li>
+</ul>
+</li>
+</ul>
+<h2 id="vi-du-tinh-so">9.3.6. Ví dụ tính số</h2>
+<ul>
+<li><strong>NTP</strong>: <span class="arithmatex">\(t_0=10.000\)</span>, <span class="arithmatex">\(t_1=510.006\)</span>, <span class="arithmatex">\(t_2=510.007\)</span>, <span class="arithmatex">\(t_3=10.011\)</span> s cho <span class="arithmatex">\(\hat\theta=\frac{500.006+499.996}{2}=500.001\)</span> s, sai tối đa ±5 ms. Repo A đồng bộ lại mỗi 10 s (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:63</code>); thạch anh lệch 40 ppm (giả định) trôi 0.4 ms trong thời gian đó.</li>
+<li><strong>Stamp đầu vòng của firmware trễ so với tia 0 thật</strong> khoảng 4.6 ms: 1.74 ms để đo hết 4 điểm, 1.91 ms truyền 22 byte, trung bình 1 ms chờ vòng lặp 2 ms. Ở 0.4 rad/s chỉ là 0.11°, bỏ qua được.</li>
+<li><strong><code>time_increment</code> đúng</strong> cho cấu hình hiện tại: <span class="arithmatex">\(T/N=208.3/360=0.579\)</span> ms. Repo A gán 0 (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_lidar_bridge/amr_lidar_bridge/bridge_node.py:64</code>).</li>
+<li><strong>Hệ số RMS ở 0.4 rad/s</strong>: 48.1 mm cho mỗi mét tầm đo nếu stamp ở đầu vòng, 24.1 mm nếu ở giữa vòng.</li>
+<li><strong>Bước nhảy khi mất đồng bộ</strong>: stamp nhảy <span class="arithmatex">\(T+\ell=218\)</span> ms (giả định <span class="arithmatex">\(\ell=10\)</span> ms). Ở 0.4 rad/s, vòng quét xoay đột ngột 5.0° so với <code>/odom</code>.</li>
+<li><strong><span class="arithmatex">\(\beta=90°\)</span></strong>: tia 89 đo lúc 207.8 ms nhưng tia 90 đo lúc 0 ms.</li>
+</ul>
+<h2 id="bay-hay-gap">9.3.7. Bẫy hay gặp</h2>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Xe đứng yên thì <code>/scan</code> khớp tường, xoay thì tường xoay theo rồi trở về</td>
+<td>Stamp lệch</td>
+<td>Xoay tại chỗ đều, xem tường trong RViz với Fixed Frame <code>odom</code></td>
+</tr>
+<tr>
+<td>RViz báo <code>Message Filter dropping message</code>, lý do <code>the timestamp on the message is earlier than all the data in the transform cache</code></td>
+<td>Stamp là giờ ESP32 tính từ lúc bật nguồn, chưa đồng bộ</td>
+<td>So <code>header.stamp</code> với <code>date +%s</code></td>
+</tr>
+<tr>
+<td>Nhảy góc đột ngột mỗi khi Wi-Fi chập chờn</td>
+<td>Chuyển giữa hai kiểu stamp khác nghĩa (đầu vòng và cuối vòng)</td>
+<td>Trừ <span class="arithmatex">\(T\)</span> khi dùng giờ nhận, như bản sửa ở mục 9.3.4</td>
+</tr>
+<tr>
+<td>Dùng <code>now()</code> cho tiện</td>
+<td>Đó là giờ nhận gói, không phải giờ đo</td>
+<td>Chỉ dùng <code>now()</code> khi xe luôn đứng yên</td>
+</tr>
+</tbody>
+</table>
+<h2 id="tu-kiem-tra">9.3.8. Tự kiểm tra</h2>
+<details>
+<summary>1. Gói tới lúc 100.000 s, T = 208.3 ms, trễ giả định 10 ms, đồng hồ chưa đồng bộ. header.stamp phải là bao nhiêu?</summary>
+<p><span class="arithmatex">\(t_s=100.000-0.010-0.2083=99.7817\)</span> s.</p>
+</details>
+<details>
+<summary>2. Với vòng quét đó, tia 180 được đo lúc nào (s = +1, β = 0)?</summary>
+<p><span class="arithmatex">\(\lambda_{180}=\frac{180}{360}=0.5\)</span>, nên <span class="arithmatex">\(t=99.7817+0.1042=99.8858\)</span> s.</p>
+</details>
+<details>
+<summary>3. Chiều đi Wi-Fi trễ 12 ms, chiều về 4 ms. NTP ước lượng độ lệch đồng hồ sai bao nhiêu? Client có biết không?</summary>
+<p>Sai <span class="arithmatex">\(\frac{12-4}{2}=4\)</span> ms. Client chỉ thấy tổng 16 ms, nên biết sai số <strong>không quá</strong> 8 ms, không biết con số thật. Ở 0.4 rad/s, 4 ms là 0.09°, bỏ qua được.</p>
+</details>
+<details>
+<summary>4. Chưa có node khử méo. Đặt stamp ở giữa vòng thay vì đầu vòng được lợi gì?</summary>
+<p>Sai số RMS giảm một nửa (từ <span class="arithmatex">\(T/\sqrt3\)</span> xuống <span class="arithmatex">\(T/\sqrt{12}\)</span>), và cả vòng quét không còn bị xoay ảo <span class="arithmatex">\(\omega T/2\)</span>. Méo thì vẫn còn: nửa đầu lệch một phía, nửa sau lệch phía kia.</p>
+</details>
+

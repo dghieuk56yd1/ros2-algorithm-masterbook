@@ -1,0 +1,124 @@
+<h1>13.3. Bộ lọc Kalman tuyến tính</h1>
+<h2 id="tai-sao-can">13.3.1. Tại sao cần</h2>
+<p>Nhịp hiệu chỉnh của Bayes viết cho nhiều biến và nhiều cảm biến khác đơn vị (m, rad/s) cần một công thức ma trận duy nhất. Kalman cho đúng công thức đó, tối ưu theo nghĩa phương sai nhỏ nhất, với chi phí cố định mỗi bước.</p>
+<h2 id="hinh-dung">13.3.2. Hình dung</h2>
+<p>Innovation <span class="arithmatex">\(\boldsymbol\nu\)</span> là <strong>mức ngạc nhiên</strong>: phép đo khác dự đoán bao nhiêu. Độ lợi <span class="arithmatex">\(K\)</span> là <strong>tỉ lệ nghe theo</strong>: cảm biến càng tốt so với dự đoán thì <span class="arithmatex">\(K\)</span> càng gần 1.</p>
+<pre class="mermaid"><code>flowchart LR
+    X["x⁻, P⁻"] --&gt; H["Dự đoán phép đo&lt;br/&gt;H x⁻"]
+    Z["z, R"] --&gt; N["Ngạc nhiên&lt;br/&gt;ν = z − H x⁻"]
+    H --&gt; N
+    N --&gt; G{"ν có hợp lý?&lt;br/&gt;NIS dưới ngưỡng"}
+    G -- "có" --&gt; U["x⁺ = x⁻ + K ν&lt;br/&gt;P co lại"]
+    G -- "không" --&gt; S["Bỏ phép đo"]</code></pre>
+<h2 id="giai-phau">13.3.3. Giải phẫu</h2>
+<p><strong>Mô hình</strong>: <span class="arithmatex">\(\mathbf x_k=F\mathbf x_{k-1}+\mathbf u_k+\mathbf w_k\)</span> và <span class="arithmatex">\(\mathbf z_k=H\mathbf x_k+\mathbf v_k\)</span>, với <span class="arithmatex">\(\mathbf w\sim\mathcal N(0,Q)\)</span>, <span class="arithmatex">\(\mathbf v\sim\mathcal N(0,R)\)</span> độc lập với nhau và giữa các bước.</p>
+<p><strong>Dự đoán</strong> dùng thẳng tính chất 1 và 2 của bài 13.2:</p>
+<div class="arithmatex">\[
+\mathbf x^-=F\mathbf x+\mathbf u,\qquad P^-=FPF^\top+Q
+\]</div>
+<p><strong>Hiệu chỉnh.</strong> Tìm <span class="arithmatex">\(K\)</span> sao cho <span class="arithmatex">\(\mathbf x^+=\mathbf x^-+K(\mathbf z-H\mathbf x^-)\)</span> có sai số nhỏ nhất.</p>
+<p><em>Bước 1: sai số sau hiệu chỉnh.</em> Gọi <span class="arithmatex">\(\mathbf e=\mathbf x_{true}-\hat{\mathbf x}\)</span>. Thay <span class="arithmatex">\(\mathbf z=H\mathbf x_{true}+\mathbf v\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf e^+=\mathbf e^--K(H\mathbf e^-+\mathbf v)=(I-KH)\mathbf e^--K\mathbf v
+\]</div>
+<p><em>Bước 2: hiệp phương sai của nó.</em> <span class="arithmatex">\(\mathbf e^-\)</span> và <span class="arithmatex">\(\mathbf v\)</span> độc lập, nên</p>
+<div class="arithmatex">\[
+\boxed{P^+=(I-KH)P^-(I-KH)^\top+KRK^\top}\qquad\text{(Joseph form, đúng với \textbf{mọi} }K)
+\]</div>
+<p><em>Bước 3: cực tiểu hóa.</em> Tổng phương sai là <span class="arithmatex">\(\operatorname{tr}P^+\)</span>. Đạo hàm theo <span class="arithmatex">\(K\)</span> bằng 0:</p>
+<div class="arithmatex">\[
+-2(I-KH)P^-H^\top+2KR=0
+\quad\Longrightarrow\quad
+\boxed{K=P^-H^\top S^{-1},\qquad S=HP^-H^\top+R}
+\]</div>
+<p><em>Bước 4: dạng ngắn.</em> Khai triển Joseph: <span class="arithmatex">\(P^+=(I-KH)P^--\big[P^-H^\top-KS\big]K^\top\)</span>. Với <span class="arithmatex">\(K\)</span> tối ưu, ngoặc vuông bằng 0, còn lại <span class="arithmatex">\(P^+=(I-KH)P^-\)</span>. Dạng ngắn <strong>chỉ đúng khi <span class="arithmatex">\(K\)</span> đúng tuyệt đối</strong>; bài 13.4 cho thấy hậu quả.</p>
+<p><strong>Kiểm tra mức ngạc nhiên.</strong> <span class="arithmatex">\(S\)</span> chính là hiệp phương sai của <span class="arithmatex">\(\boldsymbol\nu\)</span>, nên</p>
+<div class="arithmatex">\[
+\mathrm{NIS}=\boldsymbol\nu^\top S^{-1}\boldsymbol\nu\ \sim\ \chi^2_m
+\]</div>
+<p>NIS (normalized innovation squared) trung bình phải bằng <span class="arithmatex">\(m\)</span>. Lớn hơn nhiều: bộ lọc quá tự tin. Nhỏ hơn nhiều: <span class="arithmatex">\(R\)</span> hoặc <span class="arithmatex">\(Q\)</span> đặt quá rộng. Ngưỡng để <strong>bỏ</strong> phép đo lạ (gating):</p>
+<table>
+<thead>
+<tr>
+<th>Số chiều <span class="arithmatex">\(m\)</span></th>
+<th>95 %</th>
+<th>99 %</th>
+<th>99.9 %</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>3.84</td>
+<td>6.63</td>
+<td>10.83</td>
+</tr>
+<tr>
+<td>2</td>
+<td>5.99</td>
+<td>9.21</td>
+<td>13.82</td>
+</tr>
+<tr>
+<td>3</td>
+<td>7.81</td>
+<td>11.34</td>
+<td>16.27</td>
+</tr>
+</tbody>
+</table>
+<h2 id="ma-gia-va-code">13.3.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a>predict:  x &lt;- F x + u;  P &lt;- F P F' + Q
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a>update:   nu &lt;- z - H x;  S &lt;- H P H' + R
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a>          if nu' S^-1 nu &gt; gate: return            # reject outlier
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>          K &lt;- P H' S^-1;  x &lt;- x + K nu
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>          P &lt;- (I-KH) P (I-KH)' + K R K'
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/estimation_ekf2d.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">kf_predict</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">F</span><span class="p">,</span> <span class="n">Q</span><span class="p">,</span> <span class="n">u</span><span class="o">=</span><span class="mf">0.0</span><span class="p">):</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a>    <span class="k">return</span> <span class="n">F</span> <span class="o">@</span> <span class="n">x</span> <span class="o">+</span> <span class="n">u</span><span class="p">,</span> <span class="n">F</span> <span class="o">@</span> <span class="n">P</span> <span class="o">@</span> <span class="n">F</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">Q</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">kf_update</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="n">R</span><span class="p">,</span> <span class="n">joseph</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a><span class="w">    </span><span class="sd">"""Return x+, P+, innovation and NIS. joseph=False uses the short form (I - K H) P."""</span>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a>    <span class="n">nu</span> <span class="o">=</span> <span class="n">z</span> <span class="o">-</span> <span class="n">H</span> <span class="o">@</span> <span class="n">x</span>                                   <span class="c1"># innovation</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>    <span class="n">S</span> <span class="o">=</span> <span class="n">H</span> <span class="o">@</span> <span class="n">P</span> <span class="o">@</span> <span class="n">H</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">R</span>                              <span class="c1"># its covariance</span>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>    <span class="n">K</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">H</span> <span class="o">@</span> <span class="n">P</span><span class="p">)</span><span class="o">.</span><span class="n">T</span>                  <span class="c1"># K = P H^T S^-1 (S and P are symmetric)</span>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a>    <span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">P</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span> <span class="o">-</span> <span class="n">K</span> <span class="o">@</span> <span class="n">H</span>
+</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a>    <span class="n">P</span> <span class="o">=</span> <span class="n">A</span> <span class="o">@</span> <span class="n">P</span> <span class="o">@</span> <span class="n">A</span><span class="o">.</span><span class="n">T</span> <span class="o">+</span> <span class="n">K</span> <span class="o">@</span> <span class="n">R</span> <span class="o">@</span> <span class="n">K</span><span class="o">.</span><span class="n">T</span> <span class="k">if</span> <span class="n">joseph</span> <span class="k">else</span> <span class="n">A</span> <span class="o">@</span> <span class="n">P</span>
+</span><span id="__span-4-12"><a href="#__codelineno-4-12" id="__codelineno-4-12" name="__codelineno-4-12"></a>    <span class="k">return</span> <span class="n">x</span> <span class="o">+</span> <span class="n">K</span> <span class="o">@</span> <span class="n">nu</span><span class="p">,</span> <span class="n">P</span><span class="p">,</span> <span class="n">nu</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">nu</span> <span class="o">@</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">nu</span><span class="p">))</span>
+</span></code></pre></div>
+<p><code>np.linalg.solve(S, H @ P).T</code> tránh tính <span class="arithmatex">\(S^{-1}\)</span>: nhanh hơn và ít sai số hơn.</p>
+<p><strong>Độ phức tạp</strong>: dự đoán <span class="arithmatex">\(O(n^3)\)</span>, hiệu chỉnh <span class="arithmatex">\(O(n^2m+m^3)\)</span> với dạng ngắn, <span class="arithmatex">\(O(n^3)\)</span> với Joseph viết thẳng. <strong>Tham số</strong>: <span class="arithmatex">\(R\)</span> lấy từ đo thật khi đứng yên; <span class="arithmatex">\(Q\)</span> là mức xe có thể lệch khỏi mô hình trong một chu kỳ, chỉnh cho đến khi NIS trung bình gần <span class="arithmatex">\(m\)</span>. <strong>Điều kiện thất bại</strong>: nhiễu có tương quan theo thời gian (bias), mô hình phi tuyến, phép đo ngoại lai không bị chặn.</p>
+<h2 id="vi-du-so">13.3.5. Ví dụ số</h2>
+<p>Robot trên hành lang, <span class="arithmatex">\(x=2.0\)</span> m, <span class="arithmatex">\(P=0.04\)</span> m² (<span class="arithmatex">\(\sigma=20\)</span> cm). Encoder báo đi 0.5 m với <span class="arithmatex">\(Q=0.01\)</span> m². LiDAR báo cách mốc <span class="arithmatex">\(z=2.6\)</span> m với <span class="arithmatex">\(R=0.01\)</span> m².</p>
+<ol>
+<li><span class="arithmatex">\(x^-=2.0+0.5=2.5\)</span> m; <span class="arithmatex">\(P^-=0.04+0.01=0.05\)</span> m².</li>
+<li><span class="arithmatex">\(\nu=2.6-2.5=0.1\)</span> m; <span class="arithmatex">\(S=0.05+0.01=0.06\)</span> m².</li>
+<li>NIS <span class="arithmatex">\(=0.1^2/0.06=0.167&lt;3.84\)</span>: dùng được.</li>
+<li><span class="arithmatex">\(K=0.05/0.06=0.833\)</span>: nghe LiDAR 83 %, vì phương sai của nó nhỏ hơn 5 lần.</li>
+<li><span class="arithmatex">\(x^+=2.5+0.833\cdot0.1=2.583\)</span> m.</li>
+<li><span class="arithmatex">\(P^+=(1-0.833)\cdot0.05=0.00833\)</span> m², tức <span class="arithmatex">\(\sigma=9.1\)</span> cm, nhỏ hơn cả LiDAR (10 cm).</li>
+</ol>
+<h2 id="bay-hay-gap">13.3.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong><span class="arithmatex">\(Q=0\)</span> vì "mô hình chuẩn".</strong> <span class="arithmatex">\(P\)</span> co về 0, <span class="arithmatex">\(K\to0\)</span>, bộ lọc ngừng nghe cảm biến và trôi mà vẫn báo rất chắc chắn.</li>
+<li><strong>Bias coi như nhiễu.</strong> Kalman giả định nhiễu trung bình 0 và độc lập từng mẫu. Bias gyro lặp lại y hệt ở mọi mẫu, nên lấy trung bình không làm nó biến mất. Phải đưa bias vào trạng thái.</li>
+<li><strong>Sai thứ tự thời gian.</strong> Phép đo chụp cách đây 100 ms mà so với trạng thái hiện tại tạo innovation giả <span class="arithmatex">\(v\cdot0.1\)</span> s.</li>
+<li><strong>Ngưỡng gating quá chặt.</strong> Bộ lọc lệch một chút là bỏ hết phép đo đúng và không bao giờ về lại được. Đếm số phép đo bị bỏ và cảnh báo khi bỏ liên tiếp.</li>
+</ul>
+<h2 id="tu-kiem-tra">13.3.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Trong ví dụ, nếu LiDAR báo 3.6 m thay vì 2.6 m thì sao?</summary>
+<p><span class="arithmatex">\(\nu=1.1\)</span> m, NIS <span class="arithmatex">\(=1.21/0.06=20.2&gt;10.83\)</span>. Xác suất gặp giá trị này khi mô hình đúng nhỏ hơn 0.1 %, nên bỏ. Không gating thì <span class="arithmatex">\(x^+=3.42\)</span> m: một phép đo sai kéo xe đi 0.9 m.</p>
+</details>
+<details>
+<summary>2. P và K có phụ thuộc giá trị đo z không?</summary>
+<p>Không, với hệ tuyến tính. <span class="arithmatex">\(P\)</span>, <span class="arithmatex">\(S\)</span>, <span class="arithmatex">\(K\)</span> chỉ phụ thuộc <span class="arithmatex">\(F,H,Q,R\)</span> nên tính trước được, và hội tụ về hằng số nếu các ma trận này không đổi. Vì vậy <span class="arithmatex">\(P\)</span> nhỏ <strong>không</strong> chứng minh ước lượng tốt.</p>
+</details>
+<details>
+<summary>3. NIS trung bình của một cảm biến 2 chiều là 0.3. Nên làm gì?</summary>
+<p>Kỳ vọng là 2. Innovation thật nhỏ hơn nhiều so với <span class="arithmatex">\(S\)</span>, tức <span class="arithmatex">\(R\)</span> hoặc <span class="arithmatex">\(Q\)</span> khai quá lớn. Giảm <span class="arithmatex">\(R\)</span> về mức đo được khi đứng yên trước, rồi mới giảm <span class="arithmatex">\(Q\)</span>.</p>
+</details>
+

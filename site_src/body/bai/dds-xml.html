@@ -1,0 +1,249 @@
+<h1>4.3. Biến môi trường và file XML cho DDS</h1>
+<h2 id="tai-sao-can">4.3.1. Tại sao cần</h2>
+<p>Trên dây mạng, mặc định là đủ. Trên Wi-Fi thì ảnh và bản đồ rớt, hai máy lúc thấy nhau lúc không. Bốn biến môi trường và một file XML giải quyết phần lớn.</p>
+<h2 id="hinh-dung">4.3.2. Hình dung</h2>
+<p>Một message lớn bị cắt nhỏ. <strong>Mất một mảnh là mất cả message.</strong> Reliable gửi lại mảnh thiếu, best effort thì không.</p>
+<pre class="mermaid"><code>flowchart LR
+    M["message 100 kB"] --&gt; F["cắt thành&lt;br/&gt;nhiều gói"]
+    F --&gt; W["Wi-Fi&lt;br/&gt;mất 5 % số gói"]
+    W --&gt; B["best effort:&lt;br/&gt;thiếu là bỏ"]
+    W --&gt; R["reliable:&lt;br/&gt;xin lại mảnh thiếu"]</code></pre>
+<h2 id="giai-phau">4.3.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Biến</th>
+<th>Giá trị</th>
+<th>Bẫy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ROS_DOMAIN_ID</code></td>
+<td>0 đến 232. Cùng số thì thấy nhau</td>
+<td>Mặc định 0, firmware repo A là <strong>14</strong></td>
+</tr>
+<tr>
+<td><code>ROS_LOCALHOST_ONLY</code></td>
+<td><code>1</code>: chỉ trong máy này</td>
+<td>Phải đặt giống nhau ở <strong>mọi</strong> terminal</td>
+</tr>
+<tr>
+<td><code>RMW_IMPLEMENTATION</code></td>
+<td><code>rmw_fastrtps_cpp</code> (mặc định), <code>rmw_cyclonedds_cpp</code></td>
+<td>Khác nhau thì topic chạy, service treo (<a href="../../bai/service-action-cli/">bài 2.4</a>)</td>
+</tr>
+<tr>
+<td><code>FASTRTPS_DEFAULT_PROFILES_FILE</code></td>
+<td>Đường dẫn file XML của Fast DDS</td>
+<td>Sai đường dẫn: chỉ in lỗi <code>XMLPARSER</code> rồi chạy mặc định</td>
+</tr>
+<tr>
+<td><code>CYCLONEDDS_URI</code></td>
+<td><code>file:///đường/dẫn/tuyệt/đối.xml</code>, ba dấu gạch</td>
+<td>Sai tên thẻ: node <strong>không</strong> khởi động, báo số dòng</td>
+</tr>
+</tbody>
+</table>
+<p>Biến được đọc lúc node khởi động. Đổi biến thì chạy lại node <strong>và</strong> <code>ros2 daemon stop</code>.</p>
+<p><strong>Chọn hãng nào?</strong> Không có câu trả lời chung. Số đo trong phòng tập ở 4.3.4 cho thấy khi mất gói, file cấu hình quan trọng hơn hãng. Repo C chọn Cyclone vì ảnh khoảng 900 KB bị giật với Fast DDS mặc định (<code>_references/esp32-eye-in-hand-arm-ros2-humble/scripts/_env.sh:5</code>).</p>
+<p><strong>Vì sao message lớn chết trên Wi-Fi.</strong> Gọi <span class="arithmatex">\(p\)</span> là xác suất mất một gói IP, message bị cắt thành <span class="arithmatex">\(n\)</span> gói, các gói mất độc lập. Xác suất nhận đủ khi không gửi lại:</p>
+<div class="arithmatex">\[
+P_{ok}=(1-p)^{n}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(p\)</span>: không đơn vị, từ 0 đến 1. <span class="arithmatex">\(n\)</span>: số gói, xấp xỉ kích thước message chia 1472 byte (một gói Ethernet 1500 byte trừ 28 byte đầu IP và UDP).</li>
+<li><code>/scan</code> 2.94 KB: <span class="arithmatex">\(n=3\)</span>, <span class="arithmatex">\(p=0.05\)</span>: <span class="arithmatex">\(P_{ok}=0.95^3=85.7\,\%\)</span>.</li>
+<li>100 kB: <span class="arithmatex">\(n=68\)</span>: <span class="arithmatex">\(P_{ok}=0.95^{68}=3.1\,\%\)</span>.</li>
+</ul>
+<p>Mặc định, DDS đưa cho kernel datagram UDP lớn hơn một gói: tới khoảng 64 kB với Fast DDS, 14 720 byte với Cyclone DDS. <strong>Kernel</strong> cắt datagram thành gói IP. Mất một gói IP là mất cả datagram, nên reliable phải gửi lại nguyên datagram và lại gặp đúng xác suất trên. File XML đổi cách cắt: datagram không quá 1400 byte, mất gói nào chỉ gửi lại gói đó.</p>
+<p><strong>Cyclone DDS</strong> <code>[Đề xuất mới - chưa có trong repo gốc]</code>:</p>
+<div class="language-xml highlight">
+<pre><span></span><code><span id="__span-41-1"><a href="#__codelineno-41-1" id="__codelineno-41-1" name="__codelineno-41-1"></a><span class="cp">&lt;?xml version="1.0" encoding="UTF-8"?&gt;</span>
+</span><span id="__span-41-2"><a href="#__codelineno-41-2" id="__codelineno-41-2" name="__codelineno-41-2"></a><span class="cm">&lt;!-- Cyclone DDS (0.10.x, ROS 2 Humble) for a robot on Wi-Fi.</span>
+</span><span id="__span-41-3"><a href="#__codelineno-41-3" id="__codelineno-41-3" name="__codelineno-41-3"></a><span class="cm">     export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp</span>
+</span><span id="__span-41-4"><a href="#__codelineno-41-4" id="__codelineno-41-4" name="__codelineno-41-4"></a><span class="cm">     export CYCLONEDDS_URI=file:///absolute/path/cyclonedds_wifi.xml --&gt;</span>
+</span><span id="__span-41-5"><a href="#__codelineno-41-5" id="__codelineno-41-5" name="__codelineno-41-5"></a><span class="nt">&lt;CycloneDDS</span><span class="w"> </span><span class="na">xmlns=</span><span class="s">"https://cdds.io/config"</span><span class="nt">&gt;</span>
+</span><span id="__span-41-6"><a href="#__codelineno-41-6" id="__codelineno-41-6" name="__codelineno-41-6"></a><span class="w">  </span><span class="nt">&lt;Domain</span><span class="w"> </span><span class="na">id=</span><span class="s">"any"</span><span class="nt">&gt;</span>
+</span><span id="__span-41-7"><a href="#__codelineno-41-7" id="__codelineno-41-7" name="__codelineno-41-7"></a><span class="w">    </span><span class="nt">&lt;General&gt;</span>
+</span><span id="__span-41-8"><a href="#__codelineno-41-8" id="__codelineno-41-8" name="__codelineno-41-8"></a><span class="w">      </span><span class="cm">&lt;!-- only the first "hello" uses multicast, all data goes unicast --&gt;</span>
+</span><span id="__span-41-9"><a href="#__codelineno-41-9" id="__codelineno-41-9" name="__codelineno-41-9"></a><span class="w">      </span><span class="nt">&lt;AllowMulticast&gt;</span>spdp<span class="nt">&lt;/AllowMulticast&gt;</span>
+</span><span id="__span-41-10"><a href="#__codelineno-41-10" id="__codelineno-41-10" name="__codelineno-41-10"></a><span class="w">      </span><span class="cm">&lt;!-- one UDP datagram fits in one Wi-Fi frame: no IP fragmentation --&gt;</span>
+</span><span id="__span-41-11"><a href="#__codelineno-41-11" id="__codelineno-41-11" name="__codelineno-41-11"></a><span class="w">      </span><span class="nt">&lt;MaxMessageSize&gt;</span>1400B<span class="nt">&lt;/MaxMessageSize&gt;</span>
+</span><span id="__span-41-12"><a href="#__codelineno-41-12" id="__codelineno-41-12" name="__codelineno-41-12"></a><span class="w">      </span><span class="nt">&lt;FragmentSize&gt;</span>1200B<span class="nt">&lt;/FragmentSize&gt;</span>
+</span><span id="__span-41-13"><a href="#__codelineno-41-13" id="__codelineno-41-13" name="__codelineno-41-13"></a><span class="w">    </span><span class="nt">&lt;/General&gt;</span>
+</span><span id="__span-41-14"><a href="#__codelineno-41-14" id="__codelineno-41-14" name="__codelineno-41-14"></a><span class="w">    </span><span class="nt">&lt;Discovery&gt;</span>
+</span><span id="__span-41-15"><a href="#__codelineno-41-15" id="__codelineno-41-15" name="__codelineno-41-15"></a><span class="w">      </span><span class="cm">&lt;!-- known machines, for access points that drop multicast: change these addresses --&gt;</span>
+</span><span id="__span-41-16"><a href="#__codelineno-41-16" id="__codelineno-41-16" name="__codelineno-41-16"></a><span class="w">      </span><span class="nt">&lt;ParticipantIndex&gt;</span>auto<span class="nt">&lt;/ParticipantIndex&gt;</span>
+</span><span id="__span-41-17"><a href="#__codelineno-41-17" id="__codelineno-41-17" name="__codelineno-41-17"></a><span class="w">      </span><span class="nt">&lt;MaxAutoParticipantIndex&gt;</span>60<span class="nt">&lt;/MaxAutoParticipantIndex&gt;</span>
+</span><span id="__span-41-18"><a href="#__codelineno-41-18" id="__codelineno-41-18" name="__codelineno-41-18"></a><span class="w">      </span><span class="nt">&lt;Peers&gt;</span>
+</span><span id="__span-41-19"><a href="#__codelineno-41-19" id="__codelineno-41-19" name="__codelineno-41-19"></a><span class="w">        </span><span class="nt">&lt;Peer</span><span class="w"> </span><span class="na">Address=</span><span class="s">"localhost"</span><span class="nt">/&gt;</span>
+</span><span id="__span-41-20"><a href="#__codelineno-41-20" id="__codelineno-41-20" name="__codelineno-41-20"></a><span class="w">        </span><span class="nt">&lt;Peer</span><span class="w"> </span><span class="na">Address=</span><span class="s">"192.168.50.10"</span><span class="nt">/&gt;</span>
+</span><span id="__span-41-21"><a href="#__codelineno-41-21" id="__codelineno-41-21" name="__codelineno-41-21"></a><span class="w">        </span><span class="nt">&lt;Peer</span><span class="w"> </span><span class="na">Address=</span><span class="s">"192.168.50.20"</span><span class="nt">/&gt;</span>
+</span><span id="__span-41-22"><a href="#__codelineno-41-22" id="__codelineno-41-22" name="__codelineno-41-22"></a><span class="w">      </span><span class="nt">&lt;/Peers&gt;</span>
+</span><span id="__span-41-23"><a href="#__codelineno-41-23" id="__codelineno-41-23" name="__codelineno-41-23"></a><span class="w">    </span><span class="nt">&lt;/Discovery&gt;</span>
+</span><span id="__span-41-24"><a href="#__codelineno-41-24" id="__codelineno-41-24" name="__codelineno-41-24"></a><span class="w">    </span><span class="nt">&lt;Internal&gt;</span>
+</span><span id="__span-41-25"><a href="#__codelineno-41-25" id="__codelineno-41-25" name="__codelineno-41-25"></a><span class="w">      </span><span class="cm">&lt;!-- needs net.core.rmem_max &gt;= 2 MB, or every node refuses to start --&gt;</span>
+</span><span id="__span-41-26"><a href="#__codelineno-41-26" id="__codelineno-41-26" name="__codelineno-41-26"></a><span class="w">      </span><span class="nt">&lt;SocketReceiveBufferSize</span><span class="w"> </span><span class="na">min=</span><span class="s">"2MB"</span><span class="nt">/&gt;</span>
+</span><span id="__span-41-27"><a href="#__codelineno-41-27" id="__codelineno-41-27" name="__codelineno-41-27"></a><span class="w">    </span><span class="nt">&lt;/Internal&gt;</span>
+</span><span id="__span-41-28"><a href="#__codelineno-41-28" id="__codelineno-41-28" name="__codelineno-41-28"></a><span class="w">  </span><span class="nt">&lt;/Domain&gt;</span>
+</span><span id="__span-41-29"><a href="#__codelineno-41-29" id="__codelineno-41-29" name="__codelineno-41-29"></a><span class="nt">&lt;/CycloneDDS&gt;</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Thẻ</th>
+<th>Việc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AllowMulticast spdp</code></td>
+<td>Chỉ lời chào đầu dùng multicast. Dữ liệu đi unicast vì Wi-Fi phát multicast ở tốc độ thấp và không gửi lại</td>
+</tr>
+<tr>
+<td><code>MaxMessageSize</code>, <code>FragmentSize</code></td>
+<td>Mỗi datagram vừa một gói</td>
+</tr>
+<tr>
+<td><code>Peers</code></td>
+<td>Gọi thẳng các máy đã biết, cho mạng chặn multicast</td>
+</tr>
+<tr>
+<td><code>MaxAutoParticipantIndex</code></td>
+<td>Số thứ tự tiến trình lớn nhất trên một máy. Mặc định là 9</td>
+</tr>
+<tr>
+<td><code>SocketReceiveBufferSize</code></td>
+<td>Bộ đệm nhận 2 MB, để chùm gói tới dồn không bị vứt</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Fast DDS</strong> <code>[Đề xuất mới - chưa có trong repo gốc]</code>: cùng ý tưởng.</p>
+<div class="language-xml highlight">
+<pre><span></span><code><span id="__span-42-1"><a href="#__codelineno-42-1" id="__codelineno-42-1" name="__codelineno-42-1"></a><span class="cp">&lt;?xml version="1.0" encoding="UTF-8"?&gt;</span>
+</span><span id="__span-42-2"><a href="#__codelineno-42-2" id="__codelineno-42-2" name="__codelineno-42-2"></a><span class="cm">&lt;!-- Fast DDS (2.6.x, ROS 2 Humble) for a robot on Wi-Fi.</span>
+</span><span id="__span-42-3"><a href="#__codelineno-42-3" id="__codelineno-42-3" name="__codelineno-42-3"></a><span class="cm">     export RMW_IMPLEMENTATION=rmw_fastrtps_cpp</span>
+</span><span id="__span-42-4"><a href="#__codelineno-42-4" id="__codelineno-42-4" name="__codelineno-42-4"></a><span class="cm">     export FASTRTPS_DEFAULT_PROFILES_FILE=/absolute/path/fastdds_wifi.xml --&gt;</span>
+</span><span id="__span-42-5"><a href="#__codelineno-42-5" id="__codelineno-42-5" name="__codelineno-42-5"></a><span class="nt">&lt;profiles</span><span class="w"> </span><span class="na">xmlns=</span><span class="s">"http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles"</span><span class="nt">&gt;</span>
+</span><span id="__span-42-6"><a href="#__codelineno-42-6" id="__codelineno-42-6" name="__codelineno-42-6"></a><span class="w">  </span><span class="nt">&lt;transport_descriptors&gt;</span>
+</span><span id="__span-42-7"><a href="#__codelineno-42-7" id="__codelineno-42-7" name="__codelineno-42-7"></a><span class="w">    </span><span class="nt">&lt;transport_descriptor&gt;</span>
+</span><span id="__span-42-8"><a href="#__codelineno-42-8" id="__codelineno-42-8" name="__codelineno-42-8"></a><span class="w">      </span><span class="nt">&lt;transport_id&gt;</span>wifi_udp<span class="nt">&lt;/transport_id&gt;</span>
+</span><span id="__span-42-9"><a href="#__codelineno-42-9" id="__codelineno-42-9" name="__codelineno-42-9"></a><span class="w">      </span><span class="nt">&lt;type&gt;</span>UDPv4<span class="nt">&lt;/type&gt;</span>
+</span><span id="__span-42-10"><a href="#__codelineno-42-10" id="__codelineno-42-10" name="__codelineno-42-10"></a><span class="w">      </span><span class="cm">&lt;!-- one UDP datagram fits in one Wi-Fi frame: no IP fragmentation --&gt;</span>
+</span><span id="__span-42-11"><a href="#__codelineno-42-11" id="__codelineno-42-11" name="__codelineno-42-11"></a><span class="w">      </span><span class="nt">&lt;maxMessageSize&gt;</span>1400<span class="nt">&lt;/maxMessageSize&gt;</span>
+</span><span id="__span-42-12"><a href="#__codelineno-42-12" id="__codelineno-42-12" name="__codelineno-42-12"></a><span class="w">      </span><span class="cm">&lt;!-- needs net.core.rmem_max &gt;= 2 MB to take full effect --&gt;</span>
+</span><span id="__span-42-13"><a href="#__codelineno-42-13" id="__codelineno-42-13" name="__codelineno-42-13"></a><span class="w">      </span><span class="nt">&lt;receiveBufferSize&gt;</span>2097152<span class="nt">&lt;/receiveBufferSize&gt;</span>
+</span><span id="__span-42-14"><a href="#__codelineno-42-14" id="__codelineno-42-14" name="__codelineno-42-14"></a><span class="w">      </span><span class="nt">&lt;sendBufferSize&gt;</span>2097152<span class="nt">&lt;/sendBufferSize&gt;</span>
+</span><span id="__span-42-15"><a href="#__codelineno-42-15" id="__codelineno-42-15" name="__codelineno-42-15"></a><span class="w">    </span><span class="nt">&lt;/transport_descriptor&gt;</span>
+</span><span id="__span-42-16"><a href="#__codelineno-42-16" id="__codelineno-42-16" name="__codelineno-42-16"></a><span class="w">  </span><span class="nt">&lt;/transport_descriptors&gt;</span>
+</span><span id="__span-42-17"><a href="#__codelineno-42-17" id="__codelineno-42-17" name="__codelineno-42-17"></a><span class="w">  </span><span class="nt">&lt;participant</span><span class="w"> </span><span class="na">profile_name=</span><span class="s">"wifi_participant"</span><span class="w"> </span><span class="na">is_default_profile=</span><span class="s">"true"</span><span class="nt">&gt;</span>
+</span><span id="__span-42-18"><a href="#__codelineno-42-18" id="__codelineno-42-18" name="__codelineno-42-18"></a><span class="w">    </span><span class="nt">&lt;rtps&gt;</span>
+</span><span id="__span-42-19"><a href="#__codelineno-42-19" id="__codelineno-42-19" name="__codelineno-42-19"></a><span class="w">      </span><span class="cm">&lt;!-- UDP only: this also removes the shared-memory trap between containers --&gt;</span>
+</span><span id="__span-42-20"><a href="#__codelineno-42-20" id="__codelineno-42-20" name="__codelineno-42-20"></a><span class="w">      </span><span class="nt">&lt;useBuiltinTransports&gt;</span>false<span class="nt">&lt;/useBuiltinTransports&gt;</span>
+</span><span id="__span-42-21"><a href="#__codelineno-42-21" id="__codelineno-42-21" name="__codelineno-42-21"></a><span class="w">      </span><span class="nt">&lt;userTransports&gt;</span>
+</span><span id="__span-42-22"><a href="#__codelineno-42-22" id="__codelineno-42-22" name="__codelineno-42-22"></a><span class="w">        </span><span class="nt">&lt;transport_id&gt;</span>wifi_udp<span class="nt">&lt;/transport_id&gt;</span>
+</span><span id="__span-42-23"><a href="#__codelineno-42-23" id="__codelineno-42-23" name="__codelineno-42-23"></a><span class="w">      </span><span class="nt">&lt;/userTransports&gt;</span>
+</span><span id="__span-42-24"><a href="#__codelineno-42-24" id="__codelineno-42-24" name="__codelineno-42-24"></a><span class="w">      </span><span class="nt">&lt;builtin&gt;</span>
+</span><span id="__span-42-25"><a href="#__codelineno-42-25" id="__codelineno-42-25" name="__codelineno-42-25"></a><span class="w">        </span><span class="cm">&lt;!-- keep multicast discovery and also call the known machines: change these addresses --&gt;</span>
+</span><span id="__span-42-26"><a href="#__codelineno-42-26" id="__codelineno-42-26" name="__codelineno-42-26"></a><span class="w">        </span><span class="nt">&lt;initialPeersList&gt;</span>
+</span><span id="__span-42-27"><a href="#__codelineno-42-27" id="__codelineno-42-27" name="__codelineno-42-27"></a><span class="w">          </span><span class="nt">&lt;locator&gt;&lt;udpv4&gt;&lt;address&gt;</span>239.255.0.1<span class="nt">&lt;/address&gt;&lt;/udpv4&gt;&lt;/locator&gt;</span>
+</span><span id="__span-42-28"><a href="#__codelineno-42-28" id="__codelineno-42-28" name="__codelineno-42-28"></a><span class="w">          </span><span class="nt">&lt;locator&gt;&lt;udpv4&gt;&lt;address&gt;</span>127.0.0.1<span class="nt">&lt;/address&gt;&lt;/udpv4&gt;&lt;/locator&gt;</span>
+</span><span id="__span-42-29"><a href="#__codelineno-42-29" id="__codelineno-42-29" name="__codelineno-42-29"></a><span class="w">          </span><span class="nt">&lt;locator&gt;&lt;udpv4&gt;&lt;address&gt;</span>192.168.50.10<span class="nt">&lt;/address&gt;&lt;/udpv4&gt;&lt;/locator&gt;</span>
+</span><span id="__span-42-30"><a href="#__codelineno-42-30" id="__codelineno-42-30" name="__codelineno-42-30"></a><span class="w">          </span><span class="nt">&lt;locator&gt;&lt;udpv4&gt;&lt;address&gt;</span>192.168.50.20<span class="nt">&lt;/address&gt;&lt;/udpv4&gt;&lt;/locator&gt;</span>
+</span><span id="__span-42-31"><a href="#__codelineno-42-31" id="__codelineno-42-31" name="__codelineno-42-31"></a><span class="w">        </span><span class="nt">&lt;/initialPeersList&gt;</span>
+</span><span id="__span-42-32"><a href="#__codelineno-42-32" id="__codelineno-42-32" name="__codelineno-42-32"></a><span class="w">      </span><span class="nt">&lt;/builtin&gt;</span>
+</span><span id="__span-42-33"><a href="#__codelineno-42-33" id="__codelineno-42-33" name="__codelineno-42-33"></a><span class="w">    </span><span class="nt">&lt;/rtps&gt;</span>
+</span><span id="__span-42-34"><a href="#__codelineno-42-34" id="__codelineno-42-34" name="__codelineno-42-34"></a><span class="w">  </span><span class="nt">&lt;/participant&gt;</span>
+</span><span id="__span-42-35"><a href="#__codelineno-42-35" id="__codelineno-42-35" name="__codelineno-42-35"></a><span class="nt">&lt;/profiles&gt;</span>
+</span></code></pre></div>
+<p>Cả hai cần kernel cho phép bộ đệm lớn:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-43-1"><a href="#__codelineno-43-1" id="__codelineno-43-1" name="__codelineno-43-1"></a><span class="nb">echo</span><span class="w"> </span><span class="s1">'net.core.rmem_max=8388608'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>sudo<span class="w"> </span>tee<span class="w"> </span>/etc/sysctl.d/60-ros2.conf
+</span><span id="__span-43-2"><a href="#__codelineno-43-2" id="__codelineno-43-2" name="__codelineno-43-2"></a>sudo<span class="w"> </span>sysctl<span class="w"> </span>--system
+</span></code></pre></div>
+<p>Chọn <strong>một</strong> trong hai cách bật, ở mọi terminal và mọi máy:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-44-1"><a href="#__codelineno-44-1" id="__codelineno-44-1" name="__codelineno-44-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">RMW_IMPLEMENTATION</span><span class="o">=</span>rmw_cyclonedds_cpp
+</span><span id="__span-44-2"><a href="#__codelineno-44-2" id="__codelineno-44-2" name="__codelineno-44-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">CYCLONEDDS_URI</span><span class="o">=</span>file:///home/robot/cyclonedds_wifi.xml
+</span></code></pre></div>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-45-1"><a href="#__codelineno-45-1" id="__codelineno-45-1" name="__codelineno-45-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">RMW_IMPLEMENTATION</span><span class="o">=</span>rmw_fastrtps_cpp
+</span><span id="__span-45-2"><a href="#__codelineno-45-2" id="__codelineno-45-2" name="__codelineno-45-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">FASTRTPS_DEFAULT_PROFILES_FILE</span><span class="o">=</span>/home/robot/fastdds_wifi.xml
+</span></code></pre></div>
+<p>ESP32 <strong>không</strong> đọc các file này. Đường ESP32 tới agent là XRCE trên UDP, chỉ chỉnh được bằng kích thước message và QoS (<a href="../../bai/micro-ros/">bài 10.1</a>). File XML lo đoạn từ agent tới các máy còn lại.</p>
+<h2 id="vi-du-tung-buoc">4.3.4. Ví dụ từng bước</h2>
+<p>Đo bằng <a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/docs/scripts/dds_probe.py"><code>dds_probe.py</code></a> giữa hai máy, vứt ngẫu nhiên 5 % gói IP. Message 100 kB, 10 Hz, 50 message:</p>
+<table>
+<thead>
+<tr>
+<th>Cấu hình</th>
+<th>Best effort</th>
+<th>Reliable</th>
+<th>Trễ trung vị (reliable)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fast DDS mặc định</td>
+<td>2 đến 4 %</td>
+<td><strong>0 %</strong></td>
+<td></td>
+</tr>
+<tr>
+<td>Cyclone mặc định</td>
+<td>2 đến 4 %</td>
+<td>34 %</td>
+<td></td>
+</tr>
+<tr>
+<td>Fast DDS + XML</td>
+<td>2 đến 4 %</td>
+<td><strong>100 %</strong></td>
+<td>20.6 ms</td>
+</tr>
+<tr>
+<td>Cyclone + XML</td>
+<td>2 đến 4 %</td>
+<td><strong>100 %</strong></td>
+<td>10.5 ms</td>
+</tr>
+</tbody>
+</table>
+<ol>
+<li>Best effort khớp công thức: 3.1 %. XML <strong>không</strong> cứu được nó, vì không có ai gửi lại.</li>
+<li>Reliable mặc định thua vì phải gửi lại cả datagram. Fast DDS: <span class="arithmatex">\(n=45\)</span> gói, chỉ <span class="arithmatex">\(0.95^{45}=9.9\,\%\)</span> sống sót mỗi lần thử. Cyclone: <span class="arithmatex">\(n=10\)</span> gói, <span class="arithmatex">\(0.95^{10}=59.9\,\%\)</span>, nên khá hơn nhưng chưa đủ.</li>
+<li>Với XML, mỗi mảnh thử lại riêng nên đủ 100 %.</li>
+</ol>
+<p>Cùng phép đo với 2.9 kB (cỡ <code>/scan</code>): best effort 83 đến 88 %, lý thuyết 85.7 %. Reliable 98 đến 100 %. Không mất gói thì mọi cấu hình đều 100 %.</p>
+<p><strong>Kết luận dùng được:</strong> <code>/scan</code> và <code>/odom</code> để best effort hay reliable đều sống. Ảnh, <code>/map</code>, point cloud qua Wi-Fi: nén trước, dùng reliable, kèm XML.</p>
+<p>Chặn multicast giữa hai máy: cấu hình mặc định của cả hai hãng chỉ còn thấy <code>/parameter_events</code>, <code>/rosout</code>. Với một trong hai file XML, nhờ danh sách <code>Peers</code>, thấy lại đủ topic, <code>/odom</code> 30 Hz.</p>
+<h2 id="loi-va-bay-hay-gap">4.3.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong>Cyclone cộng <code>ROS_LOCALHOST_ONLY=1</code>, node thứ 10 trở đi chết</strong>: <code>Failed to find a free participant index for domain 70</code>. Chạy 14 node thì 5 node không lên. Loopback không có multicast nên Cyclone phải đánh số tiến trình, mặc định chỉ tới 9. Repo C ghi nhận hiện tượng này là "phá discovery" và bỏ biến đó (<code>_references/esp32-eye-in-hand-arm-ros2-humble/scripts/_env.sh:10</code>). <code>MaxAutoParticipantIndex</code> trong XML nâng giới hạn này.</li>
+<li><strong><code>failed to increase socket receive buffer size to at least ...</code></strong>: Cyclone đòi bộ đệm lớn hơn <code>rmem_max</code>, node không chạy. Đặt <code>sysctl</code> như trên.</li>
+<li><strong><code>Calculated port number is too high. Probably the domainId is over 232</code></strong>: domain quá lớn.</li>
+<li><strong>Cả lớp học dùng domain 0</strong>: robot của nhóm này nhận <code>/cmd_vel</code> của nhóm kia. Mỗi nhóm một domain.</li>
+<li><strong><code>RMW implementation not installed</code></strong>: <code>sudo apt install ros-humble-rmw-cyclonedds-cpp</code>.</li>
+<li><strong>Thêm địa chỉ máy mới</strong>: danh sách <code>Peers</code> là tĩnh. Đổi IP là phải sửa file ở mọi máy.</li>
+</ul>
+<h2 id="tu-kiem-tra">4.3.6. Tự kiểm tra</h2>
+<details>
+<summary>1. Mất gói 2 %, <code>/scan</code> 2.94 KB best effort 5 Hz. Mỗi phút mất trung bình bao nhiêu scan?</summary>
+<p><span class="arithmatex">\(1-0.98^3=5.9\,\%\)</span>. <span class="arithmatex">\(300\times0.059\approx18\)</span> scan mỗi phút. SLAM chịu được.</p>
+</details>
+<details>
+<summary>2. Thực hành: chạy <code>dds_probe.py</code> giữa laptop và robot thật của bạn, ở gần và ở xa bộ phát.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-46-1"><a href="#__codelineno-46-1" id="__codelineno-46-1" name="__codelineno-46-1"></a>python3<span class="w"> </span>docs/scripts/dds_probe.py<span class="w"> </span>listen<span class="w"> </span>--count<span class="w"> </span><span class="m">100</span><span class="w"> </span>--reliable
+</span></code></pre></div>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-47-1"><a href="#__codelineno-47-1" id="__codelineno-47-1" name="__codelineno-47-1"></a>python3<span class="w"> </span>docs/scripts/dds_probe.py<span class="w"> </span>talk<span class="w"> </span>--kb<span class="w"> </span><span class="m">100</span><span class="w"> </span>--hz<span class="w"> </span><span class="m">10</span><span class="w"> </span>--count<span class="w"> </span><span class="m">100</span><span class="w"> </span>--reliable
+</span></code></pre></div>
+<p>Chạy lại cả hai với file XML. So cột phần trăm. Cột trễ chỉ đúng khi hai máy đồng bộ giờ.</p>
+</details>
+<details>
+<summary>3. Terminal 1 đặt <code>ROS_LOCALHOST_ONLY=1</code>, terminal 2 không đặt, cùng máy. Thấy nhau không?</summary>
+<p>Không. Đã thử: node bên này không hiện ở bên kia. Kiểm tra bằng <code>env | grep -E 'ROS_|RMW|DDS'</code> ở cả hai.</p>
+</details><hr/>
+

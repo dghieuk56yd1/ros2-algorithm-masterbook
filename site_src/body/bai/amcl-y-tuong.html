@@ -1,0 +1,182 @@
+<h1>12.1. AMCL: bài toán và ý tưởng</h1>
+<h2 id="ky-hieu-frame-va-tham-so">12.1.1. Ký hiệu, frame và tham số</h2>
+<p>Frame: <code>map</code> (<span class="arithmatex">\(M\)</span>) → <code>odom</code> (<span class="arithmatex">\(O\)</span>) → <code>base_footprint</code> (<span class="arithmatex">\(B\)</span>) → <code>laser_frame</code> (<span class="arithmatex">\(L\)</span>). <span class="arithmatex">\(\mathbf T_{AB}\)</span> đưa tọa độ từ <span class="arithmatex">\(B\)</span> sang <span class="arithmatex">\(A\)</span>, như chương 9.</p>
+<details class="note">
+<summary>Ôn nhanh: xác suất cần cho chương này</summary>
+<ul>
+<li><strong>Xác suất</strong> là số từ 0 đến 1. Cộng mọi khả năng lại phải bằng 1.</li>
+<li><strong><span class="arithmatex">\(p(A\mid B)\)</span></strong> đọc là "xác suất của <span class="arithmatex">\(A\)</span> <strong>khi đã biết</strong> <span class="arithmatex">\(B\)</span>". <span class="arithmatex">\(p(\text{thấy cửa}\mid\text{đứng ở cửa})\)</span> và <span class="arithmatex">\(p(\text{đứng ở cửa}\mid\text{thấy cửa})\)</span> là hai số khác nhau. Cảm biến cho số đầu, ta cần số sau.</li>
+<li><strong>Định lý Bayes</strong> nối hai số đó: <em>niềm tin mới</em> tỉ lệ với <em>(khả năng thấy điều vừa thấy)</em> nhân <em>(niềm tin cũ)</em>. Nhân xong thì chia cho tổng để cộng lại bằng 1.</li>
+<li><strong>Mẫu, hạt</strong>: thay vì viết công thức của một phân bố, ta rải nhiều điểm. Chỗ nào dày điểm là chỗ xác suất cao.</li>
+<li><strong>Độc lập</strong>: biết cái này không giúp đoán cái kia. Khi đó xác suất cả hai cùng xảy ra bằng tích hai xác suất.</li>
+</ul>
+</details>
+<table>
+<thead>
+<tr>
+<th>Ký hiệu</th>
+<th>Ý nghĩa</th>
+<th>Đơn vị</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\mathbf x_t=(x,y,\theta)\)</span></td>
+<td>Tư thế của <span class="arithmatex">\(B\)</span> trong <span class="arithmatex">\(M\)</span> tại lần cập nhật <span class="arithmatex">\(t\)</span></td>
+<td>m, m, rad</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\mathbf u_t\)</span></td>
+<td>Độ dịch của odometry giữa hai lần cập nhật</td>
+<td>m, m, rad</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\mathbf z_t=\{\mathbf p_i\}\)</span></td>
+<td>Điểm cuối các tia LiDAR, trong <span class="arithmatex">\(L\)</span></td>
+<td>m</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\mathcal M\)</span></td>
+<td>Bản đồ lưới chiếm dụng, cạnh ô <span class="arithmatex">\(h\)</span></td>
+<td><span class="arithmatex">\(h\)</span>: m</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\mathbf x^{[m]},\ w^{[m]}\)</span></td>
+<td>Tư thế và trọng số của hạt <span class="arithmatex">\(m=1,\dots,n\)</span></td>
+<td>không thứ nguyên (<span class="arithmatex">\(w\)</span>)</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\delta_{r1},\ \delta_t,\ \delta_{r2}\)</span></td>
+<td>Quay lần đầu, tịnh tiến, quay lần hai</td>
+<td>rad, m, rad</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\alpha_1,\dots,\alpha_4\)</span></td>
+<td>Hệ số nhiễu chuyển động</td>
+<td>mục 12.2.2</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(D(\cdot)\)</span></td>
+<td>Khoảng cách từ một điểm tới ô bị chiếm gần nhất</td>
+<td>m</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(q_i\)</span></td>
+<td>Điểm khớp của tia <span class="arithmatex">\(i\)</span></td>
+<td>không thứ nguyên</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(k,\ \varepsilon,\ z\)</span></td>
+<td>Số ngăn histogram có hạt, sai số KL cho phép, phân vị chuẩn</td>
+<td>không thứ nguyên</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(N,\ N_b\)</span></td>
+<td>Số tia của vòng quét, số tia được dùng (<code>max_beams</code>)</td>
+<td>không thứ nguyên</td>
+</tr>
+</tbody>
+</table>
+<p>Cấu hình của repo A trong <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Giá trị</th>
+<th>Dòng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>alpha1</code> đến <code>alpha4</code></td>
+<td>0.2</td>
+<td>4-7</td>
+</tr>
+<tr>
+<td><code>min_particles</code>, <code>max_particles</code></td>
+<td>500, 2000</td>
+<td>22, 21</td>
+</tr>
+<tr>
+<td><code>pf_err</code> (<span class="arithmatex">\(\varepsilon\)</span>), <code>pf_z</code> (<span class="arithmatex">\(z\)</span>)</td>
+<td>0.05, 0.99</td>
+<td>24, 25</td>
+</tr>
+<tr>
+<td><code>laser_model_type</code>, <code>max_beams</code></td>
+<td><code>likelihood_field</code>, 60</td>
+<td>19, 20</td>
+</tr>
+<tr>
+<td><code>z_hit</code>, <code>z_rand</code>, <code>sigma_hit</code></td>
+<td>0.5, 0.5, 0.2 m</td>
+<td>36, 38, 31</td>
+</tr>
+<tr>
+<td><code>laser_likelihood_max_dist</code>, <code>laser_max_range</code></td>
+<td>2.0 m, 8.0 m</td>
+<td>16, 17</td>
+</tr>
+<tr>
+<td><code>update_min_d</code>, <code>update_min_a</code></td>
+<td>0.10 m, 0.15 rad</td>
+<td>35, 34</td>
+</tr>
+<tr>
+<td><code>recovery_alpha_slow</code>, <code>recovery_alpha_fast</code></td>
+<td>0, 0 (tắt)</td>
+<td>27, 26</td>
+</tr>
+<tr>
+<td><code>transform_tolerance</code></td>
+<td>0.5 s</td>
+<td>33</td>
+</tr>
+<tr>
+<td><code>set_initial_pose</code>, <code>initial_pose</code></td>
+<td><code>true</code>, gốc bản đồ</td>
+<td>41-46</td>
+</tr>
+</tbody>
+</table>
+<p>AMCL chỉ chạy khi có encoder và không bật <code>slam:=true</code> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/launch/navigation.launch.py:101-109</code>).</p>
+<pre class="mermaid"><code>flowchart LR
+    A["TF odom → base"] --&gt; B["Dời hạt&lt;br/&gt;4.3.2"]
+    B --&gt; C["Chấm trọng số&lt;br/&gt;4.3.3"]
+    S["/scan"] --&gt; C
+    M["/map"] --&gt; C
+    C --&gt; D["Resample, KLD&lt;br/&gt;4.3.4"]
+    D --&gt; E["Cụm nặng nhất&lt;br/&gt;4.3.6"]
+    E --&gt;|"map → odom"| F["Nav2"]
+    D --&gt; B</code></pre>
+<h2 id="bai-toan">12.1.2. Bài toán</h2>
+<h3 id="tai-sao-can">12.1.2.1. Tại sao cần</h3>
+<p>Odometry trôi mãi không dừng: trong phép thử của chương, sau hai vòng phòng nó lệch 0.37 m và 21.6°. Gửi đích "đến cạnh bàn" thì xe đâm vào bàn.</p>
+<p>LiDAR nhìn thấy tường, nhưng một vòng quét chỉ nói "phía trước 2 m có tường". Trong phòng có hàng trăm chỗ mà phía trước 2 m có tường. Phải ghép cả hai với bản đồ, qua nhiều lần nhìn, mới biết mình ở đâu.</p>
+<h3 id="hinh-dung">12.1.2.2. Hình dung</h3>
+<p>Bạn bị bịt mắt đưa vào một tòa nhà quen, rồi được mở mắt trong một hành lang. Bạn nghĩ ra vài chỗ <strong>có thể</strong> là chỗ này. Đi vài bước, nhìn thêm, chỗ nào không khớp thì loại. Sau một lúc chỉ còn một chỗ.</p>
+<p>AMCL làm y như vậy với vài nghìn "phỏng đoán". Mỗi phỏng đoán gọi là một <strong>hạt</strong>: một chiếc xe tưởng tượng đứng ở một chỗ, quay một hướng. Vòng lặp có ba nhịp:</p>
+<ol>
+<li><strong>Dời</strong>: xe thật đi 10 cm thì mọi xe tưởng tượng cũng đi khoảng 10 cm.</li>
+<li><strong>Chấm điểm</strong>: đặt vòng quét thật vào từng xe tưởng tượng. Điểm quét trùng tường trên bản đồ thì điểm cao.</li>
+<li><strong>Chọn lọc</strong>: hạt điểm cao được nhân thêm bản sao, hạt điểm thấp biến mất.</li>
+</ol>
+<pre class="mermaid"><code>flowchart LR
+    G["Nhiều phỏng đoán&lt;br/&gt;rải khắp nơi"] --&gt; M["Dời theo&lt;br/&gt;odometry"]
+    M --&gt; S["Chấm điểm:&lt;br/&gt;vòng quét có khớp&lt;br/&gt;bản đồ không?"]
+    S --&gt; K["Giữ và nhân bản&lt;br/&gt;chỗ khớp"]
+    K --&gt; M
+    K -.-&gt;|"sau vài lần"| O["Đám hạt gom&lt;br/&gt;quanh một chỗ"]</code></pre>
+<h3 id="vao-va-ra">12.1.2.3. Vào và ra</h3>
+<ul>
+<li><strong>Vào</strong>: bản đồ <span class="arithmatex">\(\mathcal M\)</span> cố định; <span class="arithmatex">\(\mathbf T_{OB}(t)\)</span> từ odometry; vòng quét <span class="arithmatex">\(\mathbf z_t\)</span>; có thể có phỏng đoán ban đầu.</li>
+<li><strong>Ra</strong>: <span class="arithmatex">\(\mathbf T_{MO}\)</span>, phần sửa sao cho <span class="arithmatex">\(\mathbf T_{MO}\mathbf T_{OB}\)</span> là tư thế thật của xe trên bản đồ.</li>
+</ul>
+<p>Ba mức khó tăng dần:</p>
+<ol>
+<li><strong>Bám vị trí</strong>: biết gần đúng chỗ xuất phát.</li>
+<li><strong>Định vị toàn cục</strong>: không biết xe ở đâu.</li>
+<li><strong>Robot bị nhấc đi</strong> (kidnapped): bộ lọc đang tin chắc vào một chỗ sai.</li>
+</ol>
+<p>Repo A chỉ cấu hình cho mức 1.</p>
+

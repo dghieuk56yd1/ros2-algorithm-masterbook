@@ -1,0 +1,107 @@
+<h1>24.2. Khung của file MJCF: compiler, option, default</h1>
+<h2 id="tai-sao-can">24.2.1. Tại sao cần</h2>
+<p>Ba thẻ này không vẽ ra vật thể nào nhưng quyết định cách <strong>đọc</strong> toàn bộ phần còn lại. Hai dòng sai ở đây đủ làm mọi góc lệch 57 lần hoặc mọi lớp vỏ trang trí biến thành vật va chạm.</p>
+<h2 id="hinh-dung">24.2.2. Hình dung</h2>
+<p><code>compiler</code> là quy ước đọc bản vẽ (độ hay radian, mesh ở đâu). <code>option</code> là các núm của bộ giải. <code>default</code> là style trong CSS: đặt một lần, mọi phần tử con thừa hưởng, phần tử nào cần khác thì ghi đè.</p>
+<pre class="mermaid"><code>flowchart TB
+    M["mujoco"] --&gt; C["compiler&lt;br/&gt;angle, meshdir, eulerseq"]
+    M --&gt; O["option&lt;br/&gt;timestep, integrator, cone"]
+    M --&gt; D["default&lt;br/&gt;lớp: visual, collision, wheel"]
+    M --&gt; A["asset&lt;br/&gt;mesh, texture, material"]
+    M --&gt; W["worldbody&lt;br/&gt;cây body"]
+    M --&gt; R["contact, equality, tendon"]
+    M --&gt; K["actuator, sensor, keyframe"]
+    D -. "class=…" .-&gt; W
+    A -. "mesh=…" .-&gt; W
+    W -. "joint=…, site=…" .-&gt; K
+    W -. "body1=…, body2=…" .-&gt; R</code></pre>
+<h2 id="giai-phau">24.2.3. Giải phẫu</h2>
+<p><strong><code>&lt;compiler&gt;</code></strong>, chỉ có tác dụng lúc biên dịch:</p>
+<table>
+<thead>
+<tr>
+<th>Thuộc tính</th>
+<th>Mặc định</th>
+<th>Khi nào đổi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>angle</code></td>
+<td><code>degree</code> trong MJCF. URDF luôn là radian</td>
+<td>Đặt <code>radian</code> để khỏi phải nhớ</td>
+</tr>
+<tr>
+<td><code>eulerseq</code></td>
+<td><code>xyz</code> (quay nối tiếp quanh trục <strong>mới</strong>)</td>
+<td>RPY của URDF tương ứng <code>XYZ</code> (trục cố định)</td>
+</tr>
+<tr>
+<td><code>autolimits</code></td>
+<td><code>true</code>: có <code>range</code> thì tự bật giới hạn</td>
+<td>Giữ nguyên</td>
+</tr>
+<tr>
+<td><code>meshdir</code>, <code>strippath</code></td>
+<td>thư mục của file, <code>false</code></td>
+<td>Mesh nằm chỗ khác, xem <a href="../../bai/urdf-sang-mjcf/#urdf">mục 24.8.1</a></td>
+</tr>
+<tr>
+<td><code>inertiafromgeom</code></td>
+<td><code>auto</code>: có <code>&lt;inertial&gt;</code> thì dùng, không thì suy từ geom</td>
+<td><code>true</code> để bỏ quán tính sai của URDF</td>
+</tr>
+<tr>
+<td><code>inertiagrouprange</code></td>
+<td><code>0 5</code></td>
+<td>Chỉ suy quán tính từ geom va chạm</td>
+</tr>
+<tr>
+<td><code>fusestatic</code></td>
+<td><code>false</code> trong MJCF, <code>true</code> với URDF</td>
+<td><code>false</code> khi cần giữ frame <code>tool0</code>, <code>camera_link</code></td>
+</tr>
+<tr>
+<td><code>discardvisual</code></td>
+<td><code>false</code> trong MJCF, <code>true</code> với URDF</td>
+<td><code>false</code> khi cần ảnh camera</td>
+</tr>
+<tr>
+<td><code>boundmass</code>, <code>boundinertia</code>, <code>balanceinertia</code></td>
+<td>0, 0, <code>false</code></td>
+<td>Vá URDF hỏng, xem <a href="../../bai/urdf-sang-mjcf/#urdf">mục 24.8.1</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>&lt;option&gt;</code></strong>, đổi được cả lúc chạy qua <code>model.opt</code>:</p>
+<div class="language-xml highlight">
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="nt">&lt;option</span><span class="w"> </span><span class="na">timestep=</span><span class="s">"0.002"</span><span class="w"> </span><span class="na">integrator=</span><span class="s">"implicitfast"</span><span class="w"> </span><span class="na">cone=</span><span class="s">"elliptic"</span><span class="w"> </span><span class="na">impratio=</span><span class="s">"10"</span><span class="nt">/&gt;</span>
+</span></code></pre></div>
+<p>Ý nghĩa và cách chọn từng số ở <a href="../../chuong/25/">chương 25</a>. Mặc định của MuJoCo (<code>Euler</code>, <code>pyramidal</code>) được giữ vì tương thích ngược, chính tài liệu khuyên mô hình mới nên đổi.</p>
+<p><strong><code>&lt;default&gt;</code></strong> lồng nhau thành cây lớp. Giá trị cuối cùng của một thuộc tính tìm theo thứ tự: ghi trực tiếp trên phần tử, rồi <code>class</code> của phần tử, rồi <code>childclass</code> của body gần nhất, rồi lớp cha, rồi mặc định của MuJoCo. Repo B có đúng một lớp như vậy (<code>_references/sorting-robot-sim/models/robot/robot.xml:4-8</code>):</p>
+<div class="language-xml highlight">
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="nt">&lt;default</span><span class="w"> </span><span class="na">class=</span><span class="s">"visual"</span><span class="nt">&gt;</span>
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a><span class="w">  </span><span class="nt">&lt;geom</span><span class="w"> </span><span class="na">contype=</span><span class="s">"0"</span><span class="w"> </span><span class="na">conaffinity=</span><span class="s">"0"</span><span class="w"> </span><span class="na">group=</span><span class="s">"1"</span><span class="w"> </span><span class="na">density=</span><span class="s">"0"</span><span class="nt">/&gt;</span>
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a><span class="nt">&lt;/default&gt;</span>
+</span></code></pre></div>
+<p>Bốn thuộc tính, bốn việc: hai số đầu tắt va chạm, <code>group="1"</code> để bật tắt lớp vỏ trong viewer, <code>density="0"</code> để lớp vỏ <strong>không góp khối lượng</strong>. Thiếu số cuối, mỗi tấm trang trí thành một khối đặc 1000 kg/m³.</p>
+<h2 id="vi-du-so">24.2.4. Ví dụ số</h2>
+<p><strong>a) Độ và radian.</strong> Khớp <code>joint1</code> của repo C giới hạn ±1.45 rad. Chép số đó vào một file MJCF không ghi <code>angle</code>: MuJoCo hiểu là ±1.45°, tức ±0.0253 rad, hẹp hơn 57.3 lần. Cánh tay đứng yên và không có báo lỗi nào.</p>
+<p><strong>b) Lớp vỏ có khối lượng.</strong> Tấm nắp trang trí của AGV có nửa cạnh <span class="arithmatex">\(0.23\times0.20\times0.004\)</span> m (<code>_references/sorting-robot-sim/models/robot/robot.xml:14</code>). Thể tích <span class="arithmatex">\(8\cdot0.23\cdot0.20\cdot0.004=1.47\cdot10^{-3}\)</span> m³, với khối lượng riêng mặc định thành 1.47 kg ma. Cả lớp vỏ có hơn 30 geom như vậy.</p>
+<h2 id="bay-hay-gap">24.2.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Kích thước là nửa cạnh.</strong> <code>size</code> của <code>box</code> là nửa cạnh, <code>cylinder</code> và <code>capsule</code> là bán kính rồi <strong>nửa</strong> chiều dài. URDF ghi cả cạnh và cả chiều dài.</li>
+<li><strong><code>capsule</code> dài hơn <code>cylinder</code></strong> cùng số: hai chỏm cầu cộng thêm <span class="arithmatex">\(2r\)</span>.</li>
+<li><strong><code>class</code> khác <code>childclass</code></strong>: <code>class</code> cho chính phần tử, <code>childclass</code> trên body cho mọi thứ bên trong.</li>
+<li><strong><code>option</code> trong file được <code>include</code> hoặc <code>attach</code></strong> có thể bị file cha bỏ qua. In <code>model.opt</code> ra kiểm tra thay vì tin vào XML.</li>
+</ul>
+<h2 id="tu-kiem-tra">24.2.6. Tự kiểm tra</h2>
+<details>
+<summary>Lớp <code>visual</code> đặt <code>density="0"</code>, nhưng ống xi lanh của repo B ghi <code>mass="0.5" density="1000"</code> trên chính geom đó. Khối lượng là bao nhiêu?</summary>
+<p>0.5 kg. <code>mass</code> luôn thắng <code>density</code>. Ghi trực tiếp trên phần tử thắng lớp mặc định, nên body <code>cyl_barrel</code> có khối lượng dù mọi geom của nó thuộc lớp <code>visual</code> (<code>_references/sorting-robot-sim/models/robot/robot.xml:82</code>).</p>
+</details>
+<details>
+<summary>Vì sao không đặt luôn <code>contype="0"</code> cho lớp gốc rồi bật ở từng geom va chạm?</summary>
+<p>Làm vậy cũng được và nhiều mô hình lớn làm thế. Đổi lại, quên bật ở một geom thì vật rơi xuyên sàn, dễ thấy. Cách ngược lại quên tắt thì vỏ trang trí va chạm ngầm, khó thấy hơn nhiều.</p>
+</details>
+

@@ -1,0 +1,243 @@
+<h1>2.3. ros2 node, ros2 topic</h1>
+<h2 id="tai-sao-can">2.3.1. Tại sao cần</h2>
+<p>"Robot không chạy" có năm khả năng: node không sống, topic sai tên, không ai phát, có phát nhưng QoS không khớp, hoặc phát quá chậm. Nhóm lệnh này loại từng khả năng một, mỗi cái vài giây.</p>
+<h2 id="hinh-dung">2.3.2. Hình dung</h2>
+<p>CLI cũng là một node. Khi bạn gõ <code>ros2 topic echo</code>, một node mới vào mạng, tự khám phá và đăng ký. Để nhanh, danh sách node lấy từ một tiến trình nền gọi là <strong>daemon</strong>.</p>
+<pre class="mermaid"><code>flowchart LR
+    CLI["ros2 topic list"] --&gt;|"hỏi danh sách"| D["ros2 daemon"]
+    D -.-&gt;|"discovery"| N["các node"]
+    E["ros2 topic echo"] --&gt;|"tự đăng ký&lt;br/&gt;không qua daemon"| N</code></pre>
+<p>Vì thế <code>list</code> có thể <strong>cũ</strong> trong khi <code>echo</code> luôn thật.</p>
+<h2 id="giai-phau">2.3.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Việc và cờ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ros2 node list</code></td>
+<td>Tên các node. <code>-a</code> cả node ẩn, <code>-c</code> chỉ đếm</td>
+</tr>
+<tr>
+<td><code>ros2 node info /esp32_base</code></td>
+<td>Topic, service, action của node đó</td>
+</tr>
+<tr>
+<td><code>ros2 topic list -t</code></td>
+<td>Kèm kiểu message</td>
+</tr>
+<tr>
+<td><code>ros2 topic info -v /odom</code></td>
+<td>Từng publisher, subscriber và <strong>QoS</strong> của chúng</td>
+</tr>
+<tr>
+<td><code>ros2 topic find sensor_msgs/msg/LaserScan</code></td>
+<td>Topic nào có kiểu này</td>
+</tr>
+<tr>
+<td><code>ros2 topic type /scan</code></td>
+<td>Kiểu của topic này</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>ros2 topic echo</code>:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Cờ</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--once</code></td>
+<td>Một message rồi thoát</td>
+</tr>
+<tr>
+<td><code>--field pose.pose.position</code></td>
+<td>Chỉ một trường</td>
+</tr>
+<tr>
+<td><code>--no-arr</code></td>
+<td>Không in mảng (dùng cho <code>/scan</code>, ảnh, <code>/map</code>)</td>
+</tr>
+<tr>
+<td><code>--csv</code></td>
+<td>Mỗi message một dòng, để vẽ đồ thị</td>
+</tr>
+<tr>
+<td><code>--filter 'm.range &lt; 0.2'</code></td>
+<td>Chỉ in khi biểu thức Python đúng, <code>m</code> là message</td>
+</tr>
+<tr>
+<td><code>--qos-reliability best_effort</code></td>
+<td>Ép QoS. Mặc định Humble tự khớp theo publisher đang có</td>
+</tr>
+<tr>
+<td><code>--qos-durability transient_local</code></td>
+<td>Cần cho message đã phát từ trước: <code>/map</code>, <code>/robot_description</code></td>
+</tr>
+<tr>
+<td><code>-s</code></td>
+<td>Dùng thời gian mô phỏng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Đo:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Lệnh</th>
+<th>Đo gì</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ros2 topic hz /scan</code></td>
+<td>Tần số nhận được. <code>-w 20</code> cửa sổ 20 message</td>
+</tr>
+<tr>
+<td><code>ros2 topic bw /scan</code></td>
+<td>Băng thông</td>
+</tr>
+<tr>
+<td><code>ros2 topic delay /odom</code></td>
+<td>Giờ nhận trừ <code>header.stamp</code></td>
+</tr>
+</tbody>
+</table>
+<p>Với các thời điểm nhận <span class="arithmatex">\(t_1,\dots,t_n\)</span> trong cửa sổ, <code>hz</code> in:</p>
+<div class="arithmatex">\[
+f=\frac{n-1}{t_n-t_1},\qquad
+\text{delay}_i=t_i-t_i^{stamp}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(f\)</span>: tần số (Hz). <span class="arithmatex">\(t_i\)</span>: lúc nhận message thứ <span class="arithmatex">\(i\)</span> (s), theo đồng hồ máy đang gõ lệnh.</li>
+<li><span class="arithmatex">\(t_i^{stamp}\)</span>: thời gian trong <code>header.stamp</code> (s), theo đồng hồ máy <strong>phát</strong>. Hai đồng hồ lệch nhau thì <code>delay</code> sai đúng bằng độ lệch đó.</li>
+</ul>
+<p><strong><code>ros2 topic pub &lt;topic&gt; &lt;kiểu&gt; '&lt;YAML&gt;'</code>:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Cờ</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--once</code></td>
+<td>Đợi có một subscriber, gửi một lần rồi thoát</td>
+</tr>
+<tr>
+<td><code>-r 10</code></td>
+<td>Lặp 10 Hz. Mặc định 1 Hz</td>
+</tr>
+<tr>
+<td><code>-t 5</code></td>
+<td>Gửi đúng 5 lần</td>
+</tr>
+<tr>
+<td><code>-w 2</code></td>
+<td>Đợi đủ 2 subscriber mới gửi</td>
+</tr>
+<tr>
+<td><code>--qos-reliability best_effort</code></td>
+<td>Mặc định <code>pub</code> là reliable</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-tung-buoc">2.3.4. Ví dụ từng bước</h2>
+<p>Trên phòng tập, đi theo thứ tự này:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-16-1"><a href="#__codelineno-16-1" id="__codelineno-16-1" name="__codelineno-16-1"></a>$ ros2 node list
+</span><span id="__span-16-2"><a href="#__codelineno-16-2" id="__codelineno-16-2" name="__codelineno-16-2"></a>/esp32_base
+</span><span id="__span-16-3"><a href="#__codelineno-16-3" id="__codelineno-16-3" name="__codelineno-16-3"></a>/lidar_bridge
+</span><span id="__span-16-4"><a href="#__codelineno-16-4" id="__codelineno-16-4" name="__codelineno-16-4"></a>/robot_state_publisher
+</span><span id="__span-16-5"><a href="#__codelineno-16-5" id="__codelineno-16-5" name="__codelineno-16-5"></a>
+</span><span id="__span-16-6"><a href="#__codelineno-16-6" id="__codelineno-16-6" name="__codelineno-16-6"></a>$ ros2 topic list -t
+</span><span id="__span-16-7"><a href="#__codelineno-16-7" id="__codelineno-16-7" name="__codelineno-16-7"></a>/cmd_vel [geometry_msgs/msg/Twist]
+</span><span id="__span-16-8"><a href="#__codelineno-16-8" id="__codelineno-16-8" name="__codelineno-16-8"></a>/joint_states [sensor_msgs/msg/JointState]
+</span><span id="__span-16-9"><a href="#__codelineno-16-9" id="__codelineno-16-9" name="__codelineno-16-9"></a>/odom [nav_msgs/msg/Odometry]
+</span><span id="__span-16-10"><a href="#__codelineno-16-10" id="__codelineno-16-10" name="__codelineno-16-10"></a>/scan [sensor_msgs/msg/LaserScan]
+</span><span id="__span-16-11"><a href="#__codelineno-16-11" id="__codelineno-16-11" name="__codelineno-16-11"></a>/tf [tf2_msgs/msg/TFMessage]
+</span><span id="__span-16-12"><a href="#__codelineno-16-12" id="__codelineno-16-12" name="__codelineno-16-12"></a>...
+</span><span id="__span-16-13"><a href="#__codelineno-16-13" id="__codelineno-16-13" name="__codelineno-16-13"></a>
+</span><span id="__span-16-14"><a href="#__codelineno-16-14" id="__codelineno-16-14" name="__codelineno-16-14"></a>$ ros2 topic info -v /odom
+</span><span id="__span-16-15"><a href="#__codelineno-16-15" id="__codelineno-16-15" name="__codelineno-16-15"></a>Type: nav_msgs/msg/Odometry
+</span><span id="__span-16-16"><a href="#__codelineno-16-16" id="__codelineno-16-16" name="__codelineno-16-16"></a>Publisher count: 1
+</span><span id="__span-16-17"><a href="#__codelineno-16-17" id="__codelineno-16-17" name="__codelineno-16-17"></a>Node name: esp32_base
+</span><span id="__span-16-18"><a href="#__codelineno-16-18" id="__codelineno-16-18" name="__codelineno-16-18"></a>Endpoint type: PUBLISHER
+</span><span id="__span-16-19"><a href="#__codelineno-16-19" id="__codelineno-16-19" name="__codelineno-16-19"></a>QoS profile:
+</span><span id="__span-16-20"><a href="#__codelineno-16-20" id="__codelineno-16-20" name="__codelineno-16-20"></a>  Reliability: RELIABLE
+</span><span id="__span-16-21"><a href="#__codelineno-16-21" id="__codelineno-16-21" name="__codelineno-16-21"></a>  History (Depth): UNKNOWN
+</span><span id="__span-16-22"><a href="#__codelineno-16-22" id="__codelineno-16-22" name="__codelineno-16-22"></a>  Durability: VOLATILE
+</span><span id="__span-16-23"><a href="#__codelineno-16-23" id="__codelineno-16-23" name="__codelineno-16-23"></a>Subscription count: 0
+</span><span id="__span-16-24"><a href="#__codelineno-16-24" id="__codelineno-16-24" name="__codelineno-16-24"></a>
+</span><span id="__span-16-25"><a href="#__codelineno-16-25" id="__codelineno-16-25" name="__codelineno-16-25"></a>$ ros2 topic hz /scan
+</span><span id="__span-16-26"><a href="#__codelineno-16-26" id="__codelineno-16-26" name="__codelineno-16-26"></a>average rate: 5.000
+</span><span id="__span-16-27"><a href="#__codelineno-16-27" id="__codelineno-16-27" name="__codelineno-16-27"></a>    min: 0.200s max: 0.201s std dev: 0.00026s window: 7
+</span><span id="__span-16-28"><a href="#__codelineno-16-28" id="__codelineno-16-28" name="__codelineno-16-28"></a>
+</span><span id="__span-16-29"><a href="#__codelineno-16-29" id="__codelineno-16-29" name="__codelineno-16-29"></a>$ ros2 topic bw /scan
+</span><span id="__span-16-30"><a href="#__codelineno-16-30" id="__codelineno-16-30" name="__codelineno-16-30"></a>15.34 KB/s from 5 messages
+</span><span id="__span-16-31"><a href="#__codelineno-16-31" id="__codelineno-16-31" name="__codelineno-16-31"></a>    Message size mean: 2.94 KB min: 2.94 KB max: 2.94 KB
+</span><span id="__span-16-32"><a href="#__codelineno-16-32" id="__codelineno-16-32" name="__codelineno-16-32"></a>
+</span><span id="__span-16-33"><a href="#__codelineno-16-33" id="__codelineno-16-33" name="__codelineno-16-33"></a>$ ros2 topic delay /odom
+</span><span id="__span-16-34"><a href="#__codelineno-16-34" id="__codelineno-16-34" name="__codelineno-16-34"></a>average delay: 0.001
+</span></code></pre></div>
+<ol>
+<li>Đủ ba node, đúng tên.</li>
+<li><code>/odom</code> có một publisher. <code>History: UNKNOWN</code> là bình thường: DDS không truyền thông tin này qua mạng.</li>
+<li><code>/scan</code> đều 5 Hz: <code>max</code> sát <code>min</code>, nên không rớt vòng quét nào.</li>
+<li>Kiểm tra chéo: <span class="arithmatex">\(2.94\ \text{KB}\times5\ \text{Hz}=14.7\)</span> KB/s, khớp với <code>bw</code>.</li>
+<li>Trễ 1 ms. Khoảng 1 giây trở lên hoặc <strong>âm</strong> là đồng hồ lệch.</li>
+</ol>
+<p>Cho robot tiến 0.1 m/s, gửi đều 10 Hz vì firmware tự dừng sau 0.5 s không có lệnh (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:38</code>):</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-17-1"><a href="#__codelineno-17-1" id="__codelineno-17-1" name="__codelineno-17-1"></a>ros2<span class="w"> </span>topic<span class="w"> </span>pub<span class="w"> </span>-r<span class="w"> </span><span class="m">10</span><span class="w"> </span>/cmd_vel<span class="w"> </span>geometry_msgs/msg/Twist<span class="w"> </span><span class="s1">'{linear: {x: 0.1}}'</span>
+</span></code></pre></div>
+<p>Ra lệnh cho robot kho của repo B tới một ô lưới:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-18-1"><a href="#__codelineno-18-1" id="__codelineno-18-1" name="__codelineno-18-1"></a>$ ros2 topic pub --once /R01/goal_cell geometry_msgs/msg/Point '{x: 21, y: 25}'
+</span><span id="__span-18-2"><a href="#__codelineno-18-2" id="__codelineno-18-2" name="__codelineno-18-2"></a>publishing #1: geometry_msgs.msg.Point(x=21.0, y=25.0, z=0.0)
+</span></code></pre></div>
+<p>Log của <code>sim_bridge</code> trả lời: <code>R01: (57, 16) -&gt; (21, 25)</code>.</p>
+<h2 id="loi-va-bay-hay-gap">2.3.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li>
+<p><strong><code>list</code> thấy topic, <code>echo</code> không in gì</strong>: QoS không khớp, hoặc dữ liệu không qua được (bài <a href="../../bai/dds-xml/">4.3</a>). Log của node nhận có dòng:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-19-1"><a href="#__codelineno-19-1" id="__codelineno-19-1" name="__codelineno-19-1"></a>New publisher discovered on topic '/joint_states', offering incompatible QoS. No messages will be received from it. Last incompatible policy: RELIABILITY
+</span></code></pre></div>
+<p><code>/joint_states</code> của ESP32 là best effort, subscriber đòi reliable. Xem <a href="../../bai/qos/">bảng tương thích</a>.</p>
+</li>
+<li>
+<p><strong><code>echo --once /robot_description</code> treo</strong>: message chỉ phát một lần, trước khi bạn vào. Thêm <code>--qos-durability transient_local</code>.</p>
+</li>
+<li><strong>Node đã chết mà <code>node list</code> vẫn còn</strong>: sau <code>kill -9</code>, <code>list</code> vẫn in node đó cả khi thêm <code>--no-daemon</code>, vì các node khác chưa biết. Đo được khoảng 20 s sau mới mất, đúng bằng thời hạn sống mặc định của Fast DDS. Nghi daemon thì <code>ros2 daemon stop</code>.</li>
+<li><strong><code>ros2 topic echo ... | head</code> in một tràng <code>BrokenPipeError</code></strong>: vô hại, do <code>head</code> đóng ống trước.</li>
+<li><strong><code>pub --once</code> mà robot chỉ nhích</strong>: đúng thiết kế, watchdog 0.5 s.</li>
+<li><strong>Quên một <code>pub</code> đang chạy ở terminal khác</strong>: hai nguồn cùng gửi <code>/cmd_vel</code>, robot giật. <code>ros2 topic info /cmd_vel</code> phải có đúng 1 publisher.</li>
+</ul>
+<h2 id="tu-kiem-tra">2.3.6. Tự kiểm tra</h2>
+<details>
+<summary>1. <code>hz</code> cho <code>/odom</code> là 30.0 nhưng <code>max</code> là 0.41 s. Có vấn đề gì?</summary>
+<p>Trung bình đẹp nhưng có một khoảng trống 0.41 s, tức mất khoảng 12 message liền. Với <code>/cmd_vel</code> thì gần chạm ngưỡng dừng 0.5 s. Luôn đọc <code>max</code> và <code>std dev</code>.</p>
+</details>
+<details>
+<summary>2. Thực hành: in riêng vận tốc tiến của robot, dạng CSV.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-20-1"><a href="#__codelineno-20-1" id="__codelineno-20-1" name="__codelineno-20-1"></a>ros2<span class="w"> </span>topic<span class="w"> </span><span class="nb">echo</span><span class="w"> </span>/odom<span class="w"> </span>--field<span class="w"> </span>twist.twist.linear.x<span class="w"> </span>--csv
+</span></code></pre></div>
+</details>
+<details>
+<summary>3. Thực hành: chạy <code>fake_esp32_base.py --ros-args -p fault:=a</code>, đo <code>delay</code>. Giải thích.</summary>
+<p><code>ros2 topic delay /odom</code> in khoảng <span class="arithmatex">\(-1.999\)</span>. Dấu âm: message mang dấu thời gian <strong>tương lai</strong> 2 s, như một ESP32 đồng bộ giờ sai. TF sẽ báo lỗi ngoại suy (mục <a href="../../bai/muoi-loi/#checklist">4.8.1</a>).</p>
+</details>
+<details>
+<summary>4. Robot có camera 640×480 RGB, 30 Hz, chưa nén. Băng thông bao nhiêu? Wi-Fi có tải nổi không?</summary>
+<p><span class="arithmatex">\(640\times480\times3\times30=27.6\times10^6\)</span> byte/s, tức 221 Mbit/s. Wi-Fi 2.4 GHz thực tế vài chục Mbit/s: không. Dùng <code>/camera/image_raw/compressed</code> như repo C.</p>
+</details><hr/>
+

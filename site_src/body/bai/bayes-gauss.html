@@ -1,0 +1,114 @@
+<h1>13.2. Bayes, Gauss và lan truyền hiệp phương sai</h1>
+<h2 id="tai-sao-can">13.2.1. Tại sao cần</h2>
+<p>Hai cảm biến nói hai điều khác nhau thì tin ai? Lấy trung bình là sai khi một bên chính xác gấp 30 lần bên kia. Cần một quy tắc dùng cả <strong>độ chắc chắn</strong> của từng nguồn.</p>
+<p><a href="../../chuong/12/">AMCL</a> trả lời bằng 500 đến 2000 hạt cho 3 biến. Với 15 biến của <code>robot_localization</code>, số hạt cần thiết tăng theo hàm mũ. Phân phối Gauss chỉ cần giữ một vector trung bình và một ma trận.</p>
+<h2 id="hinh-dung">13.2.2. Hình dung</h2>
+<p>Bạn đi trong nhà tối. Mỗi bước chân làm bạn <strong>kém chắc chắn</strong> hơn về vị trí. Mỗi lần chạm tay vào tường, bạn <strong>chắc chắn hơn</strong>. Mọi bộ lọc trong chương đều là vòng lặp hai nhịp này.</p>
+<pre class="mermaid"><code>flowchart LR
+    B["Niềm tin cũ&lt;br/&gt;x, P"] --&gt; P["Dự đoán&lt;br/&gt;P nở ra"]
+    U["Encoder, gyro"] --&gt; P
+    P --&gt; C["Hiệu chỉnh&lt;br/&gt;P co lại"]
+    Z["Phép đo z"] --&gt; C
+    C --&gt; B</code></pre>
+<h2 id="giai-phau">13.2.3. Giải phẫu</h2>
+<p><strong>Bộ lọc Bayes</strong> (công thức đã nêu ở <a href="../../bai/amcl-toan/#tu-bo-loc-bayes-den-bo-loc-hat">mục 12.2.1</a>) gồm hai nhịp:</p>
+<div class="arithmatex">\[
+\underbrace{\overline{\mathrm{bel}}(\mathbf x_t)=\int p(\mathbf x_t\mid\mathbf u_t,\mathbf x_{t-1})\,\mathrm{bel}(\mathbf x_{t-1})\,d\mathbf x_{t-1}}_{\text{dự đoán: cộng mọi đường đi tới }\mathbf x_t},
+\qquad
+\underbrace{\mathrm{bel}(\mathbf x_t)=\eta\,p(\mathbf z_t\mid\mathbf x_t)\,\overline{\mathrm{bel}}(\mathbf x_t)}_{\text{hiệu chỉnh: nhân rồi chuẩn hóa}}
+\]</div>
+<p><strong>Phân phối Gauss</strong> <span class="arithmatex">\(\mathcal N(\boldsymbol\mu,\Sigma)\)</span> có mật độ</p>
+<div class="arithmatex">\[
+p(\mathbf x)=\frac{1}{\sqrt{(2\pi)^n\det\Sigma}}\exp\!\Big(-\tfrac12\underbrace{(\mathbf x-\boldsymbol\mu)^\top\Sigma^{-1}(\mathbf x-\boldsymbol\mu)}_{\text{bình phương khoảng cách Mahalanobis}}\Big)
+\]</div>
+<ul>
+<li><span class="arithmatex">\(\Sigma_{ii}\)</span> là phương sai của biến <span class="arithmatex">\(i\)</span>, đơn vị bình phương của biến đó. <span class="arithmatex">\(\Sigma_{ij}\)</span> cho biết biến <span class="arithmatex">\(i\)</span> và <span class="arithmatex">\(j\)</span> sai <strong>cùng nhau</strong> ra sao.</li>
+<li>Khoảng cách Mahalanobis đo "lệch bao nhiêu sigma", không có đơn vị. Bình phương của nó tuân theo <span class="arithmatex">\(\chi^2_n\)</span>.</li>
+</ul>
+<p>Gauss đóng kín qua hai nhịp trên nếu mô hình là tuyến tính, nhờ ba tính chất:</p>
+<ol>
+<li><strong>Biến đổi tuyến tính.</strong> Với <span class="arithmatex">\(\mathbf y=A\mathbf x+\mathbf b\)</span>, sai số là <span class="arithmatex">\(\mathbf y-\bar{\mathbf y}=A(\mathbf x-\bar{\mathbf x})\)</span>, nên
+   <span class="arithmatex">\(\Sigma_y=E[A(\mathbf x-\bar{\mathbf x})(\mathbf x-\bar{\mathbf x})^\top A^\top]=A\Sigma A^\top\)</span>.</li>
+<li><strong>Cộng nhiễu độc lập.</strong> Tích chéo có kỳ vọng 0, nên hiệp phương sai cộng với nhau: <span class="arithmatex">\(\Sigma_y+Q\)</span>.</li>
+<li><strong>Nhân hai Gauss</strong> được một Gauss. Với một biến: <span class="arithmatex">\(\frac1{\sigma^2}=\frac1{\sigma_1^2}+\frac1{\sigma_2^2}\)</span> và <span class="arithmatex">\(\mu=\sigma^2\big(\frac{\mu_1}{\sigma_1^2}+\frac{\mu_2}{\sigma_2^2}\big)\)</span>. <strong>Độ chính xác cộng lại</strong>, nên kết quả luôn hẹp hơn cả hai.</li>
+</ol>
+<p><strong>Hàm phi tuyến.</strong> Khai triển Taylor quanh <span class="arithmatex">\(\bar{\mathbf x}\)</span>, với <span class="arithmatex">\(J=\partial f/\partial\mathbf x\)</span>:</p>
+<div class="arithmatex">\[
+f(\mathbf x)\approx f(\bar{\mathbf x})+J(\mathbf x-\bar{\mathbf x})
+\quad\Longrightarrow\quad
+\boxed{\bar{\mathbf y}\approx f(\bar{\mathbf x}),\qquad\Sigma_y\approx J\Sigma J^\top}
+\]</div>
+<p>Hai công thức covariance ở bài 7.3 là trường hợp riêng của dòng này. Phần bị bỏ là số hạng bậc hai: trung bình thật của thành phần <span class="arithmatex">\(i\)</span> lệch thêm khoảng <span class="arithmatex">\(\tfrac12\operatorname{tr}(\nabla^2f_i\,\Sigma)\)</span>. Tuyến tính hóa hỏng khi độ bất định đủ lớn để hàm <strong>cong rõ rệt</strong> trong phạm vi một sigma.</p>
+<h2 id="ma-gia-va-code">13.2.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>function BAYES_STEP(bel, u, z):
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>    bel_bar &lt;- push bel through p(x_t | u, x_{t-1})     # predict: wider
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    bel     &lt;- bel_bar * p(z | x_t), then normalize     # correct: narrower
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/estimation_ekf2d.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">numeric_jacobian</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">h</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">):</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""Central differences, one column per input."""</span>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a>    <span class="n">x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a>    <span class="n">cols</span> <span class="o">=</span> <span class="p">[(</span><span class="n">np</span><span class="o">.</span><span class="n">atleast_1d</span><span class="p">(</span><span class="n">f</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">h</span> <span class="o">*</span> <span class="n">e</span><span class="p">))</span> <span class="o">-</span> <span class="n">np</span><span class="o">.</span><span class="n">atleast_1d</span><span class="p">(</span><span class="n">f</span><span class="p">(</span><span class="n">x</span> <span class="o">-</span> <span class="n">h</span> <span class="o">*</span> <span class="n">e</span><span class="p">)))</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">h</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">))]</span>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">cols</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">propagate_linear</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">P</span><span class="p">):</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a><span class="w">    </span><span class="sd">"""First-order propagation of N(x, P) through y = f(x): mean f(x), covariance J P J^T."""</span>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a>    <span class="n">J</span> <span class="o">=</span> <span class="n">numeric_jacobian</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">x</span><span class="p">)</span>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">atleast_1d</span><span class="p">(</span><span class="n">f</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="nb">float</span><span class="p">))),</span> <span class="n">J</span> <span class="o">@</span> <span class="n">P</span> <span class="o">@</span> <span class="n">J</span><span class="o">.</span><span class="n">T</span>
+</span></code></pre></div>
+<p><code>numeric_jacobian</code> không dùng trong bộ lọc chạy thật (chậm). Nó là công cụ kiểm tra: mọi Jacobian viết tay trong chương đều được test so với nó.</p>
+<p><strong>Độ phức tạp</strong>: <span class="arithmatex">\(J\Sigma J^\top\)</span> tốn <span class="arithmatex">\(O(n^3)\)</span> phép nhân với <span class="arithmatex">\(n\)</span> biến; Jacobian số tốn <span class="arithmatex">\(2n\)</span> lần gọi <span class="arithmatex">\(f\)</span>. <strong>Tham số</strong>: <code>h</code> khoảng <span class="arithmatex">\(10^{-6}\)</span> với <code>float64</code>; nhỏ hơn nữa thì sai số làm tròn lấn át.</p>
+<h2 id="vi-du-so">13.2.5. Ví dụ số</h2>
+<p><strong>Bayes rời rạc.</strong> Hành lang có 3 ô, cửa ở ô 2. Robot chắc chắn ở ô 1: <span class="arithmatex">\(\mathrm{bel}=(1,0,0)\)</span>. Lệnh "tiến một ô" thành công với xác suất 0.8, đứng yên 0.2. Cảm biến báo "thấy cửa" với xác suất 0.7 khi đứng ở cửa, 0.1 khi không.</p>
+<ol>
+<li>Dự đoán: <span class="arithmatex">\(\overline{\mathrm{bel}}=(0.2,\ 0.8,\ 0)\)</span>.</li>
+<li>Báo "thấy cửa": nhân với <span class="arithmatex">\((0.1,0.7,0.1)\)</span> được <span class="arithmatex">\((0.02,\ 0.56,\ 0)\)</span>, tổng <span class="arithmatex">\(0.58\)</span>.</li>
+<li>Chia cho tổng: <span class="arithmatex">\(\mathrm{bel}=(0.034,\ 0.966,\ 0)\)</span>.</li>
+<li>Tiến tiếp rồi báo "không thấy cửa": dự đoán <span class="arithmatex">\((0.007,0.221,0.772)\)</span>, nhân với <span class="arithmatex">\((0.9,0.3,0.9)\)</span>, chuẩn hóa được <span class="arithmatex">\((0.008,\ 0.086,\ 0.906)\)</span>.</li>
+</ol>
+<p><strong>Lan truyền phi tuyến.</strong> LiDAR đo <span class="arithmatex">\(r=3\)</span> m, <span class="arithmatex">\(\alpha=90°\)</span>, <span class="arithmatex">\(\sigma_r=15\)</span> mm. Đổi sang <span class="arithmatex">\((x,y)=(r\cos\alpha,r\sin\alpha)\)</span>, Jacobian tại đó là <span class="arithmatex">\(J=\begin{bmatrix}0&amp;-3\\1&amp;0\end{bmatrix}\)</span>, nên <span class="arithmatex">\(\sigma_x=3\sigma_\alpha\)</span>, <span class="arithmatex">\(\sigma_y=\sigma_r\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(\sigma_\alpha\)</span></th>
+<th>Tuyến tính hóa: <span class="arithmatex">\(\bar y\)</span>, <span class="arithmatex">\(\sigma_x\)</span>, <span class="arithmatex">\(\sigma_y\)</span></th>
+<th>Monte Carlo 200 000 mẫu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.5°</td>
+<td>3.0000, 0.0262, 0.0150 m</td>
+<td>2.9998, 0.0261, 0.0150 m</td>
+</tr>
+<tr>
+<td>20°</td>
+<td>3.0000, 1.0472, <strong>0.0150</strong> m</td>
+<td><strong>2.8230</strong>, 0.9858, <strong>0.2436</strong> m</td>
+</tr>
+</tbody>
+</table>
+<p>Với 0.5° hai cột trùng nhau. Với 20°, tuyến tính hóa đặt điểm xa thêm 18 cm và tự tin gấp 16 lần thực tế ở trục <span class="arithmatex">\(y\)</span>.</p>
+<h2 id="bay-hay-gap">13.2.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Cộng độ lệch chuẩn.</strong> Phương sai mới cộng được. Hai nguồn độc lập 3 mm và 4 mm cho 5 mm, không phải 7 mm.</li>
+<li><strong>Trộn độ và radian.</strong> <span class="arithmatex">\(\sigma=0.5\)</span> viết nhầm độ thay cho radian làm phương sai sai <span class="arithmatex">\(3283\)</span> lần.</li>
+<li><strong>Dùng một dữ liệu hai lần.</strong> Nhân hai lần cùng một phép đo làm <span class="arithmatex">\(\Sigma\)</span> co lại như có thêm thông tin. Đây là lỗi khi đưa cả <code>pose</code> và <code>twist</code> của cùng một odometry vào bộ lọc.</li>
+<li><strong>Tin <span class="arithmatex">\(\Sigma\)</span> là sai số thật.</strong> <span class="arithmatex">\(\Sigma\)</span> là điều bộ lọc <strong>nghĩ</strong>. Nó chỉ đúng khi mô hình nhiễu đúng, và phải kiểm tra bằng NIS, NEES (bài 13.3 và 13.4).</li>
+</ul>
+<h2 id="tu-kiem-tra">13.2.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Hai phép đo độc lập cùng một chiều dài: 2.00 m (σ = 10 mm) và 2.03 m (σ = 20 mm). Kết quả gộp là bao nhiêu?</summary>
+<p>Độ chính xác: <span class="arithmatex">\(1/0.01^2=10000\)</span> và <span class="arithmatex">\(1/0.02^2=2500\)</span>. Trung bình <span class="arithmatex">\(=(10000\cdot2.00+2500\cdot2.03)/12500=2.006\)</span> m. <span class="arithmatex">\(\sigma=1/\sqrt{12500}=8.9\)</span> mm, nhỏ hơn cả hai.</p>
+</details>
+<details>
+<summary>2. Vì sao phép dự đoán không bao giờ làm P nhỏ đi do nhiễu, còn phép đo không bao giờ làm P lớn lên?</summary>
+<p>Dự đoán cộng thêm <span class="arithmatex">\(Q\succeq0\)</span>. Phép đo cộng thêm thông tin: <span class="arithmatex">\((P^+)^{-1}=(P^-)^{-1}+H^\top R^{-1}H\)</span>, với số hạng cuối <span class="arithmatex">\(\succeq0\)</span>, nên <span class="arithmatex">\(P^+\preceq P^-\)</span>. Kể cả phép đo rất tệ cũng chỉ làm <span class="arithmatex">\(P\)</span> giữ nguyên.</p>
+</details>
+<details>
+<summary>3. Yaw bất định 20° và điểm cách 3 m. Vì sao đám mây điểm thật có hình quả chuối còn Gauss thì không?</summary>
+<p>Các điểm thật nằm trên cung tròn bán kính 3 m. <span class="arithmatex">\(J\Sigma J^\top\)</span> thay cung bằng tiếp tuyến của nó, nên elip dẹt theo tiếp tuyến và không cong theo cung. Muốn đúng hơn: giảm bất định trước khi tuyến tính hóa, dùng UKF (bài 13.6), hoặc đặt sai số trên <span class="arithmatex">\(SE(2)\)</span> như <a href="../../bai/so3-se3/">bài 5.1</a>.</p>
+</details>
+

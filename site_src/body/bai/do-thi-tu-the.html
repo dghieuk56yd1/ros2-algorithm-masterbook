@@ -1,0 +1,415 @@
+<h1>14.4. SLAM bằng đồ thị tư thế</h1>
+<h2 id="tai-sao-can">14.4.1. Tại sao cần</h2>
+<p>Bộ lọc <strong>quên</strong> quá khứ: khi phát hiện đã đi sai từ 5 phút trước, nó không quay lại sửa được. Đồ thị giữ toàn bộ quỹ đạo và mọi ràng buộc, rồi giải lại tất cả cùng lúc. Đây là cách SLAM Toolbox và Cartographer làm.</p>
+<h2 id="hinh-dung">14.4.2. Hình dung</h2>
+<p>Các pose là hạt cườm, các phép đo là <strong>lò xo</strong> nối chúng. Lò xo càng cứng khi phép đo càng chính xác. Đóng vòng là gắn thêm một lò xo nối đầu với cuối. Thả ra, cả chuỗi tự co về hình dạng ít căng nhất.</p>
+<pre class="mermaid"><code>flowchart LR
+    x0(("T0&lt;br/&gt;cố định")) -- "odom" --- x1(("T1")) -- "odom" --- x2(("T2")) -- "odom" --- x3(("T3"))
+    x3 == "đóng vòng" === x0</code></pre>
+<h2 id="giai-phau">14.4.3. Giải phẫu</h2>
+<p><strong>Hàm sai số.</strong> Cạnh <span class="arithmatex">\((i,j)\)</span> mang phép đo <span class="arithmatex">\(Z_{ij}\)</span> của <span class="arithmatex">\(T_i^{-1}T_j\)</span>. Sai số là phần còn thừa, đưa về vector 6 chiều:</p>
+<div class="arithmatex">\[
+\mathbf e_{ij}=\operatorname{Log}\big(Z_{ij}^{-1}\,T_i^{-1}\,T_j\big)\in\mathbb R^6,\qquad
+F(T)=\sum_{(i,j)}\mathbf e_{ij}^\top\,\Omega_{ij}\,\mathbf e_{ij}
+\]</div>
+<p>Nếu nhiễu là Gauss thì <span class="arithmatex">\(F\)</span> bằng <span class="arithmatex">\(-2\ln p\)</span> cộng hằng số: cực tiểu <span class="arithmatex">\(F\)</span> là tìm quỹ đạo có xác suất lớn nhất.</p>
+<p><strong>Nhiễu loạn trên manifold.</strong> Không thể viết <span class="arithmatex">\(T+\Delta\)</span>. Đặt <span class="arithmatex">\(T_i\leftarrow T_i\operatorname{Exp}(\boldsymbol\delta_i)\)</span>. Dùng <span class="arithmatex">\(\operatorname{Exp}(-\boldsymbol\delta)\,T=T\operatorname{Exp}(-\operatorname{Ad}_{T^{-1}}\boldsymbol\delta)\)</span> để dồn mọi nhiễu loạn về bên phải:</p>
+<div class="arithmatex">\[
+\mathbf e(\boldsymbol\delta_i,\boldsymbol\delta_j)=\operatorname{Log}\big(Z^{-1}T_{ij}\operatorname{Exp}(-\operatorname{Ad}_{T_{ij}^{-1}}\boldsymbol\delta_i)\operatorname{Exp}(\boldsymbol\delta_j)\big)
+\approx\mathbf e+J_r^{-1}(\mathbf e)\big(\boldsymbol\delta_j-\operatorname{Ad}_{T_{ij}^{-1}}\boldsymbol\delta_i\big)
+\]</div>
+<div class="arithmatex">\[
+\boxed{J_j=J_r^{-1}(\mathbf e),\qquad J_i=-J_r^{-1}(\mathbf e)\,\operatorname{Ad}_{T_{ij}^{-1}}}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(\operatorname{Ad}_T=\begin{bmatrix}R&amp;[\mathbf p]_\times R\\0&amp;R\end{bmatrix}\)</span> đổi một twist sang frame khác.</li>
+<li><span class="arithmatex">\(J_r^{-1}(\boldsymbol\xi)=I+\frac12A+\frac1{12}A^2-\frac1{720}A^4+\dots\)</span> với <span class="arithmatex">\(A=\begin{bmatrix}[\boldsymbol\omega]_\times&amp;[\mathbf v]_\times\\0&amp;[\boldsymbol\omega]_\times\end{bmatrix}\)</span>. Khi <span class="arithmatex">\(\mathbf e\approx0\)</span> thì <span class="arithmatex">\(J_r^{-1}\approx I\)</span>, và nhiều thư viện bỏ luôn.</li>
+<li>Robot phẳng chỉ giữ 3 thành phần <span class="arithmatex">\((v_x,v_y,\omega_z)\)</span>: cùng một code chạy cho <span class="arithmatex">\(SE(2)\)</span>.</li>
+</ul>
+<p><strong>Gauss–Newton.</strong> Thay <span class="arithmatex">\(\mathbf e+J\boldsymbol\delta\)</span> vào <span class="arithmatex">\(F\)</span>, đạo hàm bằng 0:</p>
+<div class="arithmatex">\[
+\underbrace{\Big(\sum J^\top\Omega J\Big)}_{H}\,\boldsymbol\delta=-\underbrace{\sum J^\top\Omega\,\mathbf e}_{\mathbf g}
+\]</div>
+<p>rồi cập nhật <span class="arithmatex">\(T_i\leftarrow T_i\operatorname{Exp}(\boldsymbol\delta_i)\)</span> và lặp lại.</p>
+<p><strong>Levenberg–Marquardt.</strong> Giải <span class="arithmatex">\((H+\lambda\operatorname{diag}H)\boldsymbol\delta=-\mathbf g\)</span>. <span class="arithmatex">\(F\)</span> giảm thì nhận bước và giảm <span class="arithmatex">\(\lambda\)</span> (gần Gauss–Newton). <span class="arithmatex">\(F\)</span> tăng thì <strong>bỏ</strong> bước và tăng <span class="arithmatex">\(\lambda\)</span> (bước ngắn, gần gradient descent). <span class="arithmatex">\(F\)</span> không bao giờ tăng.</p>
+<p><em>Vì sao LM luôn tìm được bước giảm.</em> Gradient của <span class="arithmatex">\(F\)</span> là <span class="arithmatex">\(2\mathbf g\)</span>. Với <span class="arithmatex">\(\boldsymbol\delta=-(H+\lambda D)^{-1}\mathbf g\)</span> và <span class="arithmatex">\(D=\operatorname{diag}H\)</span>, đạo hàm theo hướng đó là <span class="arithmatex">\(2\mathbf g^\top\boldsymbol\delta=-2\mathbf g^\top(H+\lambda D)^{-1}\mathbf g&lt;0\)</span> vì ma trận xác định dương. Khi <span class="arithmatex">\(\lambda\)</span> lớn, <span class="arithmatex">\(\boldsymbol\delta\approx-\frac1\lambda D^{-1}\mathbf g\)</span> và <span class="arithmatex">\(F\)</span> đổi một lượng <span class="arithmatex">\(-\frac2\lambda\mathbf g^\top D^{-1}\mathbf g+O(\lambda^{-2})\)</span>: đủ lớn thì chắc chắn giảm. Gauss–Newton không có bảo đảm này vì bước dài cố định.</p>
+<p><strong>Gauge.</strong> Dời cả bản đồ 1 m thì mọi <span class="arithmatex">\(\mathbf e_{ij}\)</span> không đổi.</p>
+<p><strong>Mệnh đề 1.</strong> Đồ thị liên thông thì <span class="arithmatex">\(H\)</span> mất đúng 6 hướng, không hơn.
+<em>Chứng minh.</em> Theo công thức trong khung,</p>
+<div class="arithmatex">\[
+\boldsymbol\delta^\top H\boldsymbol\delta=\sum_{(i,j)}\big\|J_r^{-1}(\mathbf e_{ij})\big(\boldsymbol\delta_j-\operatorname{Ad}_{T_{ij}^{-1}}\boldsymbol\delta_i\big)\big\|^2_{\Omega_{ij}}
+\]</div>
+<p><span class="arithmatex">\(J_r^{-1}\)</span> khả nghịch và <span class="arithmatex">\(\Omega_{ij}\succ0\)</span>, nên tổng bằng 0 khi và chỉ khi <span class="arithmatex">\(\boldsymbol\delta_j=\operatorname{Ad}_{T_{ij}^{-1}}\boldsymbol\delta_i\)</span> trên mọi cạnh. Đi dọc các cạnh từ nút 0, mọi <span class="arithmatex">\(\boldsymbol\delta_j\)</span> được quyết định bởi <span class="arithmatex">\(\boldsymbol\delta_0\in\mathbb R^6\)</span>. Đi theo đường nào cũng ra cùng kết quả vì <span class="arithmatex">\(\operatorname{Ad}_{AB}=\operatorname{Ad}_A\operatorname{Ad}_B\)</span> và tích các <span class="arithmatex">\(T_{ij}\)</span> quanh một vòng bằng <span class="arithmatex">\(I\)</span>. ∎</p>
+<p>Cố định <span class="arithmatex">\(T_0\)</span> là đủ. Ngược lại, đồ thị gồm hai mảnh rời nhau mất 12 hướng: phải có ít nhất một cạnh nối.</p>
+<p><strong>Cấu trúc thưa.</strong> Khối <span class="arithmatex">\(H_{ij}\ne0\)</span> chỉ khi có cạnh nối <span class="arithmatex">\(i\)</span> với <span class="arithmatex">\(j\)</span>. 1000 pose với 50 đóng vòng có 2049 khối khác 0 trên 500 500 khối của nửa dưới: 0.4 %.</p>
+<p><strong>Cholesky và Schur là một.</strong> Tách biến <span class="arithmatex">\(a\)</span> cần loại và phần còn lại <span class="arithmatex">\(b\)</span>:</p>
+<div class="arithmatex">\[
+\begin{bmatrix}H_{aa}&amp;H_{ab}\\H_{ba}&amp;H_{bb}\end{bmatrix}\begin{bmatrix}\boldsymbol\delta_a\\\boldsymbol\delta_b\end{bmatrix}=-\begin{bmatrix}\mathbf g_a\\\mathbf g_b\end{bmatrix}
+\;\Longrightarrow\;
+\underbrace{\big(H_{bb}-H_{ba}H_{aa}^{-1}H_{ab}\big)}_{\text{Schur complement}}\boldsymbol\delta_b=-\mathbf g_b+H_{ba}H_{aa}^{-1}\mathbf g_a
+\]</div>
+<p>Cholesky thưa làm đúng phép này cho từng pose một. Loại pose <span class="arithmatex">\(a\)</span> <strong>nối mọi hàng xóm của nó với nhau</strong> (số hạng <span class="arithmatex">\(H_{ba}H_{aa}^{-1}H_{ab}\)</span>), tạo khối mới gọi là <strong>fill-in</strong>. Loại nút ít hàng xóm trước (minimum degree) thì ít fill-in. Trong bundle adjustment, <span class="arithmatex">\(a\)</span> là toàn bộ landmark: <span class="arithmatex">\(H_{aa}\)</span> là đường chéo khối, nghịch đảo gần như miễn phí, nên người ta gọi riêng tên "Schur complement trick".</p>
+<p><strong>Schur complement cũng là phép quên đúng cách.</strong> Đồ thị lớn mãi thì phải bỏ pose cũ. Viết niềm tin ở dạng thông tin: <span class="arithmatex">\(p(\mathbf x)\propto\exp(-\frac12\mathbf x^\top H\mathbf x+\mathbf b^\top\mathbf x)\)</span>.</p>
+<p><strong>Mệnh đề 2.</strong> Lấy tích phân bỏ <span class="arithmatex">\(\mathbf x_a\)</span> thì phần còn lại là Gauss với</p>
+<div class="arithmatex">\[
+\boxed{H'=H_{bb}-H_{ba}H_{aa}^{-1}H_{ab},\qquad \mathbf b'=\mathbf b_b-H_{ba}H_{aa}^{-1}\mathbf b_a}
+\]</div>
+<p><em>Chứng minh.</em> Gom các số hạng chứa <span class="arithmatex">\(\mathbf x_a\)</span>: <span class="arithmatex">\(-\frac12\mathbf x_a^\top H_{aa}\mathbf x_a+\mathbf x_a^\top\mathbf c\)</span> với <span class="arithmatex">\(\mathbf c=\mathbf b_a-H_{ab}\mathbf x_b\)</span>. Hoàn thành bình phương, tích phân Gauss theo <span class="arithmatex">\(\mathbf x_a\)</span> cho hằng số nhân <span class="arithmatex">\(\exp(\frac12\mathbf c^\top H_{aa}^{-1}\mathbf c)\)</span>. Khai triển <span class="arithmatex">\(\mathbf c\)</span> rồi gộp với các số hạng của <span class="arithmatex">\(\mathbf x_b\)</span> được hai công thức trên. ∎</p>
+<p>Chỉ <strong>xóa hàng và cột</strong> của <span class="arithmatex">\(\mathbf x_a\)</span> là phép khác hẳn: đó là giả định <span class="arithmatex">\(\mathbf x_a\)</span> đã biết chính xác, nên phần còn lại quá tự tin (ví dụ ở 14.4.5). Giá của phép quên đúng: mọi hàng xóm của <span class="arithmatex">\(\mathbf x_a\)</span> bị nối với nhau, đồ thị dày dần lên.</p>
+<p><strong>Đóng vòng giảm bất định ở đâu.</strong> Đường thẳng, odometry độc lập từng bước với phương sai <span class="arithmatex">\(\sigma_i^2\)</span>. Đặt <span class="arithmatex">\(s_k=\sum_{i\le k}\sigma_i^2\)</span>. Cạnh đóng vòng nối pose cuối <span class="arithmatex">\(N\)</span> về gốc, phương sai <span class="arithmatex">\(\sigma_c^2\)</span>.</p>
+<p><strong>Mệnh đề 3.</strong> Với <span class="arithmatex">\(S=s_N+\sigma_c^2\)</span> và <span class="arithmatex">\(\nu\)</span> là độ hở khi đóng vòng (phép đo trừ odometry):</p>
+<div class="arithmatex">\[
+\boxed{x_k\leftarrow x_k+\frac{s_k}S\,\nu,\qquad \operatorname{var}(x_k)=s_k-\frac{s_k^2}S}
+\]</div>
+<p><em>Chứng minh.</em> Cập nhật Kalman với phép đo của <span class="arithmatex">\(x_N\)</span>. <span class="arithmatex">\(x_k\)</span> là tổng <span class="arithmatex">\(k\)</span> bước đầu nên <span class="arithmatex">\(\operatorname{cov}(x_k,x_N)=s_k\)</span>, phương sai của innovation là <span class="arithmatex">\(S\)</span>, độ lợi là <span class="arithmatex">\(s_k/S\)</span>. ∎</p>
+<p>Với <span class="arithmatex">\(\sigma_c\to0\)</span>, phương sai lớn nhất ở <strong>giữa</strong> vòng và bằng <span class="arithmatex">\(\frac{s_N}4\)</span>: sai số giảm một nửa tại đó, còn hai đầu gần như bằng 0. Muốn bản đồ chính xác ở giữa thì cần thêm đóng vòng, không phải thêm scan. Khi có cả góc quay, sai lệch hướng nhân với quãng đường nên con số khác đi, nhưng dạng "phình ở giữa" vẫn vậy.</p>
+<h2 id="ma-gia-va-code">14.4.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-6-1"><a href="#__codelineno-6-1" id="__codelineno-6-1" name="__codelineno-6-1"></a>order &lt;- minimum degree ordering of the graph          # once: the pattern never changes
+</span><span id="__span-6-2"><a href="#__codelineno-6-2" id="__codelineno-6-2" name="__codelineno-6-2"></a>repeat:
+</span><span id="__span-6-3"><a href="#__codelineno-6-3" id="__codelineno-6-3" name="__codelineno-6-3"></a>    H, g &lt;- sum over edges of J' Omega J, J' Omega e
+</span><span id="__span-6-4"><a href="#__codelineno-6-4" id="__codelineno-6-4" name="__codelineno-6-4"></a>    solve (H + lambda diag H) d = -g by sparse Cholesky
+</span><span id="__span-6-5"><a href="#__codelineno-6-5" id="__codelineno-6-5" name="__codelineno-6-5"></a>    T_new &lt;- T Exp(d)
+</span><span id="__span-6-6"><a href="#__codelineno-6-6" id="__codelineno-6-6" name="__codelineno-6-6"></a>    if F decreased: accept, lambda &lt;- lambda / 10
+</span><span id="__span-6-7"><a href="#__codelineno-6-7" id="__codelineno-6-7" name="__codelineno-6-7"></a>    else:           reject, lambda &lt;- lambda * 10
+</span><span id="__span-6-8"><a href="#__codelineno-6-8" id="__codelineno-6-8" name="__codelineno-6-8"></a>until |d| small
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="2:4"><input checked="checked" id="__tabbed_2_1" name="__tabbed_2" type="radio"/><input id="__tabbed_2_2" name="__tabbed_2" type="radio"/><input id="__tabbed_2_3" name="__tabbed_2" type="radio"/><input id="__tabbed_2_4" name="__tabbed_2" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_2_1">Sai số và Jacobian</label><label for="__tabbed_2_2">Cholesky thưa</label><label for="__tabbed_2_3">Gauss–Newton và LM</label><label for="__tabbed_2_4">Quên pose, bất định của chuỗi</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/slam_occupancy_posegraph.py</span>
+<pre><span></span><code><span id="__span-7-1"><a href="#__codelineno-7-1" id="__codelineno-7-1" name="__codelineno-7-1"></a><span class="n">SE2</span><span class="p">,</span> <span class="n">SE3</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">]</span>             <span class="c1"># active twist coordinates; planar poses use vx, vy, wz</span>
+</span><span id="__span-7-2"><a href="#__codelineno-7-2" id="__codelineno-7-2" name="__codelineno-7-2"></a>
+</span><span id="__span-7-3"><a href="#__codelineno-7-3" id="__codelineno-7-3" name="__codelineno-7-3"></a>
+</span><span id="__span-7-4"><a href="#__codelineno-7-4" id="__codelineno-7-4" name="__codelineno-7-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">adjoint</span><span class="p">(</span><span class="n">T</span><span class="p">):</span>
+</span><span id="__span-7-5"><a href="#__codelineno-7-5" id="__codelineno-7-5" name="__codelineno-7-5"></a><span class="w">    </span><span class="sd">"""Ad(T): moves a twist [v, w] from the body frame to the parent frame of T."""</span>
+</span><span id="__span-7-6"><a href="#__codelineno-7-6" id="__codelineno-7-6" name="__codelineno-7-6"></a>    <span class="n">R</span> <span class="o">=</span> <span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span>
+</span><span id="__span-7-7"><a href="#__codelineno-7-7" id="__codelineno-7-7" name="__codelineno-7-7"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">block</span><span class="p">([[</span><span class="n">R</span><span class="p">,</span> <span class="n">hat</span><span class="p">(</span><span class="n">T</span><span class="p">[:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span> <span class="o">@</span> <span class="n">R</span><span class="p">],</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span> <span class="n">R</span><span class="p">]])</span>
+</span><span id="__span-7-8"><a href="#__codelineno-7-8" id="__codelineno-7-8" name="__codelineno-7-8"></a>
+</span><span id="__span-7-9"><a href="#__codelineno-7-9" id="__codelineno-7-9" name="__codelineno-7-9"></a>
+</span><span id="__span-7-10"><a href="#__codelineno-7-10" id="__codelineno-7-10" name="__codelineno-7-10"></a><span class="k">def</span><span class="w"> </span><span class="nf">jr_inv</span><span class="p">(</span><span class="n">xi</span><span class="p">):</span>
+</span><span id="__span-7-11"><a href="#__codelineno-7-11" id="__codelineno-7-11" name="__codelineno-7-11"></a><span class="w">    </span><span class="sd">"""Inverse right Jacobian of SE(3): Log(Exp(xi) Exp(d)) = xi + jr_inv(xi) d + O(d^2)."""</span>
+</span><span id="__span-7-12"><a href="#__codelineno-7-12" id="__codelineno-7-12" name="__codelineno-7-12"></a>    <span class="n">K</span> <span class="o">=</span> <span class="n">hat</span><span class="p">(</span><span class="n">xi</span><span class="p">[</span><span class="mi">3</span><span class="p">:])</span>
+</span><span id="__span-7-13"><a href="#__codelineno-7-13" id="__codelineno-7-13" name="__codelineno-7-13"></a>    <span class="n">A</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">block</span><span class="p">([[</span><span class="n">K</span><span class="p">,</span> <span class="n">hat</span><span class="p">(</span><span class="n">xi</span><span class="p">[:</span><span class="mi">3</span><span class="p">])],</span> <span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span> <span class="n">K</span><span class="p">]])</span>
+</span><span id="__span-7-14"><a href="#__codelineno-7-14" id="__codelineno-7-14" name="__codelineno-7-14"></a>    <span class="n">A2</span> <span class="o">=</span> <span class="n">A</span> <span class="o">@</span> <span class="n">A</span>
+</span><span id="__span-7-15"><a href="#__codelineno-7-15" id="__codelineno-7-15" name="__codelineno-7-15"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span> <span class="o">+</span> <span class="n">A</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">+</span> <span class="n">A2</span> <span class="o">/</span> <span class="mi">12</span> <span class="o">-</span> <span class="n">A2</span> <span class="o">@</span> <span class="n">A2</span> <span class="o">/</span> <span class="mi">720</span> <span class="o">+</span> <span class="n">A2</span> <span class="o">@</span> <span class="n">A2</span> <span class="o">@</span> <span class="n">A2</span> <span class="o">/</span> <span class="mi">30240</span>
+</span><span id="__span-7-16"><a href="#__codelineno-7-16" id="__codelineno-7-16" name="__codelineno-7-16"></a>
+</span><span id="__span-7-17"><a href="#__codelineno-7-17" id="__codelineno-7-17" name="__codelineno-7-17"></a>
+</span><span id="__span-7-18"><a href="#__codelineno-7-18" id="__codelineno-7-18" name="__codelineno-7-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">edge_error</span><span class="p">(</span><span class="n">Ti</span><span class="p">,</span> <span class="n">Tj</span><span class="p">,</span> <span class="n">Z</span><span class="p">):</span>
+</span><span id="__span-7-19"><a href="#__codelineno-7-19" id="__codelineno-7-19" name="__codelineno-7-19"></a><span class="w">    </span><span class="sd">"""e = Log(Z^-1 Ti^-1 Tj) and its Jacobians for Ti &lt;- Ti Exp(di), Tj &lt;- Tj Exp(dj)."""</span>
+</span><span id="__span-7-20"><a href="#__codelineno-7-20" id="__codelineno-7-20" name="__codelineno-7-20"></a>    <span class="n">Tij</span> <span class="o">=</span> <span class="n">inv_se3</span><span class="p">(</span><span class="n">Ti</span><span class="p">)</span> <span class="o">@</span> <span class="n">Tj</span>
+</span><span id="__span-7-21"><a href="#__codelineno-7-21" id="__codelineno-7-21" name="__codelineno-7-21"></a>    <span class="n">e</span> <span class="o">=</span> <span class="n">log_se3</span><span class="p">(</span><span class="n">inv_se3</span><span class="p">(</span><span class="n">Z</span><span class="p">)</span> <span class="o">@</span> <span class="n">Tij</span><span class="p">)</span>
+</span><span id="__span-7-22"><a href="#__codelineno-7-22" id="__codelineno-7-22" name="__codelineno-7-22"></a>    <span class="n">Jj</span> <span class="o">=</span> <span class="n">jr_inv</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+</span><span id="__span-7-23"><a href="#__codelineno-7-23" id="__codelineno-7-23" name="__codelineno-7-23"></a>    <span class="k">return</span> <span class="n">e</span><span class="p">,</span> <span class="o">-</span><span class="n">Jj</span> <span class="o">@</span> <span class="n">adjoint</span><span class="p">(</span><span class="n">inv_se3</span><span class="p">(</span><span class="n">Tij</span><span class="p">)),</span> <span class="n">Jj</span>
+</span><span id="__span-7-24"><a href="#__codelineno-7-24" id="__codelineno-7-24" name="__codelineno-7-24"></a>
+</span><span id="__span-7-25"><a href="#__codelineno-7-25" id="__codelineno-7-25" name="__codelineno-7-25"></a>
+</span><span id="__span-7-26"><a href="#__codelineno-7-26" id="__codelineno-7-26" name="__codelineno-7-26"></a><span class="k">def</span><span class="w"> </span><span class="nf">robust</span><span class="p">(</span><span class="n">s2</span><span class="p">,</span> <span class="n">kernel</span><span class="p">):</span>
+</span><span id="__span-7-27"><a href="#__codelineno-7-27" id="__codelineno-7-27" name="__codelineno-7-27"></a><span class="w">    </span><span class="sd">"""Cost rho(s^2) and weight d rho / d s^2 for the squared normalized error s^2."""</span>
+</span><span id="__span-7-28"><a href="#__codelineno-7-28" id="__codelineno-7-28" name="__codelineno-7-28"></a>    <span class="n">name</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">kernel</span> <span class="ow">or</span> <span class="p">(</span><span class="s2">"none"</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-7-29"><a href="#__codelineno-7-29" id="__codelineno-7-29" name="__codelineno-7-29"></a>    <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"huber"</span> <span class="ow">and</span> <span class="n">s2</span> <span class="o">&gt;</span> <span class="n">c</span> <span class="o">*</span> <span class="n">c</span><span class="p">:</span>
+</span><span id="__span-7-30"><a href="#__codelineno-7-30" id="__codelineno-7-30" name="__codelineno-7-30"></a>        <span class="k">return</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">c</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">s2</span><span class="p">)</span> <span class="o">-</span> <span class="n">c</span> <span class="o">*</span> <span class="n">c</span><span class="p">,</span> <span class="n">c</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">s2</span><span class="p">)</span>
+</span><span id="__span-7-31"><a href="#__codelineno-7-31" id="__codelineno-7-31" name="__codelineno-7-31"></a>    <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"cauchy"</span><span class="p">:</span>
+</span><span id="__span-7-32"><a href="#__codelineno-7-32" id="__codelineno-7-32" name="__codelineno-7-32"></a>        <span class="k">return</span> <span class="n">c</span> <span class="o">*</span> <span class="n">c</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">log1p</span><span class="p">(</span><span class="n">s2</span> <span class="o">/</span> <span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">c</span><span class="p">)),</span> <span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">s2</span> <span class="o">/</span> <span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">c</span><span class="p">))</span>
+</span><span id="__span-7-33"><a href="#__codelineno-7-33" id="__codelineno-7-33" name="__codelineno-7-33"></a>    <span class="k">return</span> <span class="n">s2</span><span class="p">,</span> <span class="mf">1.0</span>
+</span><span id="__span-7-34"><a href="#__codelineno-7-34" id="__codelineno-7-34" name="__codelineno-7-34"></a>
+</span><span id="__span-7-35"><a href="#__codelineno-7-35" id="__codelineno-7-35" name="__codelineno-7-35"></a>
+</span><span id="__span-7-36"><a href="#__codelineno-7-36" id="__codelineno-7-36" name="__codelineno-7-36"></a><span class="k">def</span><span class="w"> </span><span class="nf">cost</span><span class="p">(</span><span class="n">poses</span><span class="p">,</span> <span class="n">edges</span><span class="p">,</span> <span class="n">dof</span><span class="p">):</span>
+</span><span id="__span-7-37"><a href="#__codelineno-7-37" id="__codelineno-7-37" name="__codelineno-7-37"></a>    <span class="n">total</span> <span class="o">=</span> <span class="mf">0.0</span>
+</span><span id="__span-7-38"><a href="#__codelineno-7-38" id="__codelineno-7-38" name="__codelineno-7-38"></a>    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">info</span><span class="p">,</span> <span class="n">kernel</span> <span class="ow">in</span> <span class="n">edges</span><span class="p">:</span>
+</span><span id="__span-7-39"><a href="#__codelineno-7-39" id="__codelineno-7-39" name="__codelineno-7-39"></a>        <span class="n">e</span> <span class="o">=</span> <span class="n">log_se3</span><span class="p">(</span><span class="n">inv_se3</span><span class="p">(</span><span class="n">Z</span><span class="p">)</span> <span class="o">@</span> <span class="n">inv_se3</span><span class="p">(</span><span class="n">poses</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="o">@</span> <span class="n">poses</span><span class="p">[</span><span class="n">j</span><span class="p">])[</span><span class="n">dof</span><span class="p">]</span>
+</span><span id="__span-7-40"><a href="#__codelineno-7-40" id="__codelineno-7-40" name="__codelineno-7-40"></a>        <span class="n">total</span> <span class="o">+=</span> <span class="n">robust</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">e</span> <span class="o">@</span> <span class="n">info</span> <span class="o">@</span> <span class="n">e</span><span class="p">),</span> <span class="n">kernel</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-7-41"><a href="#__codelineno-7-41" id="__codelineno-7-41" name="__codelineno-7-41"></a>    <span class="k">return</span> <span class="n">total</span>
+</span><span id="__span-7-42"><a href="#__codelineno-7-42" id="__codelineno-7-42" name="__codelineno-7-42"></a>
+</span><span id="__span-7-43"><a href="#__codelineno-7-43" id="__codelineno-7-43" name="__codelineno-7-43"></a>
+</span><span id="__span-7-44"><a href="#__codelineno-7-44" id="__codelineno-7-44" name="__codelineno-7-44"></a><span class="k">def</span><span class="w"> </span><span class="nf">linearize</span><span class="p">(</span><span class="n">poses</span><span class="p">,</span> <span class="n">edges</span><span class="p">,</span> <span class="n">dof</span><span class="p">):</span>
+</span><span id="__span-7-45"><a href="#__codelineno-7-45" id="__codelineno-7-45" name="__codelineno-7-45"></a><span class="w">    </span><span class="sd">"""Sparse H (only blocks of nodes that share an edge) and g for H dx = -g. Node 0 is fixed."""</span>
+</span><span id="__span-7-46"><a href="#__codelineno-7-46" id="__codelineno-7-46" name="__codelineno-7-46"></a>    <span class="n">d</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">dof</span><span class="p">)</span>
+</span><span id="__span-7-47"><a href="#__codelineno-7-47" id="__codelineno-7-47" name="__codelineno-7-47"></a>    <span class="n">H</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="p">:</span> <span class="p">{</span><span class="n">v</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">d</span><span class="p">,</span> <span class="n">d</span><span class="p">))}</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">poses</span><span class="p">))},</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">poses</span><span class="p">),</span> <span class="n">d</span><span class="p">))</span>
+</span><span id="__span-7-48"><a href="#__codelineno-7-48" id="__codelineno-7-48" name="__codelineno-7-48"></a>    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">info</span><span class="p">,</span> <span class="n">kernel</span> <span class="ow">in</span> <span class="n">edges</span><span class="p">:</span>
+</span><span id="__span-7-49"><a href="#__codelineno-7-49" id="__codelineno-7-49" name="__codelineno-7-49"></a>        <span class="n">e</span><span class="p">,</span> <span class="n">Ji</span><span class="p">,</span> <span class="n">Jj</span> <span class="o">=</span> <span class="n">edge_error</span><span class="p">(</span><span class="n">poses</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">poses</span><span class="p">[</span><span class="n">j</span><span class="p">],</span> <span class="n">Z</span><span class="p">)</span>
+</span><span id="__span-7-50"><a href="#__codelineno-7-50" id="__codelineno-7-50" name="__codelineno-7-50"></a>        <span class="n">e</span><span class="p">,</span> <span class="n">J</span> <span class="o">=</span> <span class="n">e</span><span class="p">[</span><span class="n">dof</span><span class="p">],</span> <span class="p">{</span><span class="n">i</span><span class="p">:</span> <span class="n">Ji</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dof</span><span class="p">,</span> <span class="n">dof</span><span class="p">)],</span> <span class="n">j</span><span class="p">:</span> <span class="n">Jj</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">dof</span><span class="p">,</span> <span class="n">dof</span><span class="p">)]}</span>
+</span><span id="__span-7-51"><a href="#__codelineno-7-51" id="__codelineno-7-51" name="__codelineno-7-51"></a>        <span class="n">W</span> <span class="o">=</span> <span class="n">robust</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">e</span> <span class="o">@</span> <span class="n">info</span> <span class="o">@</span> <span class="n">e</span><span class="p">),</span> <span class="n">kernel</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">info</span>
+</span><span id="__span-7-52"><a href="#__codelineno-7-52" id="__codelineno-7-52" name="__codelineno-7-52"></a>        <span class="n">free</span> <span class="o">=</span> <span class="p">[</span><span class="n">a</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span> <span class="k">if</span> <span class="n">a</span><span class="p">]</span>              <span class="c1"># node 0 gets no equation, so its step stays 0</span>
+</span><span id="__span-7-53"><a href="#__codelineno-7-53" id="__codelineno-7-53" name="__codelineno-7-53"></a>        <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">free</span><span class="p">:</span>
+</span><span id="__span-7-54"><a href="#__codelineno-7-54" id="__codelineno-7-54" name="__codelineno-7-54"></a>            <span class="n">g</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="o">+=</span> <span class="n">J</span><span class="p">[</span><span class="n">a</span><span class="p">]</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">W</span> <span class="o">@</span> <span class="n">e</span>
+</span><span id="__span-7-55"><a href="#__codelineno-7-55" id="__codelineno-7-55" name="__codelineno-7-55"></a>            <span class="k">for</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">free</span><span class="p">:</span>
+</span><span id="__span-7-56"><a href="#__codelineno-7-56" id="__codelineno-7-56" name="__codelineno-7-56"></a>                <span class="n">H</span><span class="p">[</span><span class="n">a</span><span class="p">][</span><span class="n">b</span><span class="p">]</span> <span class="o">=</span> <span class="n">H</span><span class="p">[</span><span class="n">a</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">+</span> <span class="n">J</span><span class="p">[</span><span class="n">a</span><span class="p">]</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">W</span> <span class="o">@</span> <span class="n">J</span><span class="p">[</span><span class="n">b</span><span class="p">]</span>
+</span><span id="__span-7-57"><a href="#__codelineno-7-57" id="__codelineno-7-57" name="__codelineno-7-57"></a>    <span class="k">return</span> <span class="n">H</span><span class="p">,</span> <span class="n">g</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/slam_occupancy_posegraph.py</span>
+<pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">min_degree</span><span class="p">(</span><span class="n">H</span><span class="p">):</span>
+</span><span id="__span-8-2"><a href="#__codelineno-8-2" id="__codelineno-8-2" name="__codelineno-8-2"></a><span class="w">    </span><span class="sd">"""Elimination order: always take the node with the fewest neighbours left."""</span>
+</span><span id="__span-8-3"><a href="#__codelineno-8-3" id="__codelineno-8-3" name="__codelineno-8-3"></a>    <span class="n">nb</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="p">:</span> <span class="nb">set</span><span class="p">(</span><span class="n">row</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="n">v</span><span class="p">}</span> <span class="k">for</span> <span class="n">v</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">H</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+</span><span id="__span-8-4"><a href="#__codelineno-8-4" id="__codelineno-8-4" name="__codelineno-8-4"></a>    <span class="n">order</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-8-5"><a href="#__codelineno-8-5" id="__codelineno-8-5" name="__codelineno-8-5"></a>    <span class="k">while</span> <span class="n">nb</span><span class="p">:</span>
+</span><span id="__span-8-6"><a href="#__codelineno-8-6" id="__codelineno-8-6" name="__codelineno-8-6"></a>        <span class="n">v</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">nb</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">k</span><span class="p">:</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">nb</span><span class="p">[</span><span class="n">k</span><span class="p">]),</span> <span class="n">k</span><span class="p">))</span>
+</span><span id="__span-8-7"><a href="#__codelineno-8-7" id="__codelineno-8-7" name="__codelineno-8-7"></a>        <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">nb</span><span class="p">[</span><span class="n">v</span><span class="p">]:</span>
+</span><span id="__span-8-8"><a href="#__codelineno-8-8" id="__codelineno-8-8" name="__codelineno-8-8"></a>            <span class="n">nb</span><span class="p">[</span><span class="n">u</span><span class="p">]</span> <span class="o">|=</span> <span class="n">nb</span><span class="p">[</span><span class="n">v</span><span class="p">]</span>                           <span class="c1"># eliminating v links all its neighbours: fill-in</span>
+</span><span id="__span-8-9"><a href="#__codelineno-8-9" id="__codelineno-8-9" name="__codelineno-8-9"></a>            <span class="n">nb</span><span class="p">[</span><span class="n">u</span><span class="p">]</span> <span class="o">-=</span> <span class="p">{</span><span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">}</span>
+</span><span id="__span-8-10"><a href="#__codelineno-8-10" id="__codelineno-8-10" name="__codelineno-8-10"></a>        <span class="k">del</span> <span class="n">nb</span><span class="p">[</span><span class="n">v</span><span class="p">]</span>
+</span><span id="__span-8-11"><a href="#__codelineno-8-11" id="__codelineno-8-11" name="__codelineno-8-11"></a>        <span class="n">order</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+</span><span id="__span-8-12"><a href="#__codelineno-8-12" id="__codelineno-8-12" name="__codelineno-8-12"></a>    <span class="k">return</span> <span class="n">order</span>
+</span><span id="__span-8-13"><a href="#__codelineno-8-13" id="__codelineno-8-13" name="__codelineno-8-13"></a>
+</span><span id="__span-8-14"><a href="#__codelineno-8-14" id="__codelineno-8-14" name="__codelineno-8-14"></a>
+</span><span id="__span-8-15"><a href="#__codelineno-8-15" id="__codelineno-8-15" name="__codelineno-8-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">block_cholesky</span><span class="p">(</span><span class="n">H</span><span class="p">,</span> <span class="n">order</span><span class="p">):</span>
+</span><span id="__span-8-16"><a href="#__codelineno-8-16" id="__codelineno-8-16" name="__codelineno-8-16"></a><span class="w">    </span><span class="sd">"""H = L L^T by blocks. Removing node v leaves the Schur complement on its neighbours."""</span>
+</span><span id="__span-8-17"><a href="#__codelineno-8-17" id="__codelineno-8-17" name="__codelineno-8-17"></a>    <span class="n">A</span><span class="p">,</span> <span class="n">L</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="p">:</span> <span class="nb">dict</span><span class="p">(</span><span class="n">row</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">H</span><span class="o">.</span><span class="n">items</span><span class="p">()},</span> <span class="p">{}</span>
+</span><span id="__span-8-18"><a href="#__codelineno-8-18" id="__codelineno-8-18" name="__codelineno-8-18"></a>    <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">order</span><span class="p">:</span>
+</span><span id="__span-8-19"><a href="#__codelineno-8-19" id="__codelineno-8-19" name="__codelineno-8-19"></a>        <span class="n">row</span> <span class="o">=</span> <span class="n">A</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
+</span><span id="__span-8-20"><a href="#__codelineno-8-20" id="__codelineno-8-20" name="__codelineno-8-20"></a>        <span class="n">Lv</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">cholesky</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">v</span><span class="p">))</span>
+</span><span id="__span-8-21"><a href="#__codelineno-8-21" id="__codelineno-8-21" name="__codelineno-8-21"></a>        <span class="n">col</span> <span class="o">=</span> <span class="p">{</span><span class="n">u</span><span class="p">:</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">Lv</span><span class="p">,</span> <span class="n">B</span><span class="p">)</span><span class="o">.</span><span class="n">T</span> <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">B</span> <span class="ow">in</span> <span class="n">row</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+</span><span id="__span-8-22"><a href="#__codelineno-8-22" id="__codelineno-8-22" name="__codelineno-8-22"></a>        <span class="n">L</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">=</span> <span class="n">Lv</span><span class="p">,</span> <span class="n">col</span>
+</span><span id="__span-8-23"><a href="#__codelineno-8-23" id="__codelineno-8-23" name="__codelineno-8-23"></a>        <span class="k">for</span> <span class="n">u</span> <span class="ow">in</span> <span class="n">col</span><span class="p">:</span>
+</span><span id="__span-8-24"><a href="#__codelineno-8-24" id="__codelineno-8-24" name="__codelineno-8-24"></a>            <span class="k">del</span> <span class="n">A</span><span class="p">[</span><span class="n">u</span><span class="p">][</span><span class="n">v</span><span class="p">]</span>
+</span><span id="__span-8-25"><a href="#__codelineno-8-25" id="__codelineno-8-25" name="__codelineno-8-25"></a>            <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">col</span><span class="p">:</span>
+</span><span id="__span-8-26"><a href="#__codelineno-8-26" id="__codelineno-8-26" name="__codelineno-8-26"></a>                <span class="n">A</span><span class="p">[</span><span class="n">u</span><span class="p">][</span><span class="n">w</span><span class="p">]</span> <span class="o">=</span> <span class="n">A</span><span class="p">[</span><span class="n">u</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span> <span class="o">-</span> <span class="n">col</span><span class="p">[</span><span class="n">u</span><span class="p">]</span> <span class="o">@</span> <span class="n">col</span><span class="p">[</span><span class="n">w</span><span class="p">]</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-8-27"><a href="#__codelineno-8-27" id="__codelineno-8-27" name="__codelineno-8-27"></a>    <span class="k">return</span> <span class="n">L</span>
+</span><span id="__span-8-28"><a href="#__codelineno-8-28" id="__codelineno-8-28" name="__codelineno-8-28"></a>
+</span><span id="__span-8-29"><a href="#__codelineno-8-29" id="__codelineno-8-29" name="__codelineno-8-29"></a>
+</span><span id="__span-8-30"><a href="#__codelineno-8-30" id="__codelineno-8-30" name="__codelineno-8-30"></a><span class="k">def</span><span class="w"> </span><span class="nf">solve_cholesky</span><span class="p">(</span><span class="n">L</span><span class="p">,</span> <span class="n">order</span><span class="p">,</span> <span class="n">rhs</span><span class="p">):</span>
+</span><span id="__span-8-31"><a href="#__codelineno-8-31" id="__codelineno-8-31" name="__codelineno-8-31"></a>    <span class="n">x</span> <span class="o">=</span> <span class="n">rhs</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+</span><span id="__span-8-32"><a href="#__codelineno-8-32" id="__codelineno-8-32" name="__codelineno-8-32"></a>    <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">order</span><span class="p">:</span>                                  <span class="c1"># L y = rhs</span>
+</span><span id="__span-8-33"><a href="#__codelineno-8-33" id="__codelineno-8-33" name="__codelineno-8-33"></a>        <span class="n">Lv</span><span class="p">,</span> <span class="n">col</span> <span class="o">=</span> <span class="n">L</span><span class="p">[</span><span class="n">v</span><span class="p">]</span>
+</span><span id="__span-8-34"><a href="#__codelineno-8-34" id="__codelineno-8-34" name="__codelineno-8-34"></a>        <span class="n">x</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">Lv</span><span class="p">,</span> <span class="n">x</span><span class="p">[</span><span class="n">v</span><span class="p">])</span>
+</span><span id="__span-8-35"><a href="#__codelineno-8-35" id="__codelineno-8-35" name="__codelineno-8-35"></a>        <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">B</span> <span class="ow">in</span> <span class="n">col</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+</span><span id="__span-8-36"><a href="#__codelineno-8-36" id="__codelineno-8-36" name="__codelineno-8-36"></a>            <span class="n">x</span><span class="p">[</span><span class="n">u</span><span class="p">]</span> <span class="o">-=</span> <span class="n">B</span> <span class="o">@</span> <span class="n">x</span><span class="p">[</span><span class="n">v</span><span class="p">]</span>
+</span><span id="__span-8-37"><a href="#__codelineno-8-37" id="__codelineno-8-37" name="__codelineno-8-37"></a>    <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="n">order</span><span class="p">):</span>                        <span class="c1"># L^T x = y</span>
+</span><span id="__span-8-38"><a href="#__codelineno-8-38" id="__codelineno-8-38" name="__codelineno-8-38"></a>        <span class="n">Lv</span><span class="p">,</span> <span class="n">col</span> <span class="o">=</span> <span class="n">L</span><span class="p">[</span><span class="n">v</span><span class="p">]</span>
+</span><span id="__span-8-39"><a href="#__codelineno-8-39" id="__codelineno-8-39" name="__codelineno-8-39"></a>        <span class="n">x</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">Lv</span><span class="o">.</span><span class="n">T</span><span class="p">,</span> <span class="n">x</span><span class="p">[</span><span class="n">v</span><span class="p">]</span> <span class="o">-</span> <span class="nb">sum</span><span class="p">((</span><span class="n">B</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">x</span><span class="p">[</span><span class="n">u</span><span class="p">]</span> <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">B</span> <span class="ow">in</span> <span class="n">col</span><span class="o">.</span><span class="n">items</span><span class="p">()),</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">[</span><span class="n">v</span><span class="p">]))))</span>
+</span><span id="__span-8-40"><a href="#__codelineno-8-40" id="__codelineno-8-40" name="__codelineno-8-40"></a>    <span class="k">return</span> <span class="n">x</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/slam_occupancy_posegraph.py</span>
+<pre><span></span><code><span id="__span-9-1"><a href="#__codelineno-9-1" id="__codelineno-9-1" name="__codelineno-9-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">optimize</span><span class="p">(</span><span class="n">poses</span><span class="p">,</span> <span class="n">edges</span><span class="p">,</span> <span class="n">dof</span><span class="o">=</span><span class="n">SE3</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"lm"</span><span class="p">,</span> <span class="n">iters</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">tol</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">):</span>
+</span><span id="__span-9-2"><a href="#__codelineno-9-2" id="__codelineno-9-2" name="__codelineno-9-2"></a><span class="w">    </span><span class="sd">"""Gauss-Newton or Levenberg-Marquardt. Returns poses and the cost after every accepted step."""</span>
+</span><span id="__span-9-3"><a href="#__codelineno-9-3" id="__codelineno-9-3" name="__codelineno-9-3"></a>    <span class="n">poses</span><span class="p">,</span> <span class="n">lam</span> <span class="o">=</span> <span class="p">[</span><span class="n">T</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span> <span class="k">for</span> <span class="n">T</span> <span class="ow">in</span> <span class="n">poses</span><span class="p">],</span> <span class="mf">1e-4</span> <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"lm"</span> <span class="k">else</span> <span class="mf">0.0</span>
+</span><span id="__span-9-4"><a href="#__codelineno-9-4" id="__codelineno-9-4" name="__codelineno-9-4"></a>    <span class="n">H</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">linearize</span><span class="p">(</span><span class="n">poses</span><span class="p">,</span> <span class="n">edges</span><span class="p">,</span> <span class="n">dof</span><span class="p">)</span>
+</span><span id="__span-9-5"><a href="#__codelineno-9-5" id="__codelineno-9-5" name="__codelineno-9-5"></a>    <span class="n">order</span><span class="p">,</span> <span class="n">costs</span> <span class="o">=</span> <span class="n">min_degree</span><span class="p">(</span><span class="n">H</span><span class="p">),</span> <span class="p">[</span><span class="n">cost</span><span class="p">(</span><span class="n">poses</span><span class="p">,</span> <span class="n">edges</span><span class="p">,</span> <span class="n">dof</span><span class="p">)]</span>      <span class="c1"># the pattern of H never changes</span>
+</span><span id="__span-9-6"><a href="#__codelineno-9-6" id="__codelineno-9-6" name="__codelineno-9-6"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">iters</span><span class="p">):</span>
+</span><span id="__span-9-7"><a href="#__codelineno-9-7" id="__codelineno-9-7" name="__codelineno-9-7"></a>        <span class="n">damped</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="p">:</span> <span class="p">{</span><span class="n">u</span><span class="p">:</span> <span class="n">B</span> <span class="o">+</span> <span class="n">lam</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">B</span><span class="p">))</span> <span class="k">if</span> <span class="n">u</span> <span class="o">==</span> <span class="n">v</span> <span class="k">else</span> <span class="n">B</span> <span class="k">for</span> <span class="n">u</span><span class="p">,</span> <span class="n">B</span> <span class="ow">in</span> <span class="n">row</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+</span><span id="__span-9-8"><a href="#__codelineno-9-8" id="__codelineno-9-8" name="__codelineno-9-8"></a>                  <span class="k">for</span> <span class="n">v</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">H</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+</span><span id="__span-9-9"><a href="#__codelineno-9-9" id="__codelineno-9-9" name="__codelineno-9-9"></a>        <span class="n">step</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">poses</span><span class="p">),</span> <span class="mi">6</span><span class="p">))</span>
+</span><span id="__span-9-10"><a href="#__codelineno-9-10" id="__codelineno-9-10" name="__codelineno-9-10"></a>        <span class="n">step</span><span class="p">[:,</span> <span class="n">dof</span><span class="p">]</span> <span class="o">=</span> <span class="n">solve_cholesky</span><span class="p">(</span><span class="n">block_cholesky</span><span class="p">(</span><span class="n">damped</span><span class="p">,</span> <span class="n">order</span><span class="p">),</span> <span class="n">order</span><span class="p">,</span> <span class="o">-</span><span class="n">g</span><span class="p">)</span>
+</span><span id="__span-9-11"><a href="#__codelineno-9-11" id="__codelineno-9-11" name="__codelineno-9-11"></a>        <span class="n">new</span> <span class="o">=</span> <span class="p">[</span><span class="n">T</span> <span class="o">@</span> <span class="n">exp_se3</span><span class="p">(</span><span class="n">d</span><span class="p">)</span> <span class="k">for</span> <span class="n">T</span><span class="p">,</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">poses</span><span class="p">,</span> <span class="n">step</span><span class="p">)]</span>      <span class="c1"># update on the manifold</span>
+</span><span id="__span-9-12"><a href="#__codelineno-9-12" id="__codelineno-9-12" name="__codelineno-9-12"></a>        <span class="n">c</span> <span class="o">=</span> <span class="n">cost</span><span class="p">(</span><span class="n">new</span><span class="p">,</span> <span class="n">edges</span><span class="p">,</span> <span class="n">dof</span><span class="p">)</span>
+</span><span id="__span-9-13"><a href="#__codelineno-9-13" id="__codelineno-9-13" name="__codelineno-9-13"></a>        <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"lm"</span> <span class="ow">and</span> <span class="n">c</span> <span class="o">&gt;</span> <span class="n">costs</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]:</span>         <span class="c1"># worse: shorter step, closer to gradient descent</span>
+</span><span id="__span-9-14"><a href="#__codelineno-9-14" id="__codelineno-9-14" name="__codelineno-9-14"></a>            <span class="n">lam</span> <span class="o">*=</span> <span class="mi">10</span>
+</span><span id="__span-9-15"><a href="#__codelineno-9-15" id="__codelineno-9-15" name="__codelineno-9-15"></a>            <span class="k">if</span> <span class="n">lam</span> <span class="o">&gt;</span> <span class="mf">1e8</span><span class="p">:</span>
+</span><span id="__span-9-16"><a href="#__codelineno-9-16" id="__codelineno-9-16" name="__codelineno-9-16"></a>                <span class="k">break</span>
+</span><span id="__span-9-17"><a href="#__codelineno-9-17" id="__codelineno-9-17" name="__codelineno-9-17"></a>            <span class="k">continue</span>
+</span><span id="__span-9-18"><a href="#__codelineno-9-18" id="__codelineno-9-18" name="__codelineno-9-18"></a>        <span class="n">poses</span><span class="p">,</span> <span class="n">lam</span> <span class="o">=</span> <span class="n">new</span><span class="p">,</span> <span class="n">lam</span> <span class="o">/</span> <span class="mi">10</span>
+</span><span id="__span-9-19"><a href="#__codelineno-9-19" id="__codelineno-9-19" name="__codelineno-9-19"></a>        <span class="n">costs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">c</span><span class="p">)</span>
+</span><span id="__span-9-20"><a href="#__codelineno-9-20" id="__codelineno-9-20" name="__codelineno-9-20"></a>        <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">step</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span> <span class="o">&lt;</span> <span class="n">tol</span><span class="p">:</span>
+</span><span id="__span-9-21"><a href="#__codelineno-9-21" id="__codelineno-9-21" name="__codelineno-9-21"></a>            <span class="k">break</span>
+</span><span id="__span-9-22"><a href="#__codelineno-9-22" id="__codelineno-9-22" name="__codelineno-9-22"></a>        <span class="n">H</span><span class="p">,</span> <span class="n">g</span> <span class="o">=</span> <span class="n">linearize</span><span class="p">(</span><span class="n">poses</span><span class="p">,</span> <span class="n">edges</span><span class="p">,</span> <span class="n">dof</span><span class="p">)</span>
+</span><span id="__span-9-23"><a href="#__codelineno-9-23" id="__codelineno-9-23" name="__codelineno-9-23"></a>    <span class="k">return</span> <span class="n">poses</span><span class="p">,</span> <span class="n">costs</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/slam_occupancy_posegraph.py</span>
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">marginalize</span><span class="p">(</span><span class="n">H</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">keep</span><span class="p">):</span>
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a><span class="w">    </span><span class="sd">"""Gaussian x with H x = b (information form): the same form for x[keep], the rest integrated out."""</span>
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a>    <span class="n">drop</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">setdiff1d</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">b</span><span class="p">)),</span> <span class="n">keep</span><span class="p">)</span>
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a>    <span class="n">G</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">H</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">drop</span><span class="p">,</span> <span class="n">drop</span><span class="p">)],</span> <span class="n">H</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">drop</span><span class="p">,</span> <span class="n">keep</span><span class="p">)])</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a>    <span class="k">return</span> <span class="n">H</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">keep</span><span class="p">,</span> <span class="n">keep</span><span class="p">)]</span> <span class="o">-</span> <span class="n">G</span> <span class="o">@</span> <span class="n">H</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ix_</span><span class="p">(</span><span class="n">drop</span><span class="p">,</span> <span class="n">keep</span><span class="p">)],</span> <span class="n">b</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span> <span class="o">-</span> <span class="n">G</span> <span class="o">@</span> <span class="n">b</span><span class="p">[</span><span class="n">drop</span><span class="p">]</span>
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a>
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a>
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">chain_sigma</span><span class="p">(</span><span class="n">sigmas</span><span class="p">,</span> <span class="n">loop</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a><span class="w">    </span><span class="sd">"""1 sigma of every position on a line of odometry steps; loop: sigma of an edge from the last one to 0."""</span>
+</span><span id="__span-10-10"><a href="#__codelineno-10-10" id="__codelineno-10-10" name="__codelineno-10-10"></a>    <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">square</span><span class="p">(</span><span class="n">sigmas</span><span class="p">))</span>
+</span><span id="__span-10-11"><a href="#__codelineno-10-11" id="__codelineno-10-11" name="__codelineno-10-11"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">s</span> <span class="k">if</span> <span class="n">loop</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">s</span> <span class="o">-</span> <span class="n">s</span><span class="o">**</span><span class="mi">2</span> <span class="o">/</span> <span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">loop</span><span class="o">**</span><span class="mi">2</span><span class="p">))</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Độ phức tạp</strong>: lắp <span class="arithmatex">\(H\)</span> là <span class="arithmatex">\(O(E)\)</span> với <span class="arithmatex">\(E\)</span> cạnh. Giải: chuỗi không đóng vòng <span class="arithmatex">\(O(n)\)</span>, ma trận đặc <span class="arithmatex">\(O(n^3)\)</span>, thực tế ở giữa, tùy fill-in.</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Vai trò</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\Omega\)</span> odometry</td>
+<td>Từ covariance của <a href="../../bai/robot-localization/">bài 13.5</a></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\Omega\)</span> đóng vòng</td>
+<td>Từ độ nhọn của điểm khớp; quá lớn thì một vòng sai phá cả bản đồ</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\lambda_0\)</span></td>
+<td><span class="arithmatex">\(10^{-4}\)</span>; lớn hơn khi phỏng đoán đầu tệ</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-so">14.4.5. Ví dụ số</h2>
+<p><strong>Bốn pose trên một đường thẳng, giải tay.</strong> <span class="arithmatex">\(x_0=0\)</span>. Odometry báo <span class="arithmatex">\(+1.0\)</span>, <span class="arithmatex">\(+1.0\)</span>, <span class="arithmatex">\(+1.1\)</span> m (<span class="arithmatex">\(\sigma=0.1\)</span>, <span class="arithmatex">\(\Omega=100\)</span>). Đóng vòng báo <span class="arithmatex">\(x_3-x_0=2.8\)</span> m (<span class="arithmatex">\(\sigma=0.05\)</span>, <span class="arithmatex">\(\Omega=400\)</span>). Odometry cộng lại 3.1 m: thừa 0.3 m.</p>
+<div class="arithmatex">\[
+H=\begin{bmatrix}200&amp;-100&amp;0\\-100&amp;200&amp;-100\\0&amp;-100&amp;500\end{bmatrix},\qquad
+\mathbf b=\begin{bmatrix}0\\-10\\1230\end{bmatrix}
+\]</div>
+<ol>
+<li>Loại <span class="arithmatex">\(x_1\)</span>: <span class="arithmatex">\(200-\frac{100^2}{200}=150\)</span>. Còn <span class="arithmatex">\(\begin{bmatrix}150&amp;-100\\-100&amp;500\end{bmatrix}\)</span>, vế phải <span class="arithmatex">\((-10,\ 1230)\)</span>.</li>
+<li>Định thức <span class="arithmatex">\(75\,000-10\,000=65\,000\)</span>. <span class="arithmatex">\(x_2=\frac{-10\cdot500+100\cdot1230}{65\,000}=1.8154\)</span>; <span class="arithmatex">\(x_3=\frac{150\cdot1230-100\cdot10}{65\,000}=2.8231\)</span> m.</li>
+<li>Thế ngược: <span class="arithmatex">\(x_1=\frac{100\cdot1.8154}{200}=0.9077\)</span> m.</li>
+<li>Phần dư: ba cạnh odometry mỗi cạnh <span class="arithmatex">\(-0.0923\)</span> m, cạnh đóng vòng <span class="arithmatex">\(+0.0231\)</span> m.</li>
+</ol>
+<p>Sai lệch 0.3 m được <strong>chia theo phương sai</strong>: mỗi cạnh odometry chịu <span class="arithmatex">\(0.3\cdot\frac{0.01}{0.0325}\)</span>, cạnh đóng vòng chịu <span class="arithmatex">\(0.3\cdot\frac{0.0025}{0.0325}\)</span>. Đúng như Mệnh đề 3: <span class="arithmatex">\(x_3\)</span> dời <span class="arithmatex">\(-0.3\cdot\frac{0.03}{0.0325}=-0.277\)</span> m.</p>
+<p><strong>Quên pose <span class="arithmatex">\(x_1\)</span>.</strong> Bước 1 ở trên chính là Mệnh đề 2: <span class="arithmatex">\(H'=\begin{bmatrix}150&amp;-100\\-100&amp;500\end{bmatrix}\)</span>.</p>
+<table>
+<thead>
+<tr>
+<th>Cách bỏ <span class="arithmatex">\(x_1\)</span></th>
+<th><span class="arithmatex">\(\sigma(x_2)\)</span></th>
+<th><span class="arithmatex">\(\sigma(x_3)\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Giữ đủ ba biến</td>
+<td>87.7 mm</td>
+<td>48.0 mm</td>
+</tr>
+<tr>
+<td>Schur complement</td>
+<td>87.7 mm</td>
+<td>48.0 mm</td>
+</tr>
+<tr>
+<td>Xóa hàng và cột</td>
+<td><strong>74.5 mm</strong></td>
+<td>47.1 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Cách xóa báo nhỏ hơn sự thật 15 %, chỉ sau một lần quên.</p>
+<p><strong>Bất định dọc 100 bước odometry</strong>, mỗi bước <span class="arithmatex">\(\sigma=2\)</span> cm, cạnh đóng vòng <span class="arithmatex">\(\sigma=2\)</span> cm:</p>
+<table>
+<thead>
+<tr>
+<th>Pose</th>
+<th>25</th>
+<th>50</th>
+<th>75</th>
+<th>100</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chưa đóng vòng</td>
+<td>100 mm</td>
+<td>141 mm</td>
+<td>173 mm</td>
+<td>200 mm</td>
+</tr>
+<tr>
+<td>Đã đóng vòng</td>
+<td>87 mm</td>
+<td><strong>100 mm</strong></td>
+<td>88 mm</td>
+<td>20 mm</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Vòng 3D</strong>, 24 pose, chu vi khoảng 31 m, một cạnh đóng vòng: sai số RMS 700 mm xuống 104 mm, pose cuối 1195 mm xuống 55 mm. <span class="arithmatex">\(F\)</span> qua từng bước: 5923 → 8.30 → 8.006 → 8.006. Gauss–Newton hội tụ trong 3 bước vì phỏng đoán đầu tốt.</p>
+<p><strong>Gauss–Newton so với LM khi phỏng đoán đầu tệ</strong> (24 lần thử mỗi dòng):</p>
+<table>
+<thead>
+<tr>
+<th>Lệch đầu mỗi trục</th>
+<th>Về đúng cực tiểu: GN</th>
+<th>LM</th>
+<th>Có lúc <span class="arithmatex">\(F\)</span> tăng: GN</th>
+<th>LM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 m, 0.3 rad</td>
+<td>100 %</td>
+<td>100 %</td>
+<td>0 %</td>
+<td>0 %</td>
+</tr>
+<tr>
+<td>3 m, 1.0 rad</td>
+<td>38 %</td>
+<td>33 %</td>
+<td>71 %</td>
+<td>0 %</td>
+</tr>
+<tr>
+<td>5 m, 3.0 rad</td>
+<td>46 %</td>
+<td>58 %</td>
+<td>75 %</td>
+<td>0 %</td>
+</tr>
+</tbody>
+</table>
+<p>LM bảo đảm <span class="arithmatex">\(F\)</span> không tăng, <strong>không</strong> bảo đảm tìm ra cực tiểu toàn cục. Phỏng đoán đầu tốt quan trọng hơn thuật toán.</p>
+<p><strong>Lợi ích của tính thưa</strong> (khối <span class="arithmatex">\(6\times6\)</span>, nửa dưới):</p>
+<table>
+<thead>
+<tr>
+<th>Pose, đóng vòng</th>
+<th><span class="arithmatex">\(H\)</span></th>
+<th><span class="arithmatex">\(L\)</span> theo thứ tự thời gian</th>
+<th><span class="arithmatex">\(L\)</span> minimum degree</th>
+<th>Ma trận đặc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>100, 5</td>
+<td>204</td>
+<td>337</td>
+<td>283</td>
+<td>5 050</td>
+</tr>
+<tr>
+<td>400, 20</td>
+<td>819</td>
+<td>3 596</td>
+<td>1 250</td>
+<td>80 200</td>
+</tr>
+<tr>
+<td>1000, 50</td>
+<td>2 049</td>
+<td>15 193</td>
+<td><strong>3 295</strong></td>
+<td>500 500</td>
+</tr>
+</tbody>
+</table>
+<p>Ở 1000 pose, code Python thuần với thứ tự tốt mất 0.07 s, còn LAPACK trên ma trận đặc mất 1.1 s.</p>
+<h2 id="bay-hay-gap">14.4.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Quên cố định một pose.</strong> Cholesky báo ma trận không xác định dương, hoặc bản đồ trôi tự do.</li>
+<li><strong>Nhầm chiều của <span class="arithmatex">\(Z_{ij}\)</span>.</strong> Phép đo là "<span class="arithmatex">\(j\)</span> nhìn từ <span class="arithmatex">\(i\)</span>". Đảo chiều thì <span class="arithmatex">\(F\)</span> lớn ngay cả khi pose đúng. Kiểm tra: <span class="arithmatex">\(F\)</span> tại quỹ đạo thật phải nhỏ.</li>
+<li><strong><span class="arithmatex">\(\Omega\)</span> sai thứ tự.</strong> GTSAM xếp <span class="arithmatex">\((\boldsymbol\omega,\mathbf v)\)</span>, chương này xếp <span class="arithmatex">\((\mathbf v,\boldsymbol\omega)\)</span>. Không báo lỗi, chỉ cho kết quả sai.</li>
+<li><strong>Đồ thị lớn mãi.</strong> Robot chạy cả ngày quanh một phòng vẫn thêm pose. Cần xóa pose thừa, hoặc chuyển sang chế độ chỉ định vị.</li>
+<li><strong><code>map</code> nhảy khi tối ưu xong.</strong> Đúng thiết kế: <code>map → odom</code> nhảy, còn <code>odom → base</code> vẫn mượt (<a href="../../bai/amcl-toan/#tu-dam-hat-den-map-odom">mục 12.2.6</a>).</li>
+</ul>
+<h2 id="tu-kiem-tra">14.4.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Đồ thị chỉ có cạnh odometry, chưa đóng vòng. Tối ưu sẽ làm gì?</summary>
+<p>Không gì cả. Quỹ đạo cộng dồn từ odometry đã làm mọi <span class="arithmatex">\(\mathbf e=0\)</span>, nên <span class="arithmatex">\(F=0\)</span>. Tối ưu chỉ có tác dụng khi có ràng buộc thừa.</p>
+</details>
+<details>
+<summary>2. Trong ví dụ 1D, nếu σ đóng vòng = 0.001 thì x3 bằng bao nhiêu?</summary>
+<p>Gần như 2.8 m. Toàn bộ 0.3 m chia đều cho ba cạnh odometry: <span class="arithmatex">\(x_1=0.9\)</span>, <span class="arithmatex">\(x_2=1.8\)</span>, <span class="arithmatex">\(x_3=2.8\)</span>. Đó cũng là lý do một vòng <strong>sai</strong> với <span class="arithmatex">\(\Omega\)</span> lớn rất nguy hiểm.</p>
+</details>
+<details>
+<summary>3. Repo A chọn SPARSE_NORMAL_CHOLESKY và SCHUR_JACOBI. Cái nào thật sự có tác dụng?</summary>
+<p><code>SPARSE_NORMAL_CHOLESKY</code> giải trực tiếp, không dùng preconditioner. <code>SCHUR_JACOBI</code> chỉ có nghĩa với bộ giải lặp (CGNR, ITERATIVE_SCHUR). Dòng <code>ceres_preconditioner</code> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:6</code>) vì vậy không ảnh hưởng gì ở cấu hình này.</p>
+</details>
+

@@ -1,0 +1,247 @@
+<h1>1.6. Shell script an toàn</h1>
+<h2 id="tai-sao-can">1.6.1. Tại sao cần</h2>
+<p>Mở 5 terminal, <code>source</code> 5 lần, chạy 5 lệnh, quên một cái. Script giải quyết việc đó, nhưng script viết ẩu còn tệ hơn: lệnh giữa hỏng mà vẫn chạy tiếp, hoặc tắt script nhưng node vẫn sống.</p>
+<h2 id="hinh-dung">1.6.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart LR
+    A["Bật chế độ&lt;br/&gt;nghiêm ngặt"] --&gt; B["Nạp môi trường&lt;br/&gt;khóa một bản"]
+    B --&gt; C["Mỗi lệnh&lt;br/&gt;một nhóm riêng"]
+    C --&gt; D["Đợi lệnh&lt;br/&gt;đầu tiên chết"]
+    D --&gt; E["trap EXIT&lt;br/&gt;dọn mọi nhóm"]</code></pre>
+<p>Nguyên tắc: <strong>một node chết thì cả nhóm dừng</strong>, và mọi đường thoát đều đi qua cùng một hàm dọn dẹp.</p>
+<h2 id="giai-phau">1.6.3. Giải phẫu</h2>
+<p><strong>Chế độ nghiêm ngặt:</strong></p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-50-1"><a href="#__codelineno-50-1" id="__codelineno-50-1" name="__codelineno-50-1"></a><span class="nb">set</span><span class="w"> </span>-Eeuo<span class="w"> </span>pipefail
+</span><span id="__span-50-2"><a href="#__codelineno-50-2" id="__codelineno-50-2" name="__codelineno-50-2"></a><span class="nb">trap</span><span class="w"> </span><span class="s1">'echo "error at line $LINENO: $BASH_COMMAND" &gt;&amp;2'</span><span class="w"> </span>ERR
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Cờ</th>
+<th>Không có thì sao</th>
+<th>Có thì sao</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-e</code></td>
+<td>Lệnh hỏng, script chạy tiếp</td>
+<td>Dừng ở lệnh hỏng đầu tiên</td>
+</tr>
+<tr>
+<td><code>-u</code></td>
+<td>Biến gõ sai tên thành chuỗi rỗng</td>
+<td>Báo <code>unbound variable</code> rồi dừng</td>
+</tr>
+<tr>
+<td><code>-o pipefail</code></td>
+<td><code>hỏng | grep x</code> lấy mã thoát của <code>grep</code></td>
+<td>Lấy mã lỗi cuối cùng trong ống</td>
+</tr>
+<tr>
+<td><code>-E</code></td>
+<td><code>trap ERR</code> không chạy trong hàm</td>
+<td>Có chạy</td>
+</tr>
+</tbody>
+</table>
+<p><code>trap 'lệnh' ERR</code> in số dòng và lệnh vừa hỏng. Cú pháp hay dùng khác:</p>
+<table>
+<thead>
+<tr>
+<th>Viết</th>
+<th>Nghĩa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"$1"</code>, <code>"$@"</code>, <code>$#</code></td>
+<td>Tham số 1, mọi tham số (giữ nguyên dấu cách), số tham số</td>
+</tr>
+<tr>
+<td><code>${VAR:-mặc_định}</code></td>
+<td>Dùng giá trị mặc định khi biến trống hoặc chưa đặt</td>
+</tr>
+<tr>
+<td><code>${VAR:?thông báo}</code></td>
+<td>Dừng với thông báo khi trống</td>
+</tr>
+<tr>
+<td><code>$(lệnh)</code></td>
+<td>Thay bằng output của lệnh</td>
+</tr>
+<tr>
+<td><code>$!</code>, <code>$?</code>, <code>$$</code></td>
+<td>PID của lệnh nền cuối, mã thoát, PID của chính script</td>
+</tr>
+<tr>
+<td><code>[ -f f ]</code>, <code>-d</code>, <code>-e</code>, <code>-z "$a"</code></td>
+<td>Là file, là thư mục, tồn tại, chuỗi rỗng</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Nạp môi trường.</strong> <code>set -u</code> và <code>setup.bash</code> của ROS <strong>đánh nhau</strong>. Output thật:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-51-1"><a href="#__codelineno-51-1" id="__codelineno-51-1" name="__codelineno-51-1"></a>$ bash -c 'set -u; source /opt/ros/humble/setup.bash; echo toi duoc day'
+</span><span id="__span-51-2"><a href="#__codelineno-51-2" id="__codelineno-51-2" name="__codelineno-51-2"></a>/opt/ros/humble/setup.bash: line 8: AMENT_TRACE_SETUP_FILES: unbound variable
+</span></code></pre></div>
+<p>Vì thế <a href="https://github.com/dghieuk56yd1/ros2-algorithm-masterbook/blob/main/docs/scripts/ros_env.sh"><code>ros_env.sh</code></a> <code>[Đề xuất mới - chưa có trong repo gốc]</code> tạm tắt <code>-u</code> quanh lệnh <code>source</code>, xong thì trả lại:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-52-1"><a href="#__codelineno-52-1" id="__codelineno-52-1" name="__codelineno-52-1"></a>_ros_source<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+</span><span id="__span-52-2"><a href="#__codelineno-52-2" id="__codelineno-52-2" name="__codelineno-52-2"></a><span class="w">  </span><span class="c1"># setup.bash reads variables that may not exist, so "set -u" must be off while it runs</span>
+</span><span id="__span-52-3"><a href="#__codelineno-52-3" id="__codelineno-52-3" name="__codelineno-52-3"></a><span class="w">  </span><span class="nb">local</span><span class="w"> </span><span class="nv">had_u</span><span class="o">=</span><span class="m">0</span>
+</span><span id="__span-52-4"><a href="#__codelineno-52-4" id="__codelineno-52-4" name="__codelineno-52-4"></a><span class="w">  </span><span class="k">case</span><span class="w"> </span><span class="nv">$-</span><span class="w"> </span><span class="k">in</span><span class="w"> </span>*u*<span class="o">)</span><span class="w"> </span><span class="nv">had_u</span><span class="o">=</span><span class="m">1</span><span class="p">;</span><span class="w"> </span><span class="nb">set</span><span class="w"> </span>+u<span class="w"> </span><span class="p">;;</span><span class="w"> </span><span class="k">esac</span>
+</span><span id="__span-52-5"><a href="#__codelineno-52-5" id="__codelineno-52-5" name="__codelineno-52-5"></a><span class="w">  </span><span class="c1"># shellcheck disable=SC1090</span>
+</span><span id="__span-52-6"><a href="#__codelineno-52-6" id="__codelineno-52-6" name="__codelineno-52-6"></a><span class="w">  </span><span class="nb">source</span><span class="w"> </span><span class="s2">"</span><span class="nv">$1</span><span class="s2">"</span>
+</span><span id="__span-52-7"><a href="#__codelineno-52-7" id="__codelineno-52-7" name="__codelineno-52-7"></a><span class="w">  </span><span class="nb">local</span><span class="w"> </span><span class="nv">status</span><span class="o">=</span><span class="nv">$?</span>
+</span><span id="__span-52-8"><a href="#__codelineno-52-8" id="__codelineno-52-8" name="__codelineno-52-8"></a><span class="w">  </span><span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="nv">$had_u</span><span class="s2">"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="o">]</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">set</span><span class="w"> </span>-u
+</span><span id="__span-52-9"><a href="#__codelineno-52-9" id="__codelineno-52-9" name="__codelineno-52-9"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="s2">"</span><span class="nv">$status</span><span class="s2">"</span>
+</span><span id="__span-52-10"><a href="#__codelineno-52-10" id="__codelineno-52-10" name="__codelineno-52-10"></a><span class="o">}</span>
+</span><span id="__span-52-11"><a href="#__codelineno-52-11" id="__codelineno-52-11" name="__codelineno-52-11"></a>
+</span><span id="__span-52-12"><a href="#__codelineno-52-12" id="__codelineno-52-12" name="__codelineno-52-12"></a>ros_env<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+</span><span id="__span-52-13"><a href="#__codelineno-52-13" id="__codelineno-52-13" name="__codelineno-52-13"></a><span class="w">  </span><span class="nb">local</span><span class="w"> </span><span class="nv">distro_setup</span><span class="o">=</span><span class="s2">"/opt/ros/</span><span class="si">${</span><span class="nv">ROS_DISTRO</span><span class="k">:-</span><span class="nv">humble</span><span class="si">}</span><span class="s2">/setup.bash"</span>
+</span><span id="__span-52-14"><a href="#__codelineno-52-14" id="__codelineno-52-14" name="__codelineno-52-14"></a><span class="w">  </span><span class="nb">local</span><span class="w"> </span><span class="nv">ws</span><span class="o">=</span><span class="s2">"</span><span class="si">${</span><span class="nv">1</span><span class="k">:-</span><span class="si">${</span><span class="nv">ROS_WS</span><span class="k">:-</span><span class="nv">$HOME</span><span class="p">/ros2_ws</span><span class="si">}}</span><span class="s2">"</span>
+</span><span id="__span-52-15"><a href="#__codelineno-52-15" id="__codelineno-52-15" name="__codelineno-52-15"></a>
+</span><span id="__span-52-16"><a href="#__codelineno-52-16" id="__codelineno-52-16" name="__codelineno-52-16"></a><span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span>!<span class="w"> </span>-f<span class="w"> </span><span class="s2">"</span><span class="nv">$distro_setup</span><span class="s2">"</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+</span><span id="__span-52-17"><a href="#__codelineno-52-17" id="__codelineno-52-17" name="__codelineno-52-17"></a><span class="w">    </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"ros_env: </span><span class="nv">$distro_setup</span><span class="s2"> not found: ROS 2 is not installed here"</span><span class="w"> </span>&gt;<span class="p">&amp;</span><span class="m">2</span>
+</span><span id="__span-52-18"><a href="#__codelineno-52-18" id="__codelineno-52-18" name="__codelineno-52-18"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="m">1</span>
+</span><span id="__span-52-19"><a href="#__codelineno-52-19" id="__codelineno-52-19" name="__codelineno-52-19"></a><span class="w">  </span><span class="k">fi</span>
+</span><span id="__span-52-20"><a href="#__codelineno-52-20" id="__codelineno-52-20" name="__codelineno-52-20"></a><span class="w">  </span>_ros_source<span class="w"> </span><span class="s2">"</span><span class="nv">$distro_setup</span><span class="s2">"</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">return</span><span class="w">                 </span><span class="c1"># 1. underlay</span>
+</span><span id="__span-52-21"><a href="#__codelineno-52-21" id="__codelineno-52-21" name="__codelineno-52-21"></a>
+</span><span id="__span-52-22"><a href="#__codelineno-52-22" id="__codelineno-52-22" name="__codelineno-52-22"></a><span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span>-f<span class="w"> </span><span class="s2">"</span><span class="nv">$ws</span><span class="s2">/install/local_setup.bash"</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+</span><span id="__span-52-23"><a href="#__codelineno-52-23" id="__codelineno-52-23" name="__codelineno-52-23"></a><span class="w">    </span>_ros_source<span class="w"> </span><span class="s2">"</span><span class="nv">$ws</span><span class="s2">/install/local_setup.bash"</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="c1"># 2. overlay</span>
+</span><span id="__span-52-24"><a href="#__codelineno-52-24" id="__codelineno-52-24" name="__codelineno-52-24"></a><span class="w">  </span><span class="k">else</span>
+</span><span id="__span-52-25"><a href="#__codelineno-52-25" id="__codelineno-52-25" name="__codelineno-52-25"></a><span class="w">    </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"ros_env: no </span><span class="nv">$ws</span><span class="s2">/install yet: only /opt/ros is loaded (run colcon build)"</span><span class="w"> </span>&gt;<span class="p">&amp;</span><span class="m">2</span>
+</span><span id="__span-52-26"><a href="#__codelineno-52-26" id="__codelineno-52-26" name="__codelineno-52-26"></a><span class="w">  </span><span class="k">fi</span>
+</span><span id="__span-52-27"><a href="#__codelineno-52-27" id="__codelineno-52-27" name="__codelineno-52-27"></a>
+</span><span id="__span-52-28"><a href="#__codelineno-52-28" id="__codelineno-52-28" name="__codelineno-52-28"></a><span class="w">  </span><span class="nb">export</span><span class="w"> </span><span class="nv">ROS_DOMAIN_ID</span><span class="o">=</span><span class="s2">"</span><span class="si">${</span><span class="nv">ROS_DOMAIN_ID</span><span class="k">:-</span><span class="nv">14</span><span class="si">}</span><span class="s2">"</span><span class="w">            </span><span class="c1"># same as ROS_DOMAIN_ID in robot_config.h</span>
+</span><span id="__span-52-29"><a href="#__codelineno-52-29" id="__codelineno-52-29" name="__codelineno-52-29"></a><span class="w">  </span><span class="nb">export</span><span class="w"> </span><span class="nv">ROS_WS</span><span class="o">=</span><span class="s2">"</span><span class="nv">$ws</span><span class="s2">"</span>
+</span><span id="__span-52-30"><a href="#__codelineno-52-30" id="__codelineno-52-30" name="__codelineno-52-30"></a><span class="o">}</span>
+</span></code></pre></div>
+<ul>
+<li><code>local_setup.bash</code> chỉ nạp workspace này. <code>setup.bash</code> nạp thêm các underlay ghi lúc build. Ở đây <code>/opt/ros</code> đã nạp riêng nên dùng bản <code>local</code>.</li>
+<li>Domain mặc định 14 để khớp firmware repo A.</li>
+</ul>
+<p><strong>Chỉ cho chạy một bản.</strong> <code>flock</code> khóa một file. Kernel tự nhả khóa khi tiến trình chết, kể cả <code>kill -9</code>, nên không có khóa "kẹt" như khi tự tạo file <code>.pid</code>:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-53-1"><a href="#__codelineno-53-1" id="__codelineno-53-1" name="__codelineno-53-1"></a><span class="nb">exec</span><span class="w"> </span><span class="m">9</span>&gt;<span class="s2">"</span><span class="si">${</span><span class="nv">LOCK_FILE</span><span class="k">:-</span><span class="p">/tmp/run_robot.lock</span><span class="si">}</span><span class="s2">"</span>
+</span><span id="__span-53-2"><a href="#__codelineno-53-2" id="__codelineno-53-2" name="__codelineno-53-2"></a><span class="k">if</span><span class="w"> </span>!<span class="w"> </span>flock<span class="w"> </span>-n<span class="w"> </span><span class="m">9</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+</span><span id="__span-53-3"><a href="#__codelineno-53-3" id="__codelineno-53-3" name="__codelineno-53-3"></a><span class="w">  </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"run_robot is already running: stop it first"</span><span class="w"> </span>&gt;<span class="p">&amp;</span><span class="m">2</span>
+</span><span id="__span-53-4"><a href="#__codelineno-53-4" id="__codelineno-53-4" name="__codelineno-53-4"></a><span class="w">  </span><span class="nb">exit</span><span class="w"> </span><span class="m">1</span>
+</span><span id="__span-53-5"><a href="#__codelineno-53-5" id="__codelineno-53-5" name="__codelineno-53-5"></a><span class="k">fi</span>
+</span></code></pre></div>
+<p><code>exec 9&gt;file</code> mở file với số mô tả 9. <code>flock -n 9</code>: thử khóa, không đợi. Repo C khóa camera bằng đúng cách này: <code>_references/esp32-eye-in-hand-arm-ros2-humble/scripts/camera.sh:9</code>.</p>
+<p><strong>Khởi động và đợi:</strong></p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-54-1"><a href="#__codelineno-54-1" id="__codelineno-54-1" name="__codelineno-54-1"></a>mkdir<span class="w"> </span>-p<span class="w"> </span><span class="s2">"</span><span class="nv">$LOG_DIR</span><span class="s2">"</span>
+</span><span id="__span-54-2"><a href="#__codelineno-54-2" id="__codelineno-54-2" name="__codelineno-54-2"></a><span class="k">for</span><span class="w"> </span>i<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="p">!COMMANDS[@]</span><span class="si">}</span><span class="s2">"</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+</span><span id="__span-54-3"><a href="#__codelineno-54-3" id="__codelineno-54-3" name="__codelineno-54-3"></a><span class="w">  </span><span class="c1"># setsid: each command gets its own process group, so one kill reaches its children too</span>
+</span><span id="__span-54-4"><a href="#__codelineno-54-4" id="__codelineno-54-4" name="__codelineno-54-4"></a><span class="w">  </span>setsid<span class="w"> </span>env<span class="w"> </span>--default-signal<span class="o">=</span>INT,QUIT<span class="w"> </span>bash<span class="w"> </span>-c<span class="w"> </span><span class="s2">"exec </span><span class="si">${</span><span class="nv">COMMANDS</span><span class="p">[</span><span class="nv">$i</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span>&gt;<span class="s2">"</span><span class="nv">$LOG_DIR</span><span class="s2">/</span><span class="nv">$i</span><span class="s2">.log"</span><span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="m">9</span>&gt;<span class="p">&amp;</span>-<span class="w"> </span><span class="p">&amp;</span>
+</span><span id="__span-54-5"><a href="#__codelineno-54-5" id="__codelineno-54-5" name="__codelineno-54-5"></a><span class="w">  </span><span class="nv">groups</span><span class="o">+=(</span><span class="s2">"</span><span class="nv">$!</span><span class="s2">"</span><span class="o">)</span>
+</span><span id="__span-54-6"><a href="#__codelineno-54-6" id="__codelineno-54-6" name="__codelineno-54-6"></a><span class="w">  </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"started [</span><span class="nv">$!</span><span class="s2">] </span><span class="si">${</span><span class="nv">COMMANDS</span><span class="p">[</span><span class="nv">$i</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
+</span><span id="__span-54-7"><a href="#__codelineno-54-7" id="__codelineno-54-7" name="__codelineno-54-7"></a><span class="k">done</span>
+</span><span id="__span-54-8"><a href="#__codelineno-54-8" id="__codelineno-54-8" name="__codelineno-54-8"></a><span class="nb">echo</span><span class="w"> </span><span class="s2">"logs: </span><span class="nv">$LOG_DIR</span><span class="s2">"</span>
+</span><span id="__span-54-9"><a href="#__codelineno-54-9" id="__codelineno-54-9" name="__codelineno-54-9"></a>
+</span><span id="__span-54-10"><a href="#__codelineno-54-10" id="__codelineno-54-10" name="__codelineno-54-10"></a><span class="nv">status</span><span class="o">=</span><span class="m">0</span>
+</span><span id="__span-54-11"><a href="#__codelineno-54-11" id="__codelineno-54-11" name="__codelineno-54-11"></a><span class="nb">wait</span><span class="w"> </span>-n<span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="nv">status</span><span class="o">=</span><span class="nv">$?</span><span class="w">                                      </span><span class="c1"># returns when the FIRST command ends</span>
+</span><span id="__span-54-12"><a href="#__codelineno-54-12" id="__codelineno-54-12" name="__codelineno-54-12"></a><span class="nb">echo</span><span class="w"> </span><span class="s2">"one command ended with status </span><span class="nv">$status</span><span class="s2">: stopping the others"</span><span class="w"> </span>&gt;<span class="p">&amp;</span><span class="m">2</span>
+</span><span id="__span-54-13"><a href="#__codelineno-54-13" id="__codelineno-54-13" name="__codelineno-54-13"></a><span class="nb">exit</span><span class="w"> </span><span class="s2">"</span><span class="nv">$status</span><span class="s2">"</span>
+</span></code></pre></div>
+<ul>
+<li><code>setsid</code>: mỗi lệnh có nhóm tiến trình riêng, để <code>kill -- -PID</code> tới được cả node con. Đây là lời giải cho bẫy ở <a href="../../bai/tien-trinh/">bài 1.3</a>.</li>
+<li><code>env --default-signal=INT,QUIT</code>: lệnh chạy nền trong script bị đặt <strong>bỏ qua</strong> <code>SIGINT</code>. Dòng này khôi phục lại.</li>
+<li><code>9&gt;&amp;-</code>: đóng file khóa trong tiến trình con, nếu không node con sẽ giữ khóa hộ.</li>
+<li><code>wait -n</code>: trở về ngay khi lệnh <strong>đầu tiên</strong> kết thúc.</li>
+</ul>
+<p><strong>Dọn dẹp, leo thang dần:</strong></p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-55-1"><a href="#__codelineno-55-1" id="__codelineno-55-1" name="__codelineno-55-1"></a><span class="nv">groups</span><span class="o">=()</span>
+</span><span id="__span-55-2"><a href="#__codelineno-55-2" id="__codelineno-55-2" name="__codelineno-55-2"></a>
+</span><span id="__span-55-3"><a href="#__codelineno-55-3" id="__codelineno-55-3" name="__codelineno-55-3"></a>alive<span class="o">()</span><span class="w"> </span><span class="o">{</span><span class="w"> </span><span class="nb">kill</span><span class="w"> </span>-0<span class="w"> </span>--<span class="w"> </span><span class="s2">"-</span><span class="nv">$1</span><span class="s2">"</span><span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="p">;</span><span class="w"> </span><span class="o">}</span><span class="w">                 </span><span class="c1"># is anything left in group $1?</span>
+</span><span id="__span-55-4"><a href="#__codelineno-55-4" id="__codelineno-55-4" name="__codelineno-55-4"></a>
+</span><span id="__span-55-5"><a href="#__codelineno-55-5" id="__codelineno-55-5" name="__codelineno-55-5"></a>stop_all<span class="o">()</span><span class="w"> </span><span class="o">{</span>
+</span><span id="__span-55-6"><a href="#__codelineno-55-6" id="__codelineno-55-6" name="__codelineno-55-6"></a><span class="w">  </span><span class="nb">local</span><span class="w"> </span>signal<span class="w"> </span>group
+</span><span id="__span-55-7"><a href="#__codelineno-55-7" id="__codelineno-55-7" name="__codelineno-55-7"></a><span class="w">  </span><span class="nb">trap</span><span class="w"> </span><span class="s1">''</span><span class="w"> </span>INT<span class="w"> </span>TERM<span class="w">                                        </span><span class="c1"># do not get interrupted while cleaning</span>
+</span><span id="__span-55-8"><a href="#__codelineno-55-8" id="__codelineno-55-8" name="__codelineno-55-8"></a><span class="w">  </span><span class="k">for</span><span class="w"> </span>signal<span class="w"> </span><span class="k">in</span><span class="w"> </span>INT<span class="w"> </span>TERM<span class="w"> </span>KILL<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+</span><span id="__span-55-9"><a href="#__codelineno-55-9" id="__codelineno-55-9" name="__codelineno-55-9"></a><span class="w">    </span><span class="k">for</span><span class="w"> </span>group<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">groups</span><span class="p">[@]</span><span class="si">}</span><span class="s2">"</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+</span><span id="__span-55-10"><a href="#__codelineno-55-10" id="__codelineno-55-10" name="__codelineno-55-10"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span>alive<span class="w"> </span><span class="s2">"</span><span class="nv">$group</span><span class="s2">"</span><span class="p">;</span><span class="w"> </span><span class="k">then</span><span class="w"> </span><span class="nb">kill</span><span class="w"> </span><span class="s2">"-</span><span class="nv">$signal</span><span class="s2">"</span><span class="w"> </span>--<span class="w"> </span><span class="s2">"-</span><span class="nv">$group</span><span class="s2">"</span><span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="w"> </span><span class="o">||</span><span class="w"> </span>true<span class="p">;</span><span class="w"> </span><span class="k">fi</span>
+</span><span id="__span-55-11"><a href="#__codelineno-55-11" id="__codelineno-55-11" name="__codelineno-55-11"></a><span class="w">    </span><span class="k">done</span>
+</span><span id="__span-55-12"><a href="#__codelineno-55-12" id="__codelineno-55-12" name="__codelineno-55-12"></a><span class="w">    </span><span class="k">for</span><span class="w"> </span>_<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="k">$(</span>seq<span class="w"> </span><span class="m">50</span><span class="k">)</span><span class="p">;</span><span class="w"> </span><span class="k">do</span><span class="w">                                </span><span class="c1"># up to 5 s before the next, harder signal</span>
+</span><span id="__span-55-13"><a href="#__codelineno-55-13" id="__codelineno-55-13" name="__codelineno-55-13"></a><span class="w">      </span><span class="nb">local</span><span class="w"> </span><span class="nv">left</span><span class="o">=</span><span class="m">0</span>
+</span><span id="__span-55-14"><a href="#__codelineno-55-14" id="__codelineno-55-14" name="__codelineno-55-14"></a><span class="w">      </span><span class="k">for</span><span class="w"> </span>group<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">groups</span><span class="p">[@]</span><span class="si">}</span><span class="s2">"</span><span class="p">;</span><span class="w"> </span><span class="k">do</span><span class="w"> </span><span class="k">if</span><span class="w"> </span>alive<span class="w"> </span><span class="s2">"</span><span class="nv">$group</span><span class="s2">"</span><span class="p">;</span><span class="w"> </span><span class="k">then</span><span class="w"> </span><span class="nv">left</span><span class="o">=</span><span class="m">1</span><span class="p">;</span><span class="w"> </span><span class="k">fi</span><span class="p">;</span><span class="w"> </span><span class="k">done</span>
+</span><span id="__span-55-15"><a href="#__codelineno-55-15" id="__codelineno-55-15" name="__codelineno-55-15"></a><span class="w">      </span><span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="nv">$left</span><span class="s2">"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="m">0</span><span class="p">;</span><span class="w"> </span><span class="k">fi</span>
+</span><span id="__span-55-16"><a href="#__codelineno-55-16" id="__codelineno-55-16" name="__codelineno-55-16"></a><span class="w">      </span>sleep<span class="w"> </span><span class="m">0</span>.1
+</span><span id="__span-55-17"><a href="#__codelineno-55-17" id="__codelineno-55-17" name="__codelineno-55-17"></a><span class="w">    </span><span class="k">done</span>
+</span><span id="__span-55-18"><a href="#__codelineno-55-18" id="__codelineno-55-18" name="__codelineno-55-18"></a><span class="w">  </span><span class="k">done</span>
+</span><span id="__span-55-19"><a href="#__codelineno-55-19" id="__codelineno-55-19" name="__codelineno-55-19"></a><span class="o">}</span>
+</span><span id="__span-55-20"><a href="#__codelineno-55-20" id="__codelineno-55-20" name="__codelineno-55-20"></a><span class="nb">trap</span><span class="w"> </span>stop_all<span class="w"> </span>EXIT
+</span><span id="__span-55-21"><a href="#__codelineno-55-21" id="__codelineno-55-21" name="__codelineno-55-21"></a><span class="nb">trap</span><span class="w"> </span><span class="s1">'exit 130'</span><span class="w"> </span>INT
+</span><span id="__span-55-22"><a href="#__codelineno-55-22" id="__codelineno-55-22" name="__codelineno-55-22"></a><span class="nb">trap</span><span class="w"> </span><span class="s1">'exit 143'</span><span class="w"> </span>TERM
+</span></code></pre></div>
+<p><code>SIGINT</code> trước để node dừng động cơ, sau 5 s mới <code>SIGTERM</code>, thêm 5 s mới <code>SIGKILL</code>. Thời gian dừng dài nhất với một nhóm cứng đầu là khoảng <span class="arithmatex">\(3\times5=15\)</span> s.</p>
+<h2 id="vi-du-tung-buoc">1.6.4. Ví dụ từng bước</h2>
+<p>Chạy với hai lệnh giả, lệnh thứ hai chết sau 1 giây với mã 3:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-56-1"><a href="#__codelineno-56-1" id="__codelineno-56-1" name="__codelineno-56-1"></a>$ ./run_robot.sh "sleep 300" "bash -c 'sleep 1; exit 3'"
+</span><span id="__span-56-2"><a href="#__codelineno-56-2" id="__codelineno-56-2" name="__codelineno-56-2"></a>started [8043] sleep 300
+</span><span id="__span-56-3"><a href="#__codelineno-56-3" id="__codelineno-56-3" name="__codelineno-56-3"></a>started [8044] bash -c 'sleep 1; exit 3'
+</span><span id="__span-56-4"><a href="#__codelineno-56-4" id="__codelineno-56-4" name="__codelineno-56-4"></a>logs: /home/robot/lab/logs1
+</span><span id="__span-56-5"><a href="#__codelineno-56-5" id="__codelineno-56-5" name="__codelineno-56-5"></a>one command ended with status 3: stopping the others
+</span><span id="__span-56-6"><a href="#__codelineno-56-6" id="__codelineno-56-6" name="__codelineno-56-6"></a>$ echo $?
+</span><span id="__span-56-7"><a href="#__codelineno-56-7" id="__codelineno-56-7" name="__codelineno-56-7"></a>3
+</span><span id="__span-56-8"><a href="#__codelineno-56-8" id="__codelineno-56-8" name="__codelineno-56-8"></a>$ pgrep -c sleep
+</span><span id="__span-56-9"><a href="#__codelineno-56-9" id="__codelineno-56-9" name="__codelineno-56-9"></a>0
+</span></code></pre></div>
+<ol>
+<li><code>wait -n</code> trở về với mã 3 sau 1 giây.</li>
+<li><code>exit 3</code> kích hoạt <code>trap EXIT</code>, tức <code>stop_all</code>.</li>
+<li><code>sleep 300</code> nhận <code>SIGINT</code> và thoát. Không còn tiến trình nào.</li>
+</ol>
+<p>Chạy thật với repo A và ESP32 giả, dừng bằng <code>kill -TERM</code>, là đúng tình huống đã sinh ra node mồ côi ở 1.3.5:</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-57-1"><a href="#__codelineno-57-1" id="__codelineno-57-1" name="__codelineno-57-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">ROS_WS</span><span class="o">=</span>~/esp32-4wd-amr-ros2-humble/ros2_ws
+</span><span id="__span-57-2"><a href="#__codelineno-57-2" id="__codelineno-57-2" name="__codelineno-57-2"></a>docs/scripts/run_robot.sh<span class="w"> </span><span class="p">&amp;</span>
+</span><span id="__span-57-3"><a href="#__codelineno-57-3" id="__codelineno-57-3" name="__codelineno-57-3"></a>sleep<span class="w"> </span><span class="m">6</span>
+</span><span id="__span-57-4"><a href="#__codelineno-57-4" id="__codelineno-57-4" name="__codelineno-57-4"></a><span class="nb">kill</span><span class="w"> </span>-TERM<span class="w"> </span>%1
+</span><span id="__span-57-5"><a href="#__codelineno-57-5" id="__codelineno-57-5" name="__codelineno-57-5"></a><span class="nb">wait</span><span class="w"> </span>%1<span class="p">;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"mã </span><span class="nv">$?</span><span class="s2">"</span>
+</span><span id="__span-57-6"><a href="#__codelineno-57-6" id="__codelineno-57-6" name="__codelineno-57-6"></a>pgrep<span class="w"> </span>-af<span class="w"> </span><span class="s1">'[l]idar_bridge|[r]obot_state_pub|[r]os2 launch'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>wc<span class="w"> </span>-l
+</span></code></pre></div>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-58-1"><a href="#__codelineno-58-1" id="__codelineno-58-1" name="__codelineno-58-1"></a>mã 143
+</span><span id="__span-58-2"><a href="#__codelineno-58-2" id="__codelineno-58-2" name="__codelineno-58-2"></a>0
+</span></code></pre></div>
+<p>Không còn node nào. Trường hợp xấu nhất, một lệnh cố tình bỏ qua cả <code>INT</code> và <code>TERM</code>, đo được 10.2 s rồi bị <code>KILL</code>.</p>
+<p><strong>Kiểm tra script trước khi chạy:</strong> <code>bash -n file.sh</code> chỉ xét cú pháp. <code>shellcheck file.sh</code> tìm lỗi thói quen. <code>bash -x file.sh</code> in từng lệnh khi chạy.</p>
+<h2 id="loi-va-bay-hay-gap">1.6.5. Lỗi và bẫy hay gặp</h2>
+<ul>
+<li><strong><code>set -e</code> không bắt mọi lỗi</strong>: lệnh trong <code>if</code>, hoặc đứng trước <code>&amp;&amp;</code>, <code>||</code>, hỏng thì script vẫn chạy tiếp. <code>local x=$(lệnh)</code> che mã lỗi của <code>lệnh</code>. Tách thành hai dòng.</li>
+<li><strong>Chỉ có <code>set -u</code> như script của repo A</strong> (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/scripts/save_map.sh:2</code>): tác giả phải tự thêm <code>|| { ...; exit 1; }</code> sau từng lệnh. Script cũng không nhận <code>--help</code>: gọi <code>save_map --help</code> thì chữ <code>--help</code> bị coi là tên bản đồ và <code>mkdir</code> báo lỗi rối rắm (đã thử).</li>
+<li><strong>File soạn trên Windows</strong>: báo <code>bad interpreter: /bin/bash^M</code>. Đổi xuống dòng: <code>sed -i 's/\r$//' file.sh</code>.</li>
+<li><strong><code>sleep 5</code> để đợi node khác</strong>: máy chậm hơn là hỏng. Đợi đúng điều kiện: <code>until ros2 topic list | grep -q '^/scan$'; do sleep 0.5; done</code>.</li>
+<li><strong>Ghi mật khẩu vào script</strong> rồi commit. Để trong file nằm ngoài Git và quyền <code>600</code>.</li>
+</ul>
+<h2 id="tu-kiem-tra">1.6.6. Tự kiểm tra</h2>
+<details>
+<summary>1. <code>set -euo pipefail</code>, rồi <code>ros2 topic list | grep /scan</code>, chưa có <code>/scan</code>. Script làm gì?</summary>
+<p><code>grep</code> không tìm thấy nên trả mã 1, <code>pipefail</code> và <code>-e</code> làm script <strong>dừng</strong>. Nếu đó không phải lỗi thì viết <code>if ros2 topic list | grep -q /scan; then ...</code>.</p>
+</details>
+<details>
+<summary>2. Thực hành: viết script nhận một tham số là domain, từ chối nếu thiếu hoặc lớn hơn 232.</summary>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-59-1"><a href="#__codelineno-59-1" id="__codelineno-59-1" name="__codelineno-59-1"></a><span class="ch">#!/usr/bin/env bash</span>
+</span><span id="__span-59-2"><a href="#__codelineno-59-2" id="__codelineno-59-2" name="__codelineno-59-2"></a><span class="nb">set</span><span class="w"> </span>-euo<span class="w"> </span>pipefail
+</span><span id="__span-59-3"><a href="#__codelineno-59-3" id="__codelineno-59-3" name="__codelineno-59-3"></a><span class="nv">domain</span><span class="o">=</span><span class="s2">"</span><span class="si">${</span><span class="nv">1</span><span class="p">:?dung: </span><span class="nv">$0</span><span class="p"> &lt;domain&gt;</span><span class="si">}</span><span class="s2">"</span>
+</span><span id="__span-59-4"><a href="#__codelineno-59-4" id="__codelineno-59-4" name="__codelineno-59-4"></a><span class="k">if</span><span class="w"> </span><span class="o">[</span><span class="w"> </span><span class="s2">"</span><span class="nv">$domain</span><span class="s2">"</span><span class="w"> </span>-gt<span class="w"> </span><span class="m">232</span><span class="w"> </span><span class="o">]</span><span class="p">;</span><span class="w"> </span><span class="k">then</span>
+</span><span id="__span-59-5"><a href="#__codelineno-59-5" id="__codelineno-59-5" name="__codelineno-59-5"></a><span class="w">  </span><span class="nb">echo</span><span class="w"> </span><span class="s2">"domain phai tu 0 den 232"</span><span class="w"> </span>&gt;<span class="p">&amp;</span><span class="m">2</span>
+</span><span id="__span-59-6"><a href="#__codelineno-59-6" id="__codelineno-59-6" name="__codelineno-59-6"></a><span class="w">  </span><span class="nb">exit</span><span class="w"> </span><span class="m">1</span>
+</span><span id="__span-59-7"><a href="#__codelineno-59-7" id="__codelineno-59-7" name="__codelineno-59-7"></a><span class="k">fi</span>
+</span><span id="__span-59-8"><a href="#__codelineno-59-8" id="__codelineno-59-8" name="__codelineno-59-8"></a><span class="nb">export</span><span class="w"> </span><span class="nv">ROS_DOMAIN_ID</span><span class="o">=</span><span class="s2">"</span><span class="nv">$domain</span><span class="s2">"</span>
+</span><span id="__span-59-9"><a href="#__codelineno-59-9" id="__codelineno-59-9" name="__codelineno-59-9"></a><span class="nb">echo</span><span class="w"> </span><span class="s2">"dung domain </span><span class="nv">$ROS_DOMAIN_ID</span><span class="s2">"</span>
+</span></code></pre></div>
+<p>Vì sao là 232: công thức cổng ở <a href="../../bai/rmw-dds/">bài 4.1</a>.</p>
+</details>
+<details>
+<summary>3. Vì sao <code>trap 'kill $(jobs -p)' EXIT</code>, mẫu hay gặp trên mạng, không đủ cho <code>ros2 launch</code>?</summary>
+<p><code>jobs -p</code> chỉ có PID của <code>ros2 launch</code>, và <code>kill</code> mặc định gửi <code>SIGTERM</code>. Theo bảng đo ở 1.3.5, đó đúng là trường hợp để lại node mồ côi. Phải gửi cho cả nhóm.</p>
+</details><hr/>
+

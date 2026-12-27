@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chapter 06: hand-eye calibration AX = XB with synthetic noisy data.
+"""Lesson 21.3: hand-eye calibration AX = XB with synthetic noisy data.
 
 Run from the repo root to print every number used in the chapter (about 25 s):
     python3 docs/scripts/handeye_axxb.py
@@ -222,7 +222,7 @@ NOISE = (math.radians(0.3), 0.001)                              # camera pose no
 
 
 def show_small():
-    print("06.3 two motions by hand: X is a 90 deg turn about z and t = (0.05, 0, 0.03) m")
+    print("21.3 two motions by hand: X is a 90 deg turn about z and t = (0.05, 0, 0.03) m")
     X = make(rot_exp(np.array([0, 0, math.pi / 2])), [0.05, 0.0, 0.03])
     pairs = []
     for name, w, t in (("about x", [math.pi / 2, 0, 0], [0, 0, 0.1]), ("about y", [0, math.pi / 2, 0], [0.1, 0, 0])):
@@ -261,7 +261,7 @@ def table(label, trials=40, **kw):
 
 
 def show_solve():
-    print("06.3 one data set: 12 stations, 0.3 deg and 1 mm of noise per axis")
+    print("21.3 one data set: 12 stations, 0.3 deg and 1 mm of noise per axis")
     rng = np.random.default_rng(3)
     G, C = observe(rng, stations(rng, 12), *NOISE)
     pairs = motion_pairs(G, C)
@@ -273,7 +273,7 @@ def show_solve():
 
 
 def show_noise():
-    print("06.3 median error of 40 trials, tilts up to 0.5 rad unless stated")
+    print("21.3 median error of 40 trials, tilts up to 0.5 rad unless stated")
     for n in (3, 5, 10, 20):
         table(f"{n} stations", n=n, trials=40 if n < 20 else 20)
     for spread in (0.1, 0.25, 0.5, 0.8):
@@ -284,7 +284,7 @@ def show_noise():
 
 
 def show_degenerate():
-    print("06.3 degenerate motions, 10 stations, median of 40 trials")
+    print("21.3 degenerate motions, 10 stations, median of 40 trials")
     _, runs = table("rotations about one camera axis", n=10, axis=(1, 0, 0))
     table("pure translations (0.001 rad)", n=10, spread=0.001)
     G = stations(np.random.default_rng(0), 10, axis=(1, 0, 0))
@@ -300,7 +300,7 @@ def show_degenerate():
 
 
 def show_gain(trials=400):
-    print("06.3 two motions: noise of X / noise of one motion, formula and simulation (noise on B only)")
+    print("21.3 two motions: noise of X / noise of one motion, formula and simulation (noise on B only)")
     sr, st = NOISE
     for theta, phi in ((10, 90), (30, 90), (60, 90), (90, 90), (60, 30), (60, 10)):
         th, ph, rot, pos = math.radians(theta), math.radians(phi), [], []
@@ -316,7 +316,7 @@ def show_gain(trials=400):
         rms = [math.sqrt((np.array(v) ** 2).sum(1).mean()) for v in (rot, pos)]
         print(f"  turn {theta:3d} deg, axes {phi:2d} deg apart: formula {noise_gain(th, ph):5.2f}, "
               f"rotation {rms[0] / sr:5.2f}, translation {rms[1] / st:5.2f}")
-    print("06.3 12 stations, in two of them the arm moved before the picture (5 deg, 10 mm)")
+    print("21.3 12 stations, in two of them the arm moved before the picture (5 deg, 10 mm)")
     raw, clean, found = [], [], 0
     for k in range(40):
         rng = np.random.default_rng(k)
@@ -337,7 +337,7 @@ def _unit(rng):
 
 
 def show_setups():
-    print("06.3 the same solver for both setups")
+    print("21.3 the same solver for both setups")
     rng = np.random.default_rng(5)
     T_bc = make(rot_exp(np.array([2.2, 0.3, -0.4])), [0.6, 0.1, 0.5])         # fixed camera, unknown
     T_gt = make(rot_exp(np.array([0.2, 0.1, 0.4])), [0.02, 0.0, 0.05])        # board held by the gripper

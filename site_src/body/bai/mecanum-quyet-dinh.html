@@ -1,0 +1,387 @@
+<h1>33.8. Phần cứng, firmware và ma trận quyết định</h1>
+<h2 id="hardware">33.8.1. Chuyển đổi phần cứng và firmware từ repo A</h2>
+<p><strong>Mốc</strong>: vượt khóa học. Phần này dùng để lập danh sách việc, chưa làm trên xe thật.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph KEEP["Giữ lại"]
+        K1["LiDAR và amr_lidar_bridge"]
+        K2["micro-ROS, đồng bộ giờ, failsafe"]
+        K3["PID, feedforward, quadrature trong amr_core"]
+        K4["SLAM Toolbox, bản đồ"]
+    end
+    subgraph CHANGE["Thay"]
+        C1["khung, 4 bánh Mecanum, hệ treo"]
+        C2["2 động cơ + encoder nữa, 2 driver"]
+        C3["amr_diff_drive thành mecanum_kinematics"]
+        C4["nav2_params: RPP, AMCL, smoother"]
+    end
+    subgraph ADD["Thêm"]
+        A1["IMU 6 trục ở GPIO 21, 22"]
+        A2["EKF"]
+    end
+    CHANGE --&gt; ADD</code></pre>
+<table>
+<thead>
+<tr>
+<th>Hạng mục</th>
+<th>Repo A</th>
+<th>Mecanum</th>
+<th>Lý do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Động cơ, encoder</td>
+<td>2, hộp số 1:34 (<code>_references/esp32-4wd-amr-ros2-humble/README.md:76</code>)</td>
+<td>4 cùng loại</td>
+<td>Mỗi bánh phải bám tốc độ riêng</td>
+</tr>
+<tr>
+<td>Driver</td>
+<td>1 L298N, 2 kênh</td>
+<td>4 kênh, nên dùng loại MOSFET</td>
+<td>L298N sụt khoảng 2 V: mất 18 % điện áp ở 11.1 V</td>
+</tr>
+<tr>
+<td>Chân GPIO</td>
+<td>4 PWM, 4 encoder, 2 LiDAR</td>
+<td>thêm 4 + 4</td>
+<td>ESP32 DevKit gần cạn chân (36, 39 bị loại vì lỗi phần cứng, <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/README.md:62</code>): cân nhắc ESP32-S3</td>
+</tr>
+<tr>
+<td>Đọc encoder</td>
+<td>ngắt GPIO</td>
+<td>PCNT, 4 bộ đếm</td>
+<td>4 bánh × 1273 cạnh/s; ngắt vẫn chịu được (<a href="../../bai/tang-banh-rtos/#rtos">mục 32.4.2</a>) nhưng PCNT lọc nhiễu</td>
+</tr>
+<tr>
+<td>Khung</td>
+<td>cứng, 3 điểm chạm</td>
+<td>trục trước <strong>lắc</strong> hoặc bánh có lò xo</td>
+<td>gờ 0.6 mm đủ nhấc bánh khung cứng (33.4.2)</td>
+</tr>
+<tr>
+<td>Trọng tâm</td>
+<td>dồn về trục bánh</td>
+<td><strong>giữa</strong> bốn bánh, lệch dọc dưới 5 mm</td>
+<td>0.86°/m cho mỗi 10 mm</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Dòng động cơ khi dạt ngang có lớn không?</strong> Tính trên cùng khung, <span class="arithmatex">\(\mu_r=0.06\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Mô-men mỗi bánh</th>
+<th>Công suất cơ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Mecanum đi thẳng 0.3 m/s</td>
+<td>gần 0</td>
+<td>0.16 W</td>
+</tr>
+<tr>
+<td>Mecanum dạt ngang 0.3 m/s</td>
+<td>0.036 N·m</td>
+<td><strong>0.87 W</strong></td>
+</tr>
+<tr>
+<td>Mecanum quay 1 rad/s</td>
+<td>0.018 N·m</td>
+<td>0.29 W</td>
+</tr>
+<tr>
+<td><strong>4WD skid-steer quay 1 rad/s</strong></td>
+<td><strong>0.172 N·m</strong></td>
+<td><strong>2.77 W</strong></td>
+</tr>
+<tr>
+<td>Mức bánh bắt đầu trượt (cần khi tăng tốc gắt)</td>
+<td>0.182 N·m</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Dạt ngang tốn gấp 5 lần đi thẳng, nhưng vẫn bằng một phần năm mô-men mà skid-steer cần để quay. Câu "Mecanum cần động cơ khỏe hơn" đúng so với xe vi sai, <strong>sai</strong> so với 4WD. Trên thảm, <span class="arithmatex">\(\mu_r\)</span> có thể lớn gấp vài lần: phải đo dòng thật.</p>
+<p><strong>Firmware tự viết hay <code>ros2_control</code>?</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>micro-ROS như repo A</th>
+<th><code>mecanum_drive_controller</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Động học chạy ở</td>
+<td>ESP32</td>
+<td>máy chủ</td>
+</tr>
+<tr>
+<td>Lệnh qua mạng</td>
+<td>1 twist</td>
+<td>4 tốc độ bánh, 50 Hz trở lên</td>
+</tr>
+<tr>
+<td>Mất Wi-Fi</td>
+<td>failsafe 500 ms tại chỗ (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:37</code>)</td>
+<td>phải tự thêm ở ESP32</td>
+</tr>
+<tr>
+<td>Giới hạn bánh</td>
+<td>co đều trong firmware</td>
+<td>không thấy tham số nào: phải co <strong>trước</strong> controller</td>
+</tr>
+<tr>
+<td>Odometry</td>
+<td>tự viết, thêm <span class="arithmatex">\(\eta\)</span> và covariance</td>
+<td>có sẵn, dạng <span class="arithmatex">\(J^+\)</span></td>
+</tr>
+<tr>
+<td>Hợp với</td>
+<td>Wi-Fi, như repo A</td>
+<td>USB, CAN, EtherCAT</td>
+</tr>
+</tbody>
+</table>
+<p>Khuyến nghị: <strong>giữ micro-ROS</strong>, vì repo A chạy qua Wi-Fi. Nếu sau này nối dây thì dùng controller có sẵn:</p>
+<div class="language-yaml highlight"><span class="filename">config/mecanum_controllers.yaml</span>
+<pre><span></span><code><span id="__span-10-1"><a href="#__codelineno-10-1" id="__codelineno-10-1" name="__codelineno-10-1"></a><span class="c1"># [Đề xuất mới - chưa có trong repo gốc] tên tham số theo nhánh humble của ros2_controllers, chưa chạy</span>
+</span><span id="__span-10-2"><a href="#__codelineno-10-2" id="__codelineno-10-2" name="__codelineno-10-2"></a><span class="nt">controller_manager</span><span class="p">:</span>
+</span><span id="__span-10-3"><a href="#__codelineno-10-3" id="__codelineno-10-3" name="__codelineno-10-3"></a><span class="w">  </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-10-4"><a href="#__codelineno-10-4" id="__codelineno-10-4" name="__codelineno-10-4"></a><span class="w">    </span><span class="nt">update_rate</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">50</span>
+</span><span id="__span-10-5"><a href="#__codelineno-10-5" id="__codelineno-10-5" name="__codelineno-10-5"></a><span class="w">    </span><span class="nt">mecanum_controller</span><span class="p">:</span>
+</span><span id="__span-10-6"><a href="#__codelineno-10-6" id="__codelineno-10-6" name="__codelineno-10-6"></a><span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mecanum_drive_controller/MecanumDriveController</span>
+</span><span id="__span-10-7"><a href="#__codelineno-10-7" id="__codelineno-10-7" name="__codelineno-10-7"></a>
+</span><span id="__span-10-8"><a href="#__codelineno-10-8" id="__codelineno-10-8" name="__codelineno-10-8"></a><span class="nt">mecanum_controller</span><span class="p">:</span>
+</span><span id="__span-10-9"><a href="#__codelineno-10-9" id="__codelineno-10-9" name="__codelineno-10-9"></a><span class="w">  </span><span class="nt">ros__parameters</span><span class="p">:</span>
+</span><span id="__span-10-10"><a href="#__codelineno-10-10" id="__codelineno-10-10" name="__codelineno-10-10"></a><span class="w">    </span><span class="nt">front_left_wheel_command_joint_name</span><span class="p">:</span><span class="w"> </span><span class="s">"front_left_wheel_joint"</span>
+</span><span id="__span-10-11"><a href="#__codelineno-10-11" id="__codelineno-10-11" name="__codelineno-10-11"></a><span class="w">    </span><span class="nt">front_right_wheel_command_joint_name</span><span class="p">:</span><span class="w"> </span><span class="s">"front_right_wheel_joint"</span>
+</span><span id="__span-10-12"><a href="#__codelineno-10-12" id="__codelineno-10-12" name="__codelineno-10-12"></a><span class="w">    </span><span class="nt">rear_left_wheel_command_joint_name</span><span class="p">:</span><span class="w"> </span><span class="s">"rear_left_wheel_joint"</span>
+</span><span id="__span-10-13"><a href="#__codelineno-10-13" id="__codelineno-10-13" name="__codelineno-10-13"></a><span class="w">    </span><span class="nt">rear_right_wheel_command_joint_name</span><span class="p">:</span><span class="w"> </span><span class="s">"rear_right_wheel_joint"</span>
+</span><span id="__span-10-14"><a href="#__codelineno-10-14" id="__codelineno-10-14" name="__codelineno-10-14"></a><span class="w">    </span><span class="nt">kinematics</span><span class="p">:</span>
+</span><span id="__span-10-15"><a href="#__codelineno-10-15" id="__codelineno-10-15" name="__codelineno-10-15"></a><span class="w">      </span><span class="nt">wheels_radius</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.05</span>
+</span><span id="__span-10-16"><a href="#__codelineno-10-16" id="__codelineno-10-16" name="__codelineno-10-16"></a><span class="w">      </span><span class="nt">sum_of_robot_center_projection_on_X_Y_axis</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.2115</span><span class="w">    </span><span class="c1"># l_x + l_y, không nhân đôi</span>
+</span><span id="__span-10-17"><a href="#__codelineno-10-17" id="__codelineno-10-17" name="__codelineno-10-17"></a><span class="w">    </span><span class="nt">reference_timeout</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.5</span>
+</span><span id="__span-10-18"><a href="#__codelineno-10-18" id="__codelineno-10-18" name="__codelineno-10-18"></a><span class="w">    </span><span class="nt">base_frame_id</span><span class="p">:</span><span class="w"> </span><span class="s">"base_footprint"</span>
+</span><span id="__span-10-19"><a href="#__codelineno-10-19" id="__codelineno-10-19" name="__codelineno-10-19"></a><span class="w">    </span><span class="nt">odom_frame_id</span><span class="p">:</span><span class="w"> </span><span class="s">"odom"</span>
+</span><span id="__span-10-20"><a href="#__codelineno-10-20" id="__codelineno-10-20" name="__codelineno-10-20"></a><span class="w">    </span><span class="nt">enable_odom_tf</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span><span class="w">                                    </span><span class="c1"># EKF phát odom -&gt; base_footprint</span>
+</span></code></pre></div>
+<p><strong>Các dòng phải sửa trong firmware:</strong></p>
+<div class="language-diff highlight"><span class="filename">firmware_esp32/include/robot_config.h</span>
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a><span class="gd">-#define WHEEL_RADIUS_M          0.055f</span>
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a><span class="gd">-#define WHEEL_SEPARATION_M      0.223f</span>
+</span><span id="__span-11-3"><a href="#__codelineno-11-3" id="__codelineno-11-3" name="__codelineno-11-3"></a><span class="gi">+#define WHEEL_RADIUS_M          0.050f</span>
+</span><span id="__span-11-4"><a href="#__codelineno-11-4" id="__codelineno-11-4" name="__codelineno-11-4"></a><span class="gi">+#define MECANUM_K_M             0.2115f   // half wheelbase + half track</span>
+</span><span id="__span-11-5"><a href="#__codelineno-11-5" id="__codelineno-11-5" name="__codelineno-11-5"></a><span class="gi">+#define MAX_WHEEL_SPEED_RAD_S   10.0f     // measured with a low battery, not the datasheet</span>
+</span></code></pre></div>
+<ul>
+<li><code>control_task.cpp</code>: mảng 2 bánh thành 4, thay <code>toWheelSpeeds</code> và <code>limitWheelSpeeds</code> bằng <code>mecanumInverse</code>, thay <code>Odometry2D</code> bằng tích phân <span class="arithmatex">\(SE(2)\)</span> có <span class="arithmatex">\(v_y\)</span>.</li>
+<li><code>microros_task.cpp</code>: đọc <code>linear.y</code>, điền <code>twist.linear.y</code> và covariance, <code>joint_states</code> bốn khớp.</li>
+<li>Thứ tự bánh cố định FL, FR, RL, RR ở <strong>mọi</strong> chỗ. Test đầu tiên trên xe: kê cao bốn bánh, gửi <span class="arithmatex">\(v_y=0.1\)</span>, FL và RR phải quay lùi.</li>
+</ul>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao <code>MAX_WHEEL_SPEED_RAD_S 15</code> của repo A (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:22</code>) vô hại với xe vi sai mà nguy hiểm với Mecanum?</summary>
+<p>Động cơ chỉ đạt 10 rad/s. Xe vi sai trong giới hạn <code>/cmd_vel</code> của repo cần tối đa 13.35 rad/s và hiếm khi tới. Mecanum cộng ba thành phần nên vượt 10 thường xuyên. Đặt 15 thì phép co không kích hoạt, động cơ tự bão hòa: đúng là "cắt từng bánh" của 33.4.1.</p>
+</details>
+<h2 id="decision">33.8.2. So sánh định lượng và ma trận quyết định</h2>
+<p>Hai cột <strong>cùng là đề xuất</strong>, trên cùng khung 0.20 × 0.223 m, 3.5 kg. Cột 4WD không phải xe hiện tại của repo A.</p>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>4WD skid-steer</th>
+<th>Mecanum</th>
+<th>Nguồn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đi thẳng 0.3 m/s</td>
+<td>0.15 W</td>
+<td>0.16 W</td>
+<td>mô phỏng</td>
+</tr>
+<tr>
+<td>Quay 1 rad/s</td>
+<td>2.77 W</td>
+<td><strong>0.29 W</strong></td>
+<td>công thức 7.5, mô phỏng</td>
+</tr>
+<tr>
+<td>Dạt 0.5 m</td>
+<td>4.8 s, 9 J (quay, chạy, quay)</td>
+<td><strong>1.7 s, 1.5 J</strong></td>
+<td>tính</td>
+</tr>
+<tr>
+<td>Gia tốc tối đa</td>
+<td><strong>5.89 m/s²</strong></td>
+<td>4.16</td>
+<td>lý thuyết</td>
+</tr>
+<tr>
+<td>Tốc độ tối đa đi thẳng / chéo</td>
+<td>0.50 / không có</td>
+<td>0.50 / 0.35 m/s</td>
+<td>lý thuyết</td>
+</tr>
+<tr>
+<td>Odometry đi thẳng</td>
+<td>tốt sau khi có <span class="arithmatex">\(\chi\)</span></td>
+<td>tốt (tản mát 0.5 mm/m)</td>
+<td>mô phỏng</td>
+</tr>
+<tr>
+<td>Odometry kiểu khó nhất</td>
+<td>quay: sai 44 % nếu không có <span class="arithmatex">\(\chi\)</span></td>
+<td>dạt: 3 % dài, 0.9°/m nếu không có <span class="arithmatex">\(\eta\)</span>, gyro</td>
+<td>mô phỏng</td>
+</tr>
+<tr>
+<td>Hành lang để quay đầu</td>
+<td>0.42 m</td>
+<td>0.42 m, hoặc 0.31 m nếu không quay</td>
+<td>hình học</td>
+</tr>
+<tr>
+<td>Gờ, ron, thảm</td>
+<td><strong>chịu được</strong></td>
+<td>kém: gờ 0.6 mm nhấc bánh khung cứng</td>
+<td>tính</td>
+</tr>
+<tr>
+<td>Tải</td>
+<td><strong>cao</strong>, lốp đặc</td>
+<td>thấp hơn, tải dồn lên con lăn nhỏ</td>
+<td>chưa đo</td>
+</tr>
+<tr>
+<td>Nav2</td>
+<td>plugin mặc định</td>
+<td>4 chỗ phải sửa (33.6)</td>
+<td>đọc code</td>
+</tr>
+<tr>
+<td>MuJoCo</td>
+<td>cần tiếp xúc mềm</td>
+<td>cần con lăn hoặc bánh ảo</td>
+<td>đã chạy</td>
+</tr>
+<tr>
+<td>Mua thêm so với repo A</td>
+<td>2 động cơ, 1 driver, 2 bánh, IMU</td>
+<td>như trên, thêm 4 bánh Mecanum và hệ treo</td>
+<td>đếm</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ma trận quyết định.</strong> Chấm 1 đến 5, nhân trọng số theo công việc. Điểm là đánh giá của tôi từ bảng trên, hãy sửa trọng số theo việc của bạn:</p>
+<table>
+<thead>
+<tr>
+<th>Tiêu chí</th>
+<th>Vi sai (repo A)</th>
+<th>4WD</th>
+<th>Mecanum</th>
+<th>Kho hẹp</th>
+<th>Hành lang tòa nhà</th>
+<th>Đồ án thuật toán</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cơ động</td>
+<td>2</td>
+<td>2</td>
+<td>5</td>
+<td>0.35</td>
+<td>0.10</td>
+<td>0.30</td>
+</tr>
+<tr>
+<td>Odometry</td>
+<td>5</td>
+<td>2</td>
+<td>3</td>
+<td>0.15</td>
+<td>0.25</td>
+<td>0.15</td>
+</tr>
+<tr>
+<td>Chịu nền xấu</td>
+<td>3</td>
+<td>5</td>
+<td>1</td>
+<td>0.10</td>
+<td>0.35</td>
+<td>0.05</td>
+</tr>
+<tr>
+<td>Năng lượng</td>
+<td>5</td>
+<td>2</td>
+<td>4</td>
+<td>0.15</td>
+<td>0.15</td>
+<td>0.05</td>
+</tr>
+<tr>
+<td>Dễ làm</td>
+<td>5</td>
+<td>3</td>
+<td>2</td>
+<td>0.25</td>
+<td>0.15</td>
+<td>0.15</td>
+</tr>
+<tr>
+<td>Nội dung để nghiên cứu</td>
+<td>2</td>
+<td>3</td>
+<td>5</td>
+<td>0</td>
+<td>0</td>
+<td>0.30</td>
+</tr>
+<tr>
+<td><strong>Tổng: vi sai</strong></td>
+<td></td>
+<td></td>
+<td></td>
+<td><strong>3.75</strong></td>
+<td><strong>4.00</strong></td>
+<td>3.10</td>
+</tr>
+<tr>
+<td><strong>Tổng: 4WD</strong></td>
+<td></td>
+<td></td>
+<td></td>
+<td>2.55</td>
+<td>3.20</td>
+<td>2.60</td>
+</tr>
+<tr>
+<td><strong>Tổng: Mecanum</strong></td>
+<td></td>
+<td></td>
+<td></td>
+<td>3.40</td>
+<td>2.50</td>
+<td><strong>4.00</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Mecanum thắng khi mục tiêu là <strong>học và nghiên cứu</strong>. Trong kho hẹp nó chỉ vượt lên nếu dạt ngang là bắt buộc. 4WD skid-steer không thắng cột nào: chỉ chọn khi nền thật sự xấu.</p>
+<p><strong>Thứ tự làm.</strong> (1) MuJoCo cách (c), chạy trọn Nav2. (2) Cách (a), chỉnh EKF và <span class="arithmatex">\(\eta\)</span>. (3) Khung thật có hệ treo, kiểm dấu bốn bánh. (4) Ba lần chạy hiệu chuẩn <span class="arithmatex">\(\eta\)</span>. (5) Bảng sự cố 29.5 trên xe thật.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Trọng số nào phải đổi để Mecanum thắng trong kho hẹp?</summary>
+<p>Tăng "cơ động" từ 0.35 lên 0.50 và giảm "dễ làm" từ 0.25 xuống 0.10: vi sai còn 3.30, Mecanum lên 3.85. Kết quả đảo chiều vì hai con số chủ quan, nên hãy ghi trọng số <strong>trước</strong> khi chấm điểm.</p>
+</details>
+

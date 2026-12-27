@@ -1,0 +1,146 @@
+<h1>24.1. mjModel, mjData và cây động học</h1>
+<h2 id="tai-sao-can">24.1.1. Tại sao cần</h2>
+<p>Trong Gazebo, robot là một đống đối tượng C++ có trạng thái bên trong. MuJoCo chỉ có <strong>hai khối dữ liệu phẳng</strong>: <code>mjModel</code> không đổi khi chạy, <code>mjData</code> chứa mọi thứ thay đổi. Hiểu ranh giới này là hiểu cách chạy 1000 bản mô phỏng song song (một model, 1000 data), cách tua lại thời gian (chép lại vài mảng), và vì sao sửa khối lượng giữa chừng phải cẩn thận.</p>
+<h2 id="hinh-dung">24.1.2. Hình dung</h2>
+<p><code>mjModel</code> là <strong>bản vẽ</strong> ngôi nhà, <code>mjData</code> là <strong>ảnh chụp</strong> căn nhà lúc 14 giờ 05. MJCF là bản phác thảo bằng chữ, trình biên dịch vẽ nó thành bản vẽ kỹ thuật.</p>
+<pre class="mermaid"><code>flowchart LR
+    U["URDF&lt;br/&gt;(xacro)"] --&gt; S
+    X["MJCF&lt;br/&gt;(XML)"] --&gt; S["mjSpec&lt;br/&gt;sửa được bằng code"]
+    S --&gt;|"compile()"| M["mjModel&lt;br/&gt;hằng số: khối lượng,&lt;br/&gt;kích thước, giới hạn"]
+    M --&gt;|"MjData(model)"| D["mjData&lt;br/&gt;qpos, qvel, act, time,&lt;br/&gt;lực, tiếp xúc, cảm biến"]
+    D --&gt;|"mj_step(model, data)"| D
+    C["ctrl"] --&gt; D</code></pre>
+<h2 id="giai-phau">24.1.3. Giải phẫu</h2>
+<table>
+<thead>
+<tr>
+<th>Mảng</th>
+<th>Nằm ở</th>
+<th>Cỡ</th>
+<th>Ý nghĩa, đơn vị</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>qpos</code></td>
+<td>data</td>
+<td><code>nq</code></td>
+<td><span class="arithmatex">\(\mathbf q\)</span>: rad (hinge), m (slide), 7 số cho freejoint</td>
+</tr>
+<tr>
+<td><code>qvel</code>, <code>qacc</code></td>
+<td>data</td>
+<td><code>nv</code></td>
+<td><span class="arithmatex">\(\mathbf v\)</span>, <span class="arithmatex">\(\dot{\mathbf v}\)</span>: rad/s, m/s và rad/s², m/s²</td>
+</tr>
+<tr>
+<td><code>act</code></td>
+<td>data</td>
+<td><code>na</code></td>
+<td>trạng thái bên trong của actuator (ví dụ lực đang tăng dần)</td>
+</tr>
+<tr>
+<td><code>ctrl</code></td>
+<td>data</td>
+<td><code>nu</code></td>
+<td>lệnh điều khiển, đơn vị tùy loại actuator</td>
+</tr>
+<tr>
+<td><code>body_mass</code>, <code>body_inertia</code></td>
+<td>model</td>
+<td><code>nbody</code>, <code>nbody × 3</code></td>
+<td>kg, kg·m² trong frame quán tính chính</td>
+</tr>
+<tr>
+<td><code>xpos</code>, <code>xquat</code></td>
+<td>data</td>
+<td><code>nbody × 3</code>, <code>× 4</code></td>
+<td>pose của body trong frame thế giới, <strong>tính lại</strong> từ <code>qpos</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Vì sao <code>nq</code> khác <code>nv</code>.</strong> Vật bay tự do có 6 bậc tự do, nhưng hướng của nó lưu bằng quaternion đơn vị 4 số. Vậy <code>freejoint</code> góp 7 số vào <code>qpos</code> và 6 số vào <code>qvel</code>. Không thể viết <span class="arithmatex">\(\mathbf q+h\mathbf v\)</span>: hai vector khác cỡ, và cộng thẳng vào quaternion làm nó hết là đơn vị. Bước tích phân đúng của phần quay là nhân quaternion:</p>
+<div class="arithmatex">\[
+\mathbf q_\text{quat}(t+h)=\mathbf q_\text{quat}(t)\otimes\begin{bmatrix}\cos\frac{\lVert\boldsymbol\omega\rVert h}2\\ \frac{\boldsymbol\omega}{\lVert\boldsymbol\omega\rVert}\sin\frac{\lVert\boldsymbol\omega\rVert h}2\end{bmatrix}
+\]</div>
+<p>với <span class="arithmatex">\(\boldsymbol\omega\)</span> (rad/s) là ba số cuối của <code>qvel</code> ở freejoint, viết trong <strong>frame của vật</strong>. Ba số đầu là vận tốc của gốc vật viết trong <strong>frame thế giới</strong>. Hàm làm đúng việc này là <code>mj_integratePos</code>, hàm ngược là <code>mj_differentiatePos</code>.</p>
+<p><strong>Địa chỉ của khớp.</strong> Khớp thứ <span class="arithmatex">\(j\)</span> bắt đầu ở <code>qpos[jnt_qposadr[j]]</code> và <code>qvel[jnt_dofadr[j]]</code>. Hai số này lệch nhau ngay khi có một freejoint đứng trước.</p>
+<p><strong>Cây động học.</strong> Mỗi body có đúng một cha. Body không có khớp là body hàn chặt vào cha. Vòng kín (như xi lanh nâng khay của repo B) không biểu diễn được bằng cây, phải cắt ở một chỗ rồi nối lại bằng ràng buộc, xem <a href="../../bai/tendon-equality/">bài 24.7</a>.</p>
+<p><strong>Đơn vị.</strong> MuJoCo không có đơn vị, nhưng mọi giá trị mặc định (trọng lực 9.81, khối lượng riêng 1000) giả định SI: m, kg, s, N, rad. Ngoại lệ duy nhất là góc <strong>trong file MJCF</strong>, mặc định là độ.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_urdf2mjcf.py</span>
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">spaces</span><span class="p">():</span>
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a><span class="w">    </span><span class="sd">"""A free body spinning about its own x axis: qpos has 7 numbers, qvel has 6."""</span>
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjModel</span><span class="o">.</span><span class="n">from_xml_string</span><span class="p">(</span>
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>        <span class="s1">'&lt;mujoco&gt;&lt;option gravity="0 0 0"/&gt;&lt;worldbody&gt;&lt;body&gt;&lt;freejoint/&gt;&lt;geom size="0.1"/&gt;&lt;/body&gt;&lt;/worldbody&gt;&lt;/mujoco&gt;'</span><span class="p">)</span>
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>    <span class="n">naive</span><span class="p">,</span> <span class="n">right</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>    <span class="n">v</span><span class="p">,</span> <span class="n">h</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]),</span> <span class="mf">0.5</span>
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>    <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_integratePos</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">right</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">h</span><span class="p">)</span>                   <span class="c1"># quaternion exponential, |q| = 1</span>
+</span><span id="__span-1-8"><a href="#__codelineno-1-8" id="__codelineno-1-8" name="__codelineno-1-8"></a>    <span class="n">naive</span><span class="p">[</span><span class="mi">4</span><span class="p">:</span><span class="mi">7</span><span class="p">]</span> <span class="o">+=</span> <span class="n">h</span> <span class="o">*</span> <span class="n">v</span><span class="p">[</span><span class="mi">3</span><span class="p">:]</span>                                  <span class="c1"># what adding vectors would do</span>
+</span><span id="__span-1-9"><a href="#__codelineno-1-9" id="__codelineno-1-9" name="__codelineno-1-9"></a>    <span class="k">return</span> <span class="n">m</span><span class="o">.</span><span class="n">nq</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">nv</span><span class="p">,</span> <span class="n">right</span><span class="p">,</span> <span class="n">naive</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">24.1.4. Ví dụ số</h2>
+<p><strong>a) Cộng thẳng vào quaternion.</strong> Vật quay quanh trục <span class="arithmatex">\(x\)</span> của nó, <span class="arithmatex">\(\omega=2\)</span> rad/s, bước <span class="arithmatex">\(h=0.5\)</span> s, tức quay 1 rad:</p>
+<ol>
+<li><code>mj_integratePos</code>: <span class="arithmatex">\((\cos0.5,\ \sin0.5,\ 0,\ 0)=(0.8776,\ 0.4794,\ 0,\ 0)\)</span>, độ dài 1.</li>
+<li>Cộng như vector: <span class="arithmatex">\((1,\ 0+0.5\cdot2,\ 0,\ 0)=(1,1,0,0)\)</span>, độ dài <span class="arithmatex">\(\sqrt2\)</span>. Chuẩn hóa lại thì thành góc quay 90° thay vì 57.3°.</li>
+</ol>
+<p><strong>b) Kích thước trạng thái của AGV repo B</strong> (<code>_references/sorting-robot-sim/models/robot/robot.xml:12,54,59,66,81,89</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Khớp</th>
+<th>Loại</th>
+<th>Số trong <code>qpos</code></th>
+<th><code>jnt_qposadr</code></th>
+<th><code>jnt_dofadr</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>root</code></td>
+<td>free</td>
+<td>7</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td><code>wheel_l</code>, <code>wheel_r</code></td>
+<td>hinge</td>
+<td>1 + 1</td>
+<td>7, 8</td>
+<td>6, 7</td>
+</tr>
+<tr>
+<td><code>tilt</code>, <code>cyl_base</code></td>
+<td>hinge</td>
+<td>1 + 1</td>
+<td>9, 10</td>
+<td>8, 9</td>
+</tr>
+<tr>
+<td><code>cyl</code></td>
+<td>slide</td>
+<td>1</td>
+<td>11</td>
+<td>10</td>
+</tr>
+</tbody>
+</table>
+<p>Tổng: <code>nq = 12</code>, <code>nv = 11</code>, <code>na = 1</code> (áp suất trong xi lanh), khối lượng 35.55 kg. Đọc góc bánh trái bằng <code>qpos[6]</code> sẽ ra thành phần <span class="arithmatex">\(z\)</span> của quaternion thân xe.</p>
+<h2 id="bay-hay-gap">24.1.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Đọc <code>xpos</code> sau khi ghi <code>qpos</code></strong>: <code>xpos</code> vẫn là giá trị cũ. Phải gọi <code>mj_forward</code> (hoặc <code>mj_kinematics</code>) trước.</li>
+<li><strong><code>data.xpos[i]</code> là view, không phải bản sao.</strong> Lưu lịch sử thì phải <code>.copy()</code>, nếu không mọi phần tử đều bằng giá trị cuối cùng.</li>
+<li><strong>Quaternion là <code>w x y z</code></strong>, còn <code>geometry_msgs</code> là <code>x y z w</code>. Repo B đổi thứ tự đúng chỗ ở <code>_references/sorting-robot-sim/ros2_ws/src/sorting_bridge/sorting_bridge/sim_bridge.py:150</code>.</li>
+<li><strong>Sửa <code>model.body_mass</code> lúc chạy</strong> không cập nhật các hằng số suy ra từ nó (<code>dof_M0</code>, <code>body_subtreemass</code>…). Phải gọi <code>mj_setConst(model, data)</code>, xem <a href="../../bai/domain-randomization/">bài 27.5</a>.</li>
+</ul>
+<h2 id="tu-kiem-tra">24.1.6. Tự kiểm tra</h2>
+<details>
+<summary>Hai luồng cùng gọi <code>mj_step</code> với một <code>model</code> chung và hai <code>data</code> riêng. Có an toàn không?</summary>
+<p>Có, vì <code>mj_step</code> chỉ đọc <code>model</code>. Đây là cách chạy song song chuẩn. Nó hết an toàn khi một luồng sửa <code>model</code> (ví dụ đổi khối lượng để randomize): lúc đó mỗi luồng cần bản <code>model</code> riêng.</p>
+</details>
+<details>
+<summary>Muốn lưu lại một thời điểm để tua về, cần lưu những gì?</summary>
+<p><code>time</code>, <code>qpos</code>, <code>qvel</code>, <code>act</code>, thêm <code>history</code> nếu có bộ đệm trễ, và <code>qacc_warmstart</code> nếu cần tái lập <strong>đúng từng bit</strong>. Phần còn lại tính lại được. <code>mj_getState</code> với cờ <code>mjSTATE_INTEGRATION</code> gom đủ các mảng đó.</p>
+</details>
+

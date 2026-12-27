@@ -1,0 +1,339 @@
+<h1>32.1. Hai mốc so sánh, trượt ngang và tâm quay tức thời</h1>
+<h2 id="baseline">32.1.1. Hai mốc: cấu hình chuẩn kiểu khóa học (baseline) và phần vượt ra ngoài</h2>
+<p><strong>Tại sao cần.</strong> Không tách hai phần thì không biết mình đang học cách <strong>dùng</strong> Nav2 hay cách <strong>sửa</strong> nó. Khóa <a href="https://www.udemy.com/course/ros2-nav2-stack/">ROS 2 Nav2 (Navigation 2 Stack)</a> của Edouard Renard dạy phần thứ nhất: cài đặt, lập bản đồ bằng SLAM, dẫn đường trên bản đồ đó, chạy trong Gazebo. Đây là bước phải làm trước.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph K["Mốc baseline: chạy được Nav2"]
+        A["odometry vi sai&lt;br/&gt;L hình học"] --&gt; B["SLAM Toolbox"] --&gt; C["AMCL"] --&gt; D["Nav2&lt;br/&gt;tham số mặc định"]
+    end
+    subgraph V["Vượt ra ngoài: sửa thuật toán"]
+        E["mô hình trượt ICR"] --&gt; F["EKF thích nghi"] --&gt; G["MPPI, NMPC&lt;br/&gt;có ràng buộc bánh"]
+        H["điều khiển bánh&lt;br/&gt;pin, đồng bộ, thời gian thực"] --&gt; E
+    end
+    K --&gt;|"đo trước, sửa sau"| V</code></pre>
+<table>
+<thead>
+<tr>
+<th>Hạng mục</th>
+<th>Baseline (mặc định <code>nav2_bringup</code>, nhánh <code>humble</code>)</th>
+<th>Repo A đang đặt</th>
+<th>Chương này thêm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Odometry</td>
+<td>vi sai, tin encoder</td>
+<td>vi sai, cung tròn chính xác (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_diff_drive.cpp:49-65</code>)</td>
+<td>ICR ba tham số, trượt ngang</td>
+</tr>
+<tr>
+<td>Hợp nhất</td>
+<td>không có, hoặc <code>robot_localization</code> tham số cố định</td>
+<td>không có IMU</td>
+<td>EKF dùng IMU để dự đoán, cổng và mức trượt</td>
+</tr>
+<tr>
+<td>AMCL</td>
+<td><code>DifferentialMotionModel</code></td>
+<td>như mặc định (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:29</code>)</td>
+<td>giữ nguyên</td>
+</tr>
+<tr>
+<td>Costmap</td>
+<td>inflation 0.55 m, hệ số 3.0</td>
+<td>0.13 m, hệ số 10 (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:198-199</code>)</td>
+<td>vật cản có vận tốc</td>
+</tr>
+<tr>
+<td>Controller</td>
+<td>DWB, 0.26 m/s</td>
+<td>Regulated Pure Pursuit, 0.20 m/s (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:139-140</code>)</td>
+<td>MPPI, NMPC trên tốc độ bánh</td>
+</tr>
+<tr>
+<td>Bánh xe</td>
+<td>ngoài phạm vi</td>
+<td>PID + feedforward tĩnh (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:189-191</code>)</td>
+<td>gia tốc, pin, ghép chéo</td>
+</tr>
+</tbody>
+</table>
+<p>Cột đầu lấy từ file <code>nav2_params.yaml</code> của nhánh <code>humble</code>, không phải từ nội dung bài giảng: danh sách bài của khóa học chưa truy cập được nên sách chỉ nhắc tới <strong>chủ đề</strong>.</p>
+<p><strong>Cần nhớ lại trước khi đọc tiếp:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Ở đâu</th>
+<th>Nội dung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../bai/moi-loai-de/">Bài 7.5</a></td>
+<td>Mô hình skid-steer, chứng minh <span class="arithmatex">\(\chi=1+(\frac{\mu_y}{\mu_x}\frac BL)^2\)</span>, mô-men khi quay tại chỗ</td>
+</tr>
+<tr>
+<td><a href="../../bai/robot-localization/">Bài 13.5</a></td>
+<td>Euler, RK2, RK4 và sai số từng loại</td>
+</tr>
+<tr>
+<td><a href="../../bai/kalman/">Bài 13.3</a>, <a href="../../bai/ekf/">bài 13.4</a></td>
+<td>Kalman, EKF, NIS và cổng <span class="arithmatex">\(\chi^2\)</span></td>
+</tr>
+<tr>
+<td><a href="../../bai/feedforward-windup/#windup">Bài 8.5</a>, <a href="../../bai/lqr-mpc/">bài 22.3</a></td>
+<td>Anti-windup, lọc đạo hàm, back-calculation</td>
+</tr>
+<tr>
+<td><a href="../../bai/bam-duong/">Bài 16.5</a></td>
+<td>RPP, DWB, TEB, dẫn xuất MPPI</td>
+</tr>
+<tr>
+<td><a href="../../bai/banh-xe-mujoco/#wheels">Mục 25.7.1</a></td>
+<td>Mô phỏng 4 bánh, <span class="arithmatex">\(\chi\)</span> theo độ mềm lốp</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Khi so sánh một nâng cấp với "baseline", vì sao phải ghi rõ baseline dùng <span class="arithmatex">\(L\)</span> hình học hay <span class="arithmatex">\(L\)</span> đã hiệu chuẩn?</summary>
+<p>Vì với xe trượt, chỉ riêng việc thay <span class="arithmatex">\(L\)</span> bằng <span class="arithmatex">\(\chi L\)</span> đã giảm sai số từ 2764 xuống 62 mm (bảng 32.7.1). Giấu việc này đi thì mọi thuật toán phức tạp phía sau đều có vẻ thần kỳ, trong khi phần lớn lợi ích đến từ một hằng số đo trong 10 giây.</p>
+</details>
+<h2 id="icr">32.1.2. Trượt ngang và tâm quay tức thời: ba tham số thay cho một</h2>
+<p><strong>Mốc</strong>: vượt khóa học.</p>
+<p><strong>Tại sao cần.</strong> Xe 4 bánh cố định không thể quay mà không trượt. Encoder đo mặt lốp, không đo thân xe. Dùng công thức vi sai với <span class="arithmatex">\(L\)</span> hình học, xe báo quay 90° trong khi thật chỉ quay 62°.</p>
+<p><strong>Hình dung.</strong> Mỗi dải bánh trái, phải là một bánh ảo <strong>không trượt</strong>, nằm <strong>ra ngoài</strong> bánh thật. Xe quay quanh một điểm, và ba con số nói bánh ảo và điểm đó ở đâu.</p>
+<pre class="mermaid"><code>flowchart LR
+    U["tốc độ mặt lốp&lt;br/&gt;u trái, u phải (m/s)"] --&gt; M["ma trận ICR&lt;br/&gt;y trái, y phải, x"]
+    M --&gt; T["vận tốc thân xe&lt;br/&gt;tiến, ngang, quay"]
+    P["pose từ mocap&lt;br/&gt;hoặc SLAM"] --&gt; F["bình phương tối thiểu"]
+    U --&gt; F --&gt; M</code></pre>
+<h3 id="mo-hinh-va-dan-xuat">32.1.2.1. Mô hình và dẫn xuất</h3>
+<p>Hệ <code>base_link</code> theo REP-103: <span class="arithmatex">\(x\)</span> tiến, <span class="arithmatex">\(y\)</span> trái, gốc ở tâm bốn bánh. <span class="arithmatex">\((v_x,v_y,\omega)\)</span> (m/s, m/s, rad/s) là vận tốc thân. <span class="arithmatex">\(u_l=r\omega_l\)</span>, <span class="arithmatex">\(u_r=r\omega_r\)</span> (m/s) là tốc độ mặt lốp mỗi bên. Điểm <span class="arithmatex">\((x,y)\)</span> gắn với thân có vận tốc <span class="arithmatex">\((v_x-\omega y,\ v_y+\omega x)\)</span>.</p>
+<ul>
+<li><strong>ICR của thân</strong> là điểm đứng yên: <span class="arithmatex">\(y_0=v_x/\omega\)</span>, <span class="arithmatex">\(x_{\text{ICR}}=-v_y/\omega\)</span>.</li>
+<li><strong>ICR của dải trái</strong> là điểm của thân có vận tốc đúng bằng mặt lốp trái: <span class="arithmatex">\(v_x-\omega y_l=u_l\)</span>. Tương tự <span class="arithmatex">\(v_x-\omega y_r=u_r\)</span>.</li>
+</ul>
+<p>Ba phương trình tuyến tính, ba ẩn <span class="arithmatex">\((v_x,v_y,\omega)\)</span>. Trừ hai phương trình cho <span class="arithmatex">\(\omega=\frac{u_r-u_l}{y_l-y_r}\)</span>, thế lại:</p>
+<div class="arithmatex">\[
+\boxed{\
+\begin{bmatrix}v_x\\v_y\\\omega\end{bmatrix}
+=\frac{1}{y_l-y_r}\begin{bmatrix}-y_r&amp;y_l\\x_{\text{ICR}}&amp;-x_{\text{ICR}}\\-1&amp;1\end{bmatrix}
+\begin{bmatrix}u_l\\u_r\end{bmatrix}\ }
+\]</div>
+<p>Bề rộng hiệu dụng là <span class="arithmatex">\(\alpha_w=y_l-y_r=\chi L\)</span> (m). Xe vi sai không trượt là trường hợp <span class="arithmatex">\(y_l=-y_r=L/2\)</span>, <span class="arithmatex">\(x_{\text{ICR}}=0\)</span>.</p>
+<p><strong>Định lý: ba tham số là hằng số.</strong> Với ma sát Coulomb và chuyển động đều (bỏ lực quán tính), <span class="arithmatex">\((y_l,y_r,x_{\text{ICR}})\)</span> chỉ phụ thuộc hình học và phân bố tải, <strong>không</strong> phụ thuộc <span class="arithmatex">\(v\)</span> và <span class="arithmatex">\(\omega\)</span>.</p>
+<p><em>Chứng minh.</em> Vận tốc trượt của bánh <span class="arithmatex">\(i\)</span> ở <span class="arithmatex">\((x_i,y_i)\)</span> thuộc dải <span class="arithmatex">\(s(i)\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf s_i=\begin{bmatrix}v_x-\omega y_i-u_{s(i)}\\v_y+\omega x_i\end{bmatrix}
+=\omega\begin{bmatrix}y_{s(i)}-y_i\\x_i-x_{\text{ICR}}\end{bmatrix}
+\]</div>
+<p>Lực ma sát <span class="arithmatex">\(\mathbf F_i=-\mu N_i\,\mathbf s_i/|\mathbf s_i|\)</span> chỉ dùng <strong>hướng</strong> của <span class="arithmatex">\(\mathbf s_i\)</span>, nên <span class="arithmatex">\(|\omega|\)</span> triệt tiêu. Đổi dấu <span class="arithmatex">\(\omega\)</span> thì mọi lực đổi dấu. Ba phương trình cân bằng <span class="arithmatex">\(\sum F_x=0\)</span>, <span class="arithmatex">\(\sum F_y=0\)</span>, <span class="arithmatex">\(\sum M_z=0\)</span> vì vậy chỉ chứa ba ẩn <span class="arithmatex">\((y_l,y_r,x_{\text{ICR}})\)</span>. ∎</p>
+<p>Thử bằng số với bốn cặp <span class="arithmatex">\((v,\omega)\)</span> rất khác nhau, tối ưu lồi cho đúng một nghiệm <span class="arithmatex">\((160.6,\,-160.6,\,30.4)\)</span> mm.</p>
+<p><strong>Khi nào hằng số thôi là hằng số.</strong> Quay khi đang chạy cần lực hướng tâm <span class="arithmatex">\(m v\omega\)</span>. Tỉ số với lực bám là <span class="arithmatex">\(\frac{v\omega}{\mu g}\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(v\)</span>, <span class="arithmatex">\(\omega\)</span></th>
+<th><span class="arithmatex">\(v\omega/(\mu g)\)</span></th>
+<th><span class="arithmatex">\(y_l\)</span>, <span class="arithmatex">\(y_r\)</span> (mm)</th>
+<th><span class="arithmatex">\(x_{\text{ICR}}\)</span> (mm)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0, 1.0</td>
+<td>0 %</td>
+<td>161.7, −162.5</td>
+<td>27.5</td>
+</tr>
+<tr>
+<td>0.3, 1.0</td>
+<td>5.1 %</td>
+<td>155.1, −156.6</td>
+<td>40.8</td>
+</tr>
+<tr>
+<td>0.4, 2.0</td>
+<td>13.6 %</td>
+<td>128.5, −139.8</td>
+<td>66.9</td>
+</tr>
+</tbody>
+</table>
+<p>Nên nhận diện <strong>ở đúng dải vận tốc sẽ dùng</strong>, và giữ <span class="arithmatex">\(v\omega\)</span> dưới khoảng 5 % của <span class="arithmatex">\(\mu g\)</span>, tức 0.3 m/s².</p>
+<p><strong>Tải lệch kéo tâm quay về phía nặng.</strong> Dịch trọng tâm ra trước một đoạn nhỏ:</p>
+<table>
+<thead>
+<tr>
+<th>Trọng tâm lệch</th>
+<th>0</th>
+<th>5 mm</th>
+<th>10 mm</th>
+<th>20 mm</th>
+<th>30 mm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(x_{\text{ICR}}\)</span></td>
+<td>0</td>
+<td>14.8</td>
+<td>30.4</td>
+<td>69.7</td>
+<td>80.0 mm</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\chi\)</span></td>
+<td>1.515</td>
+<td>1.497</td>
+<td>1.440</td>
+<td>1.124</td>
+<td>1.000</td>
+</tr>
+</tbody>
+</table>
+<p>Cột đầu trùng công thức <span class="arithmatex">\(1+(0.16/0.223)^2=1.515\)</span>. Cột cuối là giới hạn: hai bánh trước đủ nặng để ghim xe, xe quay quanh cầu trước như xe hai bánh. <strong>Đặt viên pin lệch 2 cm thay đổi odometry nhiều hơn mọi thuật toán.</strong></p>
+<h3 id="nhan-dien-bang-binh-phuong-toi-thieu">32.1.2.2. Nhận diện bằng bình phương tối thiểu</h3>
+<p><strong>Bài toán.</strong> Cho encoder và một nguồn pose độc lập (mocap, hoặc SLAM chạy offline), tìm <span class="arithmatex">\(\mathbf p=(y_l,y_r,x_{\text{ICR}})\)</span>.</p>
+<p><em>Cách một: tuyến tính theo vận tốc.</em> Từ <span class="arithmatex">\(\omega y_l=v_x-u_l\)</span>:</p>
+<div class="arithmatex">\[
+\hat y_l=\frac{\sum_k\omega_k(v_{x,k}-u_{l,k})}{\sum_k\omega_k^2},\qquad
+\hat x_{\text{ICR}}=-\frac{\sum_k\omega_kv_{y,k}}{\sum_k\omega_k^2}
+\]</div>
+<p>Gọn, nhưng <span class="arithmatex">\(v_x,v_y,\omega\)</span> phải lấy bằng cách <strong>vi phân</strong> pose: nhiễu 3 mm mỗi 20 ms thành 210 mm/s.</p>
+<p><em>Cách hai: tích phân mô hình, so pose.</em> Chia dữ liệu thành cửa sổ <span class="arithmatex">\(T=1\)</span> s. Với cửa sổ <span class="arithmatex">\(j\)</span>, tích phân mô hình từ <span class="arithmatex">\(\mathbf 0\)</span> được <span class="arithmatex">\(\hat{\mathbf d}_j(\mathbf p)\)</span>, so với dịch chuyển tương đối đo được <span class="arithmatex">\(\mathbf d_j\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf p^\star=\arg\min_{\mathbf p}\sum_j\bigl\|\Sigma^{-1/2}\bigl(\mathbf d_j-\hat{\mathbf d}_j(\mathbf p)\bigr)\bigr\|^2,\qquad
+\Delta\mathbf p=(J^\top J)^{-1}J^\top\mathbf r,\qquad
+\operatorname{Cov}(\mathbf p^\star)\approx(J^\top J)^{-1}
+\]</div>
+<p><span class="arithmatex">\(\mathbf r\)</span> là vector sai lệch đã chia cho độ lệch chuẩn, <span class="arithmatex">\(J\)</span> là đạo hàm của dự đoán theo <span class="arithmatex">\(\mathbf p\)</span>. Không vi phân tín hiệu nào.</p>
+<p><em>Chỉ có gyro thì sao?</em> Gyro cho <span class="arithmatex">\(\omega\)</span>, nên chỉ quan sát được <strong>hiệu</strong> <span class="arithmatex">\(y_l-y_r\)</span>: cộng cùng một số vào <span class="arithmatex">\(y_l\)</span> và <span class="arithmatex">\(y_r\)</span> không đổi <span class="arithmatex">\(\omega\)</span>. Muốn tách riêng hai số và <span class="arithmatex">\(x_{\text{ICR}}\)</span> thì bắt buộc có nguồn vị trí.</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>fit_icr(tread, poses):
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>    chia pose thành cửa sổ 1 s, lấy dịch chuyển tương đối trong hệ đầu cửa sổ
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    p = (L/2, -L/2, 0)                          # bắt đầu từ "không trượt"
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>    lặp 8 lần:
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>        d = tích phân icr_matrix(p) @ tread trên mọi cửa sổ, song song
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>        r = (đo - d) / sigma
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>        J = sai phân trung tâm của d theo 3 tham số
+</span><span id="__span-1-8"><a href="#__codelineno-1-8" id="__codelineno-1-8" name="__codelineno-1-8"></a>        p += nghiệm bình phương tối thiểu của J dp = r
+</span><span id="__span-1-9"><a href="#__codelineno-1-9" id="__codelineno-1-9" name="__codelineno-1-9"></a>    trả p và căn đường chéo của (J^T J)^-1
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/amr_upgrades_lab.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">icr_matrix</span><span class="p">(</span><span class="n">yl</span><span class="p">,</span> <span class="n">yr</span><span class="p">,</span> <span class="n">xi</span><span class="p">):</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="w">    </span><span class="sd">"""[vx, vy, omega] = M @ [u_l, u_r] with tread speeds u = r * wheel rate (m/s) and ICR parameters in m."""</span>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="o">-</span><span class="n">yr</span><span class="p">,</span> <span class="n">yl</span><span class="p">],</span> <span class="p">[</span><span class="n">xi</span><span class="p">,</span> <span class="o">-</span><span class="n">xi</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">]])</span> <span class="o">/</span> <span class="p">(</span><span class="n">yl</span> <span class="o">-</span> <span class="n">yr</span><span class="p">)</span>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">move</span><span class="p">(</span><span class="n">pose</span><span class="p">,</span> <span class="n">twist</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a><span class="w">    </span><span class="sd">"""Pose after dt at a constant body twist (vx, vy, omega): the exact SE(2) exponential."""</span>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a>    <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">th</span> <span class="o">=</span> <span class="n">pose</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a>    <span class="n">vx</span><span class="p">,</span> <span class="n">vy</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">twist</span>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a>    <span class="n">a</span> <span class="o">=</span> <span class="n">w</span> <span class="o">*</span> <span class="n">dt</span>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a>    <span class="n">s</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">/</span> <span class="n">a</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">a</span><span class="p">))</span> <span class="o">/</span> <span class="n">a</span><span class="p">)</span> <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">1e-6</span> <span class="k">else</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">a</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-2-12"><a href="#__codelineno-2-12" id="__codelineno-2-12" name="__codelineno-2-12"></a>    <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span> <span class="o">=</span> <span class="n">dt</span> <span class="o">*</span> <span class="p">(</span><span class="n">s</span> <span class="o">*</span> <span class="n">vx</span> <span class="o">-</span> <span class="n">c</span> <span class="o">*</span> <span class="n">vy</span><span class="p">),</span> <span class="n">dt</span> <span class="o">*</span> <span class="p">(</span><span class="n">c</span> <span class="o">*</span> <span class="n">vx</span> <span class="o">+</span> <span class="n">s</span> <span class="o">*</span> <span class="n">vy</span><span class="p">)</span>
+</span><span id="__span-2-13"><a href="#__codelineno-2-13" id="__codelineno-2-13" name="__codelineno-2-13"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">x</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">th</span><span class="p">)</span> <span class="o">*</span> <span class="n">dx</span> <span class="o">-</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">th</span><span class="p">)</span> <span class="o">*</span> <span class="n">dy</span><span class="p">,</span> <span class="n">y</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">th</span><span class="p">)</span> <span class="o">*</span> <span class="n">dx</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">th</span><span class="p">)</span> <span class="o">*</span> <span class="n">dy</span><span class="p">,</span> <span class="n">th</span> <span class="o">+</span> <span class="n">a</span><span class="p">])</span>
+</span><span id="__span-2-14"><a href="#__codelineno-2-14" id="__codelineno-2-14" name="__codelineno-2-14"></a>
+</span><span id="__span-2-15"><a href="#__codelineno-2-15" id="__codelineno-2-15" name="__codelineno-2-15"></a>
+</span><span id="__span-2-16"><a href="#__codelineno-2-16" id="__codelineno-2-16" name="__codelineno-2-16"></a><span class="k">def</span><span class="w"> </span><span class="nf">segments</span><span class="p">(</span><span class="n">poses</span><span class="p">,</span> <span class="n">n</span><span class="p">):</span>
+</span><span id="__span-2-17"><a href="#__codelineno-2-17" id="__codelineno-2-17" name="__codelineno-2-17"></a><span class="w">    </span><span class="sd">"""Relative pose over windows of n samples, seen from the start of the window."""</span>
+</span><span id="__span-2-18"><a href="#__codelineno-2-18" id="__codelineno-2-18" name="__codelineno-2-18"></a>    <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">poses</span><span class="p">[:</span><span class="o">-</span><span class="n">n</span><span class="p">:</span><span class="n">n</span><span class="p">],</span> <span class="n">poses</span><span class="p">[</span><span class="n">n</span><span class="p">::</span><span class="n">n</span><span class="p">]</span>
+</span><span id="__span-2-19"><a href="#__codelineno-2-19" id="__codelineno-2-19" name="__codelineno-2-19"></a>    <span class="n">d</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">b</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">a</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">2</span><span class="p">],</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">a</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">a</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">])</span>
+</span><span id="__span-2-20"><a href="#__codelineno-2-20" id="__codelineno-2-20" name="__codelineno-2-20"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">c</span> <span class="o">*</span> <span class="n">d</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">s</span> <span class="o">*</span> <span class="n">d</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="o">-</span><span class="n">s</span> <span class="o">*</span> <span class="n">d</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">c</span> <span class="o">*</span> <span class="n">d</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">b</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]</span> <span class="o">-</span> <span class="n">a</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]])</span>
+</span><span id="__span-2-21"><a href="#__codelineno-2-21" id="__codelineno-2-21" name="__codelineno-2-21"></a>
+</span><span id="__span-2-22"><a href="#__codelineno-2-22" id="__codelineno-2-22" name="__codelineno-2-22"></a>
+</span><span id="__span-2-23"><a href="#__codelineno-2-23" id="__codelineno-2-23" name="__codelineno-2-23"></a><span class="k">def</span><span class="w"> </span><span class="nf">fit_icr</span><span class="p">(</span><span class="n">tread</span><span class="p">,</span> <span class="n">poses</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">window</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">sigma</span><span class="o">=</span><span class="p">(</span><span class="mf">0.003</span><span class="p">,</span> <span class="mf">0.003</span><span class="p">,</span> <span class="mf">0.0035</span><span class="p">),</span> <span class="n">iters</span><span class="o">=</span><span class="mi">8</span><span class="p">):</span>
+</span><span id="__span-2-24"><a href="#__codelineno-2-24" id="__codelineno-2-24" name="__codelineno-2-24"></a><span class="w">    </span><span class="sd">"""Gauss-Newton on (y_l, y_r, x_ICR). tread: (n, 2) speeds in m/s, poses: (n + 1, 3) from mocap or SLAM.</span>
+</span><span id="__span-2-25"><a href="#__codelineno-2-25" id="__codelineno-2-25" name="__codelineno-2-25"></a>
+</span><span id="__span-2-26"><a href="#__codelineno-2-26" id="__codelineno-2-26" name="__codelineno-2-26"></a><span class="sd">    Returns the parameters and their standard deviations. Every residual is a pose difference over `window`</span>
+</span><span id="__span-2-27"><a href="#__codelineno-2-27" id="__codelineno-2-27" name="__codelineno-2-27"></a><span class="sd">    seconds, so no measured signal is ever differentiated.</span>
+</span><span id="__span-2-28"><a href="#__codelineno-2-28" id="__codelineno-2-28" name="__codelineno-2-28"></a><span class="sd">    """</span>
+</span><span id="__span-2-29"><a href="#__codelineno-2-29" id="__codelineno-2-29" name="__codelineno-2-29"></a>    <span class="n">n</span> <span class="o">=</span> <span class="nb">round</span><span class="p">(</span><span class="n">window</span> <span class="o">/</span> <span class="n">dt</span><span class="p">)</span>
+</span><span id="__span-2-30"><a href="#__codelineno-2-30" id="__codelineno-2-30" name="__codelineno-2-30"></a>    <span class="n">want</span> <span class="o">=</span> <span class="n">segments</span><span class="p">(</span><span class="n">poses</span><span class="p">,</span> <span class="n">n</span><span class="p">)</span>
+</span><span id="__span-2-31"><a href="#__codelineno-2-31" id="__codelineno-2-31" name="__codelineno-2-31"></a>    <span class="n">m</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">want</span><span class="p">)</span>
+</span><span id="__span-2-32"><a href="#__codelineno-2-32" id="__codelineno-2-32" name="__codelineno-2-32"></a>    <span class="n">u</span> <span class="o">=</span> <span class="n">tread</span><span class="p">[:</span><span class="n">m</span> <span class="o">*</span> <span class="n">n</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-2-33"><a href="#__codelineno-2-33" id="__codelineno-2-33" name="__codelineno-2-33"></a>
+</span><span id="__span-2-34"><a href="#__codelineno-2-34" id="__codelineno-2-34" name="__codelineno-2-34"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">predict</span><span class="p">(</span><span class="n">p</span><span class="p">):</span>
+</span><span id="__span-2-35"><a href="#__codelineno-2-35" id="__codelineno-2-35" name="__codelineno-2-35"></a>        <span class="n">out</span><span class="p">,</span> <span class="n">M</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">m</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span> <span class="n">icr_matrix</span><span class="p">(</span><span class="o">*</span><span class="n">p</span><span class="p">)</span>
+</span><span id="__span-2-36"><a href="#__codelineno-2-36" id="__codelineno-2-36" name="__codelineno-2-36"></a>        <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>                                  <span class="c1"># all windows in parallel</span>
+</span><span id="__span-2-37"><a href="#__codelineno-2-37" id="__codelineno-2-37" name="__codelineno-2-37"></a>            <span class="n">vx</span><span class="p">,</span> <span class="n">vy</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">M</span> <span class="o">@</span> <span class="n">u</span><span class="p">[:,</span> <span class="n">k</span><span class="p">]</span><span class="o">.</span><span class="n">T</span>
+</span><span id="__span-2-38"><a href="#__codelineno-2-38" id="__codelineno-2-38" name="__codelineno-2-38"></a>            <span class="n">mid</span> <span class="o">=</span> <span class="n">out</span><span class="p">[:,</span> <span class="mi">2</span><span class="p">]</span> <span class="o">+</span> <span class="n">w</span> <span class="o">*</span> <span class="n">dt</span> <span class="o">/</span> <span class="mi">2</span>
+</span><span id="__span-2-39"><a href="#__codelineno-2-39" id="__codelineno-2-39" name="__codelineno-2-39"></a>            <span class="n">c</span><span class="p">,</span> <span class="n">s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">mid</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">mid</span><span class="p">)</span>
+</span><span id="__span-2-40"><a href="#__codelineno-2-40" id="__codelineno-2-40" name="__codelineno-2-40"></a>            <span class="n">out</span> <span class="o">+=</span> <span class="n">dt</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">column_stack</span><span class="p">([</span><span class="n">c</span> <span class="o">*</span> <span class="n">vx</span> <span class="o">-</span> <span class="n">s</span> <span class="o">*</span> <span class="n">vy</span><span class="p">,</span> <span class="n">s</span> <span class="o">*</span> <span class="n">vx</span> <span class="o">+</span> <span class="n">c</span> <span class="o">*</span> <span class="n">vy</span><span class="p">,</span> <span class="n">w</span><span class="p">])</span>
+</span><span id="__span-2-41"><a href="#__codelineno-2-41" id="__codelineno-2-41" name="__codelineno-2-41"></a>        <span class="k">return</span> <span class="n">out</span>
+</span><span id="__span-2-42"><a href="#__codelineno-2-42" id="__codelineno-2-42" name="__codelineno-2-42"></a>
+</span><span id="__span-2-43"><a href="#__codelineno-2-43" id="__codelineno-2-43" name="__codelineno-2-43"></a>    <span class="n">w8</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">/</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">sigma</span><span class="p">))</span>             <span class="c1"># both ends of a window are noisy</span>
+</span><span id="__span-2-44"><a href="#__codelineno-2-44" id="__codelineno-2-44" name="__codelineno-2-44"></a>    <span class="n">p</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">L</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="n">L</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>                      <span class="c1"># start from the geometry: no slip</span>
+</span><span id="__span-2-45"><a href="#__codelineno-2-45" id="__codelineno-2-45" name="__codelineno-2-45"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">iters</span><span class="p">):</span>
+</span><span id="__span-2-46"><a href="#__codelineno-2-46" id="__codelineno-2-46" name="__codelineno-2-46"></a>        <span class="n">r</span> <span class="o">=</span> <span class="p">((</span><span class="n">want</span> <span class="o">-</span> <span class="n">predict</span><span class="p">(</span><span class="n">p</span><span class="p">))</span> <span class="o">*</span> <span class="n">w8</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
+</span><span id="__span-2-47"><a href="#__codelineno-2-47" id="__codelineno-2-47" name="__codelineno-2-47"></a>        <span class="n">J</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">stack</span><span class="p">([((</span><span class="n">predict</span><span class="p">(</span><span class="n">p</span> <span class="o">+</span> <span class="n">h</span><span class="p">)</span> <span class="o">-</span> <span class="n">predict</span><span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">h</span><span class="p">))</span> <span class="o">*</span> <span class="n">w8</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span> <span class="o">/</span> <span class="mf">2e-5</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="mf">1e-5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-2-48"><a href="#__codelineno-2-48" id="__codelineno-2-48" name="__codelineno-2-48"></a>        <span class="n">step</span><span class="p">,</span> <span class="o">*</span><span class="n">_</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">lstsq</span><span class="p">(</span><span class="n">J</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">rcond</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</span><span id="__span-2-49"><a href="#__codelineno-2-49" id="__codelineno-2-49" name="__codelineno-2-49"></a>        <span class="n">p</span> <span class="o">=</span> <span class="n">p</span> <span class="o">+</span> <span class="n">step</span>
+</span><span id="__span-2-50"><a href="#__codelineno-2-50" id="__codelineno-2-50" name="__codelineno-2-50"></a>    <span class="k">return</span> <span class="n">p</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">inv</span><span class="p">(</span><span class="n">J</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">J</span><span class="p">))</span> <span class="o">*</span> <span class="nb">max</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">r</span> <span class="o">@</span> <span class="n">r</span> <span class="o">/</span> <span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">size</span> <span class="o">-</span> <span class="mi">3</span><span class="p">)))</span>
+</span></code></pre></div>
+<p><strong>Kết quả</strong> (đã chạy, 6 seed, nhiễu pose 3 mm và 0.2°):</p>
+<table>
+<thead>
+<tr>
+<th>Dữ liệu</th>
+<th><span class="arithmatex">\(\hat y_l,\ \hat y_r\)</span> (mm)</th>
+<th><span class="arithmatex">\(\hat x_{\text{ICR}}\)</span></th>
+<th>Tản mát giữa các seed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>20 s</td>
+<td>160.6, −160.6</td>
+<td>32.2 mm</td>
+<td>0.7 đến 1.4 mm</td>
+</tr>
+<tr>
+<td>60 s</td>
+<td>160.1, −160.5</td>
+<td>32.7 mm</td>
+<td>0.5 đến 1.2 mm</td>
+</tr>
+<tr>
+<td>120 s</td>
+<td>160.1, −160.5</td>
+<td>32.6 mm</td>
+<td>0.5 đến 0.8 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Lấy dữ liệu 20 giây là đủ. Dài hơn không giúp nhiều vì phần sai còn lại là do <span class="arithmatex">\(v\omega/(\mu g)\)</span> thay đổi, không phải do nhiễu.</p>
+<p><strong>Từ rosbag thật.</strong> Cần hai topic: <code>/joint_states</code> (repo A đã phát, <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/microros_task.cpp:187-188</code>) và một <code>nav_msgs/Odometry</code> từ mocap hoặc SLAM.</p>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a>pip<span class="w"> </span>install<span class="w"> </span>rosbags
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a>python3<span class="w"> </span>docs/scripts/amr_upgrades_lab.py<span class="w"> </span>bag<span class="w"> </span>my_run/
+</span></code></pre></div>
+<p>Hàm đọc bag đã test bằng một bag tổng hợp ghi rồi đọc lại. Chưa có bag của xe thật.</p>
+<h3 id="vi-du-so">32.1.2.3. Ví dụ số</h3>
+<p><span class="arithmatex">\(u_l=0.20\)</span>, <span class="arithmatex">\(u_r=0.40\)</span> m/s, tham số <span class="arithmatex">\((160.4,\,-160.3,\,32.2)\)</span> mm:</p>
+<ol>
+<li><span class="arithmatex">\(y_l-y_r=0.3207\)</span> m, <span class="arithmatex">\(\omega=0.20/0.3207=0.624\)</span> rad/s.</li>
+<li><span class="arithmatex">\(v_x=(0.1603\cdot0.20+0.1604\cdot0.40)/0.3207=0.300\)</span> m/s.</li>
+<li><span class="arithmatex">\(v_y=-0.0322\cdot0.624=-0.020\)</span> m/s: xe <strong>trôi sang phải</strong> 2 cm mỗi giây khi rẽ trái.</li>
+<li>Công thức vi sai: <span class="arithmatex">\(\omega=0.20/0.223=0.897\)</span> rad/s, sai +44 %.</li>
+</ol>
+<p><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(n)\)</span> mỗi vòng lặp, 7 lần tích phân. 60 s dữ liệu tốn dưới 0.1 s. <strong>Tham số</strong>: cửa sổ <span class="arithmatex">\(T\)</span> phải đủ dài để dịch chuyển vượt xa nhiễu pose, đủ ngắn để ít tích lũy trượt bất thường. <strong>Thất bại khi</strong>: chỉ chạy thẳng (<span class="arithmatex">\(J\)</span> suy biến vì <span class="arithmatex">\(\omega=0\)</span>), hoặc nguồn pose chính là odometry đang hiệu chuẩn.</p>
+<div class="admonition warning">
+<p class="admonition-title">Bẫy</p>
+<ul>
+<li><strong>Đo ở phòng thí nghiệm, chạy trên thảm.</strong> <span class="arithmatex">\(\chi\)</span> phụ thuộc <span class="arithmatex">\(\mu_y/\mu_x\)</span> và độ mềm lốp (<a href="../../bai/banh-xe-mujoco/#wheels">mục 25.7.1</a>): đổi nền phải đo lại.</li>
+<li><strong>Nhét cả lỗi bán kính vào ICR.</strong> Hiệu chuẩn <span class="arithmatex">\(r\)</span> bằng đoạn chạy thẳng trước (<a href="../../bai/hieu-chinh-banh/#calibration">mục 7.4.1</a>).</li>
+</ul>
+</div>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao <span class="arithmatex">\(v_y\ne0\)</span> khi <span class="arithmatex">\(x_{\text{ICR}}\ne0\)</span> không mâu thuẫn với "bánh không lăn ngang được"?</summary>
+<p>Bánh không <strong>lăn</strong> ngang được, nhưng nó <strong>trượt</strong> ngang. <span class="arithmatex">\(v_y\)</span> là vận tốc của điểm gốc <code>base_link</code>. Nếu dời gốc về đúng <span class="arithmatex">\(x_{\text{ICR}}\)</span> thì <span class="arithmatex">\(v_y=0\)</span>.</p>
+</details>
+<details>
+<summary>Có gyro tốt nhưng không có nguồn vị trí. Nhận diện được gì?</summary>
+<p>Chỉ hiệu <span class="arithmatex">\(y_l-y_r=\chi L\)</span>, bằng hồi quy <span class="arithmatex">\(u_r-u_l\)</span> theo <span class="arithmatex">\(\omega\)</span>. Đủ để sửa hướng, không đủ để biết xe trôi ngang bao nhiêu.</p>
+</details>
+

@@ -1,0 +1,379 @@
+<h1>9.1. Tách khung LDS-006 và đồng bộ lại</h1>
+<h2 id="ky-hieu-frame-va-tham-so">9.1.1. Ký hiệu, frame và tham số</h2>
+<p>Frame theo cây TF của repo A: <code>odom</code> (<span class="arithmatex">\(O\)</span>) → <code>base_footprint</code> (<span class="arithmatex">\(B\)</span>) → <code>laser_frame</code> (<span class="arithmatex">\(L\)</span>). <span class="arithmatex">\(\mathbf T_{AB}\)</span> là phép biến đổi đưa tọa độ từ frame <span class="arithmatex">\(B\)</span> sang frame <span class="arithmatex">\(A\)</span>. Góc dương ngược chiều kim đồng hồ quanh trục <span class="arithmatex">\(z\)</span> hướng lên.</p>
+<details class="note">
+<summary>Ôn nhanh: byte, số hex, little-endian, mod</summary>
+<ul>
+<li><strong>Byte</strong> là số từ 0 đến 255. Viết bằng <strong>hex</strong> (hệ 16) thì vừa hai chữ số: <code>0x2C</code> <span class="arithmatex">\(=2\cdot16+12=44\)</span>. <code>0x</code> chỉ là dấu hiệu báo "đây là hex".</li>
+<li><strong>Số lớn hơn 255</strong> cần hai byte. <strong>Little-endian</strong> đặt byte <strong>nhỏ trước</strong>: <code>e8 03</code> là <code>0x03E8</code> <span class="arithmatex">\(=3\cdot256+232=1000\)</span>.</li>
+<li><strong><span class="arithmatex">\(a \bmod n\)</span></strong> là phần dư khi chia cho <span class="arithmatex">\(n\)</span>: <span class="arithmatex">\(365\bmod360=5\)</span>, <span class="arithmatex">\(-90\bmod360=270\)</span>. Dùng để góc chạy vòng tròn.</li>
+<li><strong>LiDAR 2D</strong> là một thước đo xa đặt trên đầu quay. Mỗi vòng nó đo 360 khoảng cách, mỗi độ một lần.</li>
+</ul>
+</details>
+<table>
+<thead>
+<tr>
+<th>Ký hiệu</th>
+<th>Ý nghĩa</th>
+<th>Đơn vị</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(k=0,\dots,359\)</span></td>
+<td>Thứ tự mẫu trong một vòng quay của cảm biến</td>
+<td>không thứ nguyên</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(i=0,\dots,N-1\)</span></td>
+<td>Chỉ số tia trong <code>LaserScan.ranges</code></td>
+<td>không thứ nguyên</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(r_i,\ \varphi_i=2\pi i/N\)</span></td>
+<td>Khoảng cách và góc của tia <span class="arithmatex">\(i\)</span> trong <span class="arithmatex">\(L\)</span></td>
+<td>m, rad</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\mathbf p\)</span></td>
+<td>Điểm phản xạ trong <span class="arithmatex">\(L\)</span></td>
+<td>m</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(s=\pm1,\ \beta\)</span></td>
+<td>Chiều quét (<span class="arithmatex">\(+1\)</span>: ngược chiều kim đồng hồ) và góc lệch khi đánh số tia</td>
+<td>không thứ nguyên, độ</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\mathbf m=(m_x,m_y,\psi_m)\)</span></td>
+<td>Tư thế của <span class="arithmatex">\(L\)</span> trong <span class="arithmatex">\(B\)</span></td>
+<td>m, m, rad</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(T\)</span></td>
+<td>Thời gian một vòng quét</td>
+<td>s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(t_s,\ t_i\)</span></td>
+<td>Thời điểm đo tia đầu tiên, tia <span class="arithmatex">\(i\)</span></td>
+<td>s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(t^*\)</span></td>
+<td>Thời điểm tham chiếu mà cả vòng quét được quy về</td>
+<td>s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\ell\)</span></td>
+<td>Trễ từ lúc quét xong đến lúc laptop nhận gói</td>
+<td>s</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(v,\ \omega\)</span></td>
+<td>Vận tốc dài và góc của <span class="arithmatex">\(B\)</span></td>
+<td>m/s, rad/s</td>
+</tr>
+</tbody>
+</table>
+<p>Cấu hình thật của repo A:</p>
+<table>
+<thead>
+<tr>
+<th>Tham số</th>
+<th>Giá trị</th>
+<th>Nguồn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khung LDS-006</td>
+<td>22 byte, 4 điểm/khung, 90 khung/vòng, 115200 baud</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_lds006.h:8-15</code></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(N\)</span></td>
+<td>360</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:66</code></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\beta\)</span>, <span class="arithmatex">\(s\)</span></td>
+<td>0°, <span class="arithmatex">\(+1\)</span></td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:68,72</code></td>
+</tr>
+<tr>
+<td>Giới hạn khoảng cách</td>
+<td>0.12 đến 8.0 m</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:70,71</code></td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(m_x\)</span>, <span class="arithmatex">\(\psi_m\)</span></td>
+<td>0.128 m, 0</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_description/urdf/amr_3wd.urdf.xacro:7,8</code></td>
+</tr>
+<tr>
+<td>Tần số <code>/odom</code></td>
+<td>30 Hz</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:35</code></td>
+</tr>
+<tr>
+<td>Giới hạn tốc độ của Nav2</td>
+<td>0.30 m/s, 0.4 rad/s</td>
+<td><code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:315</code></td>
+</tr>
+</tbody>
+</table>
+<p>Mọi ví dụ dùng <span class="arithmatex">\(1/T=4.8\)</span> Hz, lấy từ dòng log mẫu ở <code>_references/esp32-4wd-amr-ros2-humble/buoi/buoi09_lidar.md:79</code>. Cùng dòng đó ghi <code>lspd=29900</code>, tức 4.98 vòng/s theo cách quy đổi của tài liệu. Hai số lệch gần 4 %, nên code dùng <code>scan_time</code> đo được thay cho <code>lspd</code>.</p>
+<pre class="mermaid"><code>flowchart LR
+    A["UART&lt;br/&gt;LDS-006"] --&gt; B["Tách khung&lt;br/&gt;3.2"]
+    B --&gt; C["Gom một vòng&lt;br/&gt;3.3"]
+    C --&gt;|"UDP"| D["Gắn mốc giờ&lt;br/&gt;3.4"]
+    D --&gt;|"/scan"| E["Khử méo&lt;br/&gt;3.5"]
+    F["/odom"] --&gt; E
+    E --&gt;|"/scan_deskewed"| G["SLAM, AMCL,&lt;br/&gt;costmap"]</code></pre>
+<h2 id="framing">9.1.2. Tách khung LDS-006 và đồng bộ lại</h2>
+<h3 id="bai-toan">9.1.2.1. Bài toán</h3>
+<h4 id="tai-sao-can">Tại sao cần</h4>
+<p>LiDAR gửi khoảng 9500 byte mỗi giây qua một sợi dây, liền một mạch, không có dấu chấm hay dấu cách. Chỉ cần đọc lệch một byte là byte độ phản xạ bị hiểu thành khoảng cách, và mọi số phía sau đều sai.</p>
+<p>Dây lỏng hay nguồn nhiễu thì chắc chắn có lúc mất byte. Bộ tách khung phải tự nhận ra mình đang đọc lệch và <strong>tự bắt lại nhịp</strong>.</p>
+<h4 id="hinh-dung">Hình dung</h4>
+<p>Đọc một cuốn sách bị xóa hết dấu câu, nhưng mỗi câu đều dài đúng 22 chữ, bắt đầu bằng chữ "FA" và kết thúc bằng tổng của các chữ trước đó.</p>
+<ul>
+<li>Thấy "FA" thì <strong>đoán</strong> đây là đầu câu.</li>
+<li>Đếm đủ 22 chữ rồi <strong>cộng thử</strong>. Tổng khớp thì nhận cả câu.</li>
+<li>Tổng không khớp thì đoán sai, hoặc câu bị hỏng. Tìm chữ "FA" kế tiếp trong phần <strong>đã đọc</strong>, đừng vứt hết.</li>
+</ul>
+<pre class="mermaid"><code>stateDiagram-v2
+    state "Tìm 0xFA" as H
+    state "Gom đủ 22 byte" as G
+    state "Cộng thử checksum" as C
+    state "Trả về 4 điểm đo" as OK
+    [*] --&gt; H
+    H --&gt; G: gặp 0xFA và chỉ số hợp lệ
+    G --&gt; C: đủ 22 byte
+    C --&gt; OK: khớp
+    C --&gt; H: sai, giữ lại từ 0xFA kế tiếp
+    OK --&gt; H: xóa bộ đệm</code></pre>
+<h4 id="vao-va-ra">Vào và ra</h4>
+<ul>
+<li><strong>Vào</strong>: luồng byte UART, có thể mất byte hoặc sai byte, không có dấu phân cách khung.</li>
+<li><strong>Ra</strong>: các khung hợp lệ, mỗi khung 4 cặp (khoảng cách, độ phản xạ).</li>
+<li><strong>Yêu cầu</strong>: một byte hỏng chỉ được làm mất đúng khung chứa nó.</li>
+</ul>
+<p>LDS-006 không có tài liệu chính thức; repo A viết theo thông tin cộng đồng (<code>_references/esp32-4wd-amr-ros2-humble/buoi/buoi09_lidar.md:24</code>).</p>
+<h3 id="mo-hinh-toan-va-dan-xuat">9.1.2.2. Mô hình toán và dẫn xuất</h3>
+<p>Khung là 22 byte <span class="arithmatex">\(b_0,\dots,b_{21}\)</span>, số 16 bit theo little-endian:</p>
+<table>
+<thead>
+<tr>
+<th>Byte</th>
+<th>Nội dung</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>0xFA</code></td>
+</tr>
+<tr>
+<td>1</td>
+<td>Chỉ số <code>0xA0</code> đến <code>0xF9</code>; khung <span class="arithmatex">\(c\)</span> chứa các góc <span class="arithmatex">\(4(c-\texttt{0xA0})+j\)</span> độ, <span class="arithmatex">\(j=0..3\)</span>. <code>0xFB</code>: motor quay sai tốc độ, bỏ điểm đo</td>
+</tr>
+<tr>
+<td>2-3</td>
+<td>Tốc độ quay</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(4+4j\)</span> đến <span class="arithmatex">\(7+4j\)</span></td>
+<td>Khoảng cách (mm) và độ phản xạ của điểm <span class="arithmatex">\(j\)</span>. Khoảng cách 0, <code>0x7777</code>, <code>0x8888</code>, <code>0x9999</code> nghĩa là không đo được</td>
+</tr>
+<tr>
+<td>20-21</td>
+<td>Checksum</td>
+</tr>
+</tbody>
+</table>
+<p>Ví dụ đọc chỉ số: byte 1 là <code>0xA2</code>, trừ <code>0xA0</code> được <span class="arithmatex">\(c=2\)</span>, nên bốn điểm trong khung nằm ở 8°, 9°, 10°, 11°. Chín mươi khung nhân bốn điểm là đủ 360°.</p>
+<p>Khung được nhận khi header, chỉ số và checksum đều đúng. Vế phải là hai byte cuối ghép theo little-endian:</p>
+<div class="arithmatex">\[
+\sum_{n=0}^{19}b_n=b_{20}+256\,b_{21}
+\]</div>
+<p><strong>Mệnh đề 1.</strong> Checksum phát hiện mọi lỗi một byte.
+<em>Chứng minh.</em> Đổi <span class="arithmatex">\(b_n\)</span> một lượng <span class="arithmatex">\(\delta\ne0\)</span>, <span class="arithmatex">\(|\delta|\le255\)</span>. Nếu <span class="arithmatex">\(n\le19\)</span>, vế trái đổi <span class="arithmatex">\(\delta\)</span>, vế phải giữ nguyên. Nếu <span class="arithmatex">\(n=20\)</span> hoặc <span class="arithmatex">\(21\)</span>, vế phải đổi <span class="arithmatex">\(\delta\)</span> hoặc <span class="arithmatex">\(256\delta\)</span>, vế trái giữ nguyên. Đẳng thức sai trong mọi trường hợp. ∎</p>
+<p><strong>Lỗi hai byte</strong> lọt qua khi hai thay đổi triệt tiêu, ví dụ hai byte đổi chỗ cho nhau. Nếu cả hai byte bị thay bằng giá trị ngẫu nhiên đều, xác suất tổng không đổi là <span class="arithmatex">\(\sum_q p(q)^2\)</span>, với <span class="arithmatex">\(p\)</span> là phân bố của tổng hai byte. Giống tổng hai con xúc xắc, tổng ở giữa dễ gặp nhất: <span class="arithmatex">\(p(q)=\frac{256-|q-255|}{256^2}\)</span> với <span class="arithmatex">\(q=0,\dots,510\)</span>. Cộng bình phương lại:</p>
+<div class="arithmatex">\[
+P=\frac{2\cdot256^2+1}{3\cdot256^3}\approx0.26\ \%
+\]</div>
+<p><strong>Mệnh đề 2.</strong> Nếu mỗi khi loại khung, bộ tách chỉ bỏ các byte đứng trước <code>0xFA</code> kế tiếp <em>trong bộ đệm</em>, thì một khung nguyên vẹn chỉ mất khi có khung giả lọt qua checksum và đè lên nó.
+<em>Chứng minh.</em> Byte chỉ rời bộ đệm theo hai cách: thuộc một khung được nhận, hoặc đứng trước ứng viên <code>0xFA</code> kế tiếp. Vậy header của khung nguyên vẹn hoặc nằm trong một khung giả được nhận, hoặc sẽ đến lúc đứng đầu bộ đệm. Ở trường hợp sau, 21 byte tiếp theo chính là phần còn lại của khung, nên khung được nhận. ∎</p>
+<p>Khung giả bắt đầu từ một <code>0xFA</code> nằm trong dữ liệu chỉ lọt qua với xác suất cỡ <span class="arithmatex">\(2^{-16}\)</span>.</p>
+<p><strong>Băng thông.</strong> UART 8N1 dùng 10 bit cho mỗi byte, nên một vòng cần <span class="arithmatex">\(90\cdot22\cdot10=19800\)</span> bit:</p>
+<div class="arithmatex">\[
+\frac1T\le\frac{115200}{19800}=5.82\ \text{Hz}
+\]</div>
+<h3 id="ma-gia">9.1.2.3. Mã giả</h3>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>function PUSH(byte):
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>    append byte to buf
+</span><span id="__span-1-3"><a href="#__codelineno-1-3" id="__codelineno-1-3" name="__codelineno-1-3"></a>    while buf is not empty and buf cannot start a frame:   # wrong header or index
+</span><span id="__span-1-4"><a href="#__codelineno-1-4" id="__codelineno-1-4" name="__codelineno-1-4"></a>        RESYNC()
+</span><span id="__span-1-5"><a href="#__codelineno-1-5" id="__codelineno-1-5" name="__codelineno-1-5"></a>    if length(buf) &lt; 22: return none
+</span><span id="__span-1-6"><a href="#__codelineno-1-6" id="__codelineno-1-6" name="__codelineno-1-6"></a>    if checksum(buf) is correct:
+</span><span id="__span-1-7"><a href="#__codelineno-1-7" id="__codelineno-1-7" name="__codelineno-1-7"></a>        frame &lt;- DECODE(buf);  clear buf;  return frame
+</span><span id="__span-1-8"><a href="#__codelineno-1-8" id="__codelineno-1-8" name="__codelineno-1-8"></a>    RESYNC()
+</span><span id="__span-1-9"><a href="#__codelineno-1-9" id="__codelineno-1-9" name="__codelineno-1-9"></a>    return none
+</span><span id="__span-1-10"><a href="#__codelineno-1-10" id="__codelineno-1-10" name="__codelineno-1-10"></a>
+</span><span id="__span-1-11"><a href="#__codelineno-1-11" id="__codelineno-1-11" name="__codelineno-1-11"></a>function RESYNC():
+</span><span id="__span-1-12"><a href="#__codelineno-1-12" id="__codelineno-1-12" name="__codelineno-1-12"></a>    drop bytes before the next 0xFA at position &gt;= 1       # keep it and what follows
+</span></code></pre></div>
+<h3 id="code-chay-duoc">9.1.2.4. Code chạy được</h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/lidar_scan.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="n">HEADER</span><span class="p">,</span> <span class="n">NO_RETURN</span> <span class="o">=</span> <span class="mh">0xFA</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mh">0x7777</span><span class="p">,</span> <span class="mh">0x8888</span><span class="p">,</span> <span class="mh">0x9999</span><span class="p">)</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a><span class="k">def</span><span class="w"> </span><span class="nf">index_valid</span><span class="p">(</span><span class="n">i</span><span class="p">):</span>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a>    <span class="k">return</span> <span class="mh">0xA0</span> <span class="o">&lt;=</span> <span class="n">i</span> <span class="o">&lt;=</span> <span class="mh">0xF9</span> <span class="ow">or</span> <span class="n">i</span> <span class="o">==</span> <span class="mh">0xFB</span>        <span class="c1"># 0xFB: motor speed error, no usable points</span>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">decode_frame</span><span class="p">(</span><span class="n">f</span><span class="p">):</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a><span class="w">    </span><span class="sd">"""22 bytes -&gt; (index, speed, [(distance_mm, reflectivity)] * 4), or None if invalid."""</span>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a>    <span class="k">if</span> <span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="n">HEADER</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">index_valid</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="ow">or</span> <span class="nb">sum</span><span class="p">(</span><span class="n">f</span><span class="p">[:</span><span class="mi">20</span><span class="p">])</span> <span class="o">&amp;</span> <span class="mh">0xFFFF</span> <span class="o">!=</span> <span class="n">f</span><span class="p">[</span><span class="mi">20</span><span class="p">]</span> <span class="o">|</span> <span class="n">f</span><span class="p">[</span><span class="mi">21</span><span class="p">]</span> <span class="o">&lt;&lt;</span> <span class="mi">8</span><span class="p">:</span>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a>        <span class="k">return</span> <span class="kc">None</span>
+</span><span id="__span-2-12"><a href="#__codelineno-2-12" id="__codelineno-2-12" name="__codelineno-2-12"></a>    <span class="n">w</span> <span class="o">=</span> <span class="p">[</span><span class="n">f</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">|</span> <span class="n">f</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span> <span class="o">&lt;&lt;</span> <span class="mi">8</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">2</span><span class="p">)]</span>
+</span><span id="__span-2-13"><a href="#__codelineno-2-13" id="__codelineno-2-13" name="__codelineno-2-13"></a>    <span class="k">return</span> <span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">w</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="nb">list</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">w</span><span class="p">[</span><span class="mi">1</span><span class="p">::</span><span class="mi">2</span><span class="p">],</span> <span class="n">w</span><span class="p">[</span><span class="mi">2</span><span class="p">::</span><span class="mi">2</span><span class="p">]))</span>
+</span><span id="__span-2-14"><a href="#__codelineno-2-14" id="__codelineno-2-14" name="__codelineno-2-14"></a>
+</span><span id="__span-2-15"><a href="#__codelineno-2-15" id="__codelineno-2-15" name="__codelineno-2-15"></a>
+</span><span id="__span-2-16"><a href="#__codelineno-2-16" id="__codelineno-2-16" name="__codelineno-2-16"></a><span class="k">class</span><span class="w"> </span><span class="nc">Parser</span><span class="p">:</span>
+</span><span id="__span-2-17"><a href="#__codelineno-2-17" id="__codelineno-2-17" name="__codelineno-2-17"></a><span class="w">    </span><span class="sd">"""Byte-by-byte framing. A rejected frame only loses the bytes before the next possible header."""</span>
+</span><span id="__span-2-18"><a href="#__codelineno-2-18" id="__codelineno-2-18" name="__codelineno-2-18"></a>
+</span><span id="__span-2-19"><a href="#__codelineno-2-19" id="__codelineno-2-19" name="__codelineno-2-19"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-2-20"><a href="#__codelineno-2-20" id="__codelineno-2-20" name="__codelineno-2-20"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">ok</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">bad</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">(),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span>
+</span><span id="__span-2-21"><a href="#__codelineno-2-21" id="__codelineno-2-21" name="__codelineno-2-21"></a>
+</span><span id="__span-2-22"><a href="#__codelineno-2-22" id="__codelineno-2-22" name="__codelineno-2-22"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_resync</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-2-23"><a href="#__codelineno-2-23" id="__codelineno-2-23" name="__codelineno-2-23"></a>        <span class="n">k</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">HEADER</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-2-24"><a href="#__codelineno-2-24" id="__codelineno-2-24" name="__codelineno-2-24"></a>        <span class="k">del</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">[:</span><span class="n">k</span> <span class="k">if</span> <span class="n">k</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">)]</span>
+</span><span id="__span-2-25"><a href="#__codelineno-2-25" id="__codelineno-2-25" name="__codelineno-2-25"></a>
+</span><span id="__span-2-26"><a href="#__codelineno-2-26" id="__codelineno-2-26" name="__codelineno-2-26"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">push</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">byte</span><span class="p">):</span>
+</span><span id="__span-2-27"><a href="#__codelineno-2-27" id="__codelineno-2-27" name="__codelineno-2-27"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">byte</span><span class="p">)</span>
+</span><span id="__span-2-28"><a href="#__codelineno-2-28" id="__codelineno-2-28" name="__codelineno-2-28"></a>        <span class="k">while</span> <span class="bp">self</span><span class="o">.</span><span class="n">buf</span> <span class="ow">and</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="n">HEADER</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">index_valid</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">[</span><span class="mi">1</span><span class="p">])):</span>
+</span><span id="__span-2-29"><a href="#__codelineno-2-29" id="__codelineno-2-29" name="__codelineno-2-29"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_resync</span><span class="p">()</span>
+</span><span id="__span-2-30"><a href="#__codelineno-2-30" id="__codelineno-2-30" name="__codelineno-2-30"></a>        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">FRAME_SIZE</span><span class="p">:</span>
+</span><span id="__span-2-31"><a href="#__codelineno-2-31" id="__codelineno-2-31" name="__codelineno-2-31"></a>            <span class="k">return</span> <span class="kc">None</span>
+</span><span id="__span-2-32"><a href="#__codelineno-2-32" id="__codelineno-2-32" name="__codelineno-2-32"></a>        <span class="n">frame</span> <span class="o">=</span> <span class="n">decode_frame</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="p">)</span>
+</span><span id="__span-2-33"><a href="#__codelineno-2-33" id="__codelineno-2-33" name="__codelineno-2-33"></a>        <span class="k">if</span> <span class="n">frame</span><span class="p">:</span>
+</span><span id="__span-2-34"><a href="#__codelineno-2-34" id="__codelineno-2-34" name="__codelineno-2-34"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">ok</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-2-35"><a href="#__codelineno-2-35" id="__codelineno-2-35" name="__codelineno-2-35"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">buf</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+</span><span id="__span-2-36"><a href="#__codelineno-2-36" id="__codelineno-2-36" name="__codelineno-2-36"></a>        <span class="k">else</span><span class="p">:</span>
+</span><span id="__span-2-37"><a href="#__codelineno-2-37" id="__codelineno-2-37" name="__codelineno-2-37"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">bad</span> <span class="o">+=</span> <span class="mi">1</span>
+</span><span id="__span-2-38"><a href="#__codelineno-2-38" id="__codelineno-2-38" name="__codelineno-2-38"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">_resync</span><span class="p">()</span>
+</span><span id="__span-2-39"><a href="#__codelineno-2-39" id="__codelineno-2-39" name="__codelineno-2-39"></a>        <span class="k">return</span> <span class="n">frame</span>
+</span></code></pre></div>
+<p>Hành vi giống hệt <code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/lib/amr_core/src/amr_lds006.cpp:35-67</code>, đã đối chiếu trên luồng ngẫu nhiên có sai và mất byte.</p>
+<h3 id="phan-tich">9.1.2.5. Phân tích</h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: mỗi byte vào và ra bộ đệm đúng một lần, mỗi <code>0xFA</code> gây tối đa một lần tính checksum. Khấu hao <span class="arithmatex">\(O(1)\)</span> mỗi byte, xấu nhất 22 phép cộng cho mỗi <code>0xFA</code>; bộ nhớ 22 byte.</li>
+<li><strong>Tham số</strong>: không có. Muốn bắt được lỗi hai byte phải đổi sang CRC, nhưng giao thức do cảm biến quyết định.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong>Tràn bộ đệm UART</strong>: 2048 byte (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/lidar_task.cpp:34</code>) chứa 215 ms dữ liệu. Task bị chặn lâu hơn thì mất cả đoạn.</li>
+<li><strong>Nguồn 5 V yếu</strong>: motor quay sai tốc độ, cảm biến gửi <code>0xFB</code> và vòng quét thủng.</li>
+<li><strong>Khung sai lọt qua checksum</strong>: chỉ số sai có thể làm bộ dò vòng ở bài 9.2 cắt vòng sớm.</li>
+</ul>
+</li>
+</ul>
+<h3 id="vi-du-tinh-so">9.1.2.6. Ví dụ tính số</h3>
+<p>Khung trong unit test của repo A (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/test/test_lds006/test_main.cpp:51</code>), hai byte checksum do test tự điền:</p>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a>fa a2 48 58 e8 03 2c 01 77 77 00 00 c4 09 2d 00 96 00 01 00 d3 05
+</span></code></pre></div>
+<ul>
+<li>Tổng 20 byte đầu là 1491 = <code>0x05D3</code>, khớp hai byte cuối <code>d3 05</code>.</li>
+<li>Chỉ số <code>0xA2</code> cho góc đầu <span class="arithmatex">\(4\cdot2=8°\)</span>; <code>e8 03</code> = 1000 mm, độ phản xạ <code>2c 01</code> = 300.</li>
+<li>Bốn điểm: 8° → 1.000 m; 9° → không đo được (<code>0x7777</code>); 10° → 2.500 m; 11° → 0.150 m.</li>
+</ul>
+<p>Tải UART ở 4.8 Hz là 95040 bit/s, bằng <strong>82.5 %</strong> của 115200. Ở 5 vòng/s là 85.9 %, nên không thể tăng tốc độ quay nhiều hơn.</p>
+<p>Số khung nguyên vẹn lấy lại được từ 20000 khung, so với cách làm đơn giản là xóa sạch bộ đệm khi gặp khung hỏng:</p>
+<table>
+<thead>
+<tr>
+<th>Lỗi mỗi byte</th>
+<th>Khung nguyên vẹn</th>
+<th>Đồng bộ lại (sách, repo A)</th>
+<th>Xóa bộ đệm</th>
+<th>Khung sai lọt qua</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sai 0.1 %</td>
+<td>19550</td>
+<td>100 %</td>
+<td>100 %</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Mất 0.1 %</td>
+<td>19570</td>
+<td><strong>100 %</strong></td>
+<td>98.03 %</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Sai 1 % và mất 0.1 %</td>
+<td>15641</td>
+<td><strong>100 %</strong></td>
+<td>98.11 %</td>
+<td>1</td>
+</tr>
+</tbody>
+</table>
+<p>Khi mất một byte, bộ đệm nuốt luôn header của khung sau. Xóa sạch bộ đệm thì mất thêm khung đó.</p>
+<h3 id="bay-hay-gap">9.1.2.7. Bẫy hay gặp</h3>
+<table>
+<thead>
+<tr>
+<th>Triệu chứng</th>
+<th>Nguyên nhân hay gặp</th>
+<th>Cách kiểm tra</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Khoảng cách toàn số vô lý như 59 m</td>
+<td>Ghép byte ngược: <code>e8 03</code> đọc thành <code>0xE803</code> = 59395</td>
+<td>Đo tường cách đúng 1 m, phải thấy <code>e8 03</code></td>
+</tr>
+<tr>
+<td>Không khung nào hợp lệ, byte trông ngẫu nhiên</td>
+<td>Sai baud</td>
+<td>Dòng byte đúng phải lặp lại <code>fa</code> sau mỗi 22 byte</td>
+</tr>
+<tr>
+<td>Khung hỏng nhiều khi motor quay</td>
+<td>Nguồn 5 V sụt hoặc chung GND kém</td>
+<td>Xem tỉ lệ khung hỏng khi đổi nguồn</td>
+</tr>
+<tr>
+<td>Dùng <code>0xFA</code> làm dấu tách khung duy nhất</td>
+<td><code>0xFA</code> cũng xuất hiện trong dữ liệu (250 mm là <code>fa 00</code>)</td>
+<td>Luôn kèm kiểm tra chỉ số và checksum</td>
+</tr>
+</tbody>
+</table>
+<h3 id="tu-kiem-tra">9.1.2.8. Tự kiểm tra</h3>
+<details>
+<summary>1. Khung có byte 1 là 0xB4. Bốn điểm nằm ở những góc nào?</summary>
+<p><code>0xB4</code> <span class="arithmatex">\(-\)</span> <code>0xA0</code> <span class="arithmatex">\(=180-160=20\)</span>. Góc đầu là <span class="arithmatex">\(4\cdot20=80°\)</span>, nên bốn điểm ở 80°, 81°, 82°, 83°.</p>
+</details>
+<details>
+<summary>2. Hai byte khoảng cách là f4 01. Bao nhiêu mét? Còn 10 27?</summary>
+<p><code>0x01F4</code> = 500 mm = 0.5 m. <code>0x2710</code> = 10000 mm = 10 m, vượt giới hạn 8 m của repo A nên bị bỏ ở bước gom vòng, dù khung vẫn hợp lệ.</p>
+</details>
+<details>
+<summary>3. Mất đúng một byte ở giữa khung 7. Những khung nào bị mất?</summary>
+<p>Chỉ khung 7. Bộ đệm gom 21 byte còn lại cộng byte <code>0xFA</code> của khung 8, checksum sai. Bộ tách tìm <code>0xFA</code> kế tiếp trong bộ đệm, gặp đúng đầu khung 8 và đi tiếp. Nếu trong khung 7 có một <code>0xFA</code> giả thì tốn thêm một lần thử, không mất thêm khung.</p>
+</details>
+<details>
+<summary>4. Muốn LiDAR quay 10 vòng/s thì baud 115200 có đủ không?</summary>
+<p>Không. Mỗi vòng cần 19800 bit nên 115200 baud chỉ tải được 5.82 vòng/s. Cần ít nhất 198000 bit/s, tức mức 230400 baud, mà điều này do cảm biến quyết định.</p>
+</details>
+

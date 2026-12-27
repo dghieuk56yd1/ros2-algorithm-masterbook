@@ -1,4 +1,4 @@
-"""Tests for docs/book/02_kinematics_dynamics.md.
+"""Tests for chapter 19 and lesson 7.5.
 
 numpy only; the comparisons with repo C, xacro and MuJoCo are skipped where those are missing.
 """
@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
-import ch01_diff_drive as ch01  # noqa: E402
+import diff_drive as c1  # noqa: E402
 import manipulator_dls_ik as m  # noqa: E402
 from se3_quaternion_slerp import log_so3, rpy_from_matrix  # noqa: E402
 
@@ -256,7 +256,7 @@ def test_mass_rate_minus_2c_is_skew_and_torque_is_linear_in_the_masses():
 def test_general_wheel_equation_covers_every_base():
     r, half = 0.055, 0.1115
     left, right = (m.wheel_row(0, y, 0, 0, r) for y in (half, -half))
-    v, w = ch01.forward(3.0, 5.0, r, 2 * half)
+    v, w = c1.forward(3.0, 5.0, r, 2 * half)
     assert left @ [v, 0, w] == pytest.approx(3.0) and right @ [v, 0, w] == pytest.approx(5.0)
     q = np.pi / 4
     rows = [m.wheel_row(x, y, 0, g, 0.05) for x, y, g in
@@ -323,7 +323,7 @@ def test_skid_steer_against_mujoco():
 def test_mobile_base_models():
     r, track, wl, wr = 0.055, 0.223, 3.0, 5.0
     v, w = m.skid_steer_twist(wl, wr, r, track, 1.0)
-    assert (v, w) == pytest.approx(ch01.forward(wl, wr, r, track))   # chi = 1 is chapter 1
+    assert (v, w) == pytest.approx(c1.forward(wl, wr, r, track))   # chi = 1 is chapter 7
     a = m.mecanum_inverse(0.05, 0.15, 0.20)
     assert np.linalg.matrix_rank(a) == 3
     assert np.allclose(np.array([1, 1, -1, -1]) @ a, 0)                  # wheel rates that only slip

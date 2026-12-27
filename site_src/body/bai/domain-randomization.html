@@ -1,0 +1,160 @@
+<h1>27.5. Ngẫu nhiên hóa mô phỏng</h1>
+<h2 id="tai-sao-can">27.5.1. Tại sao cần</h2>
+<p>Đo kỹ tới đâu cũng còn thứ thay đổi theo ngày: pin, sàn gạch hay thảm, nhiệt độ mỡ bánh răng, độ trễ Wi-Fi của giờ ăn trưa. Tối ưu trên <strong>một</strong> mô hình là tối ưu cho một ngày không bao giờ lặp lại.</p>
+<h2 id="hinh-dung">27.5.2. Hình dung</h2>
+<p>Học lái xe chỉ trên một chiếc, một con đường, trời nắng: thuộc lòng chứ chưa biết lái. Đổi xe, đổi đường, đổi thời tiết mỗi buổi thì học được phần <strong>chung</strong>.</p>
+<pre class="mermaid"><code>flowchart LR
+    M["mô hình đã khớp"] --&gt; R1["m₁: nặng hơn, trễ 40 ms"]
+    M --&gt; R2["m₂: trơn hơn, trễ 110 ms"]
+    M --&gt; R3["m₃: tối hơn, lệch trọng tâm"]
+    R1 --&gt; O["chọn tham số có&lt;br/&gt;chi phí trung bình nhỏ nhất"]
+    R2 --&gt; O
+    R3 --&gt; O
+    O --&gt; X["robot thật:&lt;br/&gt;chỉ là một mẫu nữa"]</code></pre>
+<h2 id="giai-phau">27.5.3. Giải phẫu</h2>
+<p>Thay cho <span class="arithmatex">\(\min_\pi C(\pi;\,m_0)\)</span>, giải</p>
+<div class="arithmatex">\[
+\min_\pi\ \mathbb E_{m\sim\mathcal D}\left[C(\pi;\,m)\right]\approx\min_\pi\frac1M\sum_{i=1}^MC(\pi;\,m_i)
+\]</div>
+<p><span class="arithmatex">\(\pi\)</span>: bộ điều khiển hoặc chính sách, <span class="arithmatex">\(\mathcal D\)</span>: phân phối quanh mô hình đã khớp. Độ rộng của <span class="arithmatex">\(\mathcal D\)</span> lấy từ <strong>độ bất định đo được</strong>, không lấy theo cảm hứng.</p>
+<table>
+<thead>
+<tr>
+<th>Nhóm</th>
+<th>Trường của <code>mjModel</code></th>
+<th>Khoảng gợi ý</th>
+<th>Lưu ý</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>khối lượng</td>
+<td><code>body_mass</code>, <code>body_inertia</code></td>
+<td>±15 %</td>
+<td>nhân <strong>cùng</strong> hệ số cho cả hai</td>
+</tr>
+<tr>
+<td>trọng tâm</td>
+<td><code>body_ipos</code></td>
+<td>±1 cm</td>
+<td>chỉ thân chính</td>
+</tr>
+<tr>
+<td>ma sát sàn</td>
+<td><code>geom_friction[:, 0]</code></td>
+<td>±30 %</td>
+<td>nhớ quy tắc max, <a href="../../bai/non-ma-sat/">bài 25.5</a></td>
+</tr>
+<tr>
+<td>khớp</td>
+<td><code>dof_damping</code>, <code>dof_frictionloss</code>, <code>dof_armature</code></td>
+<td>3 lần <span class="arithmatex">\(\sigma\)</span> của phép khớp, tối thiểu ±20 %</td>
+<td></td>
+</tr>
+<tr>
+<td>trễ</td>
+<td><code>actuator_delay</code></td>
+<td>p5 đến p99 đo được</td>
+<td>cần <code>nsample</code> đủ lớn</td>
+</tr>
+<tr>
+<td>camera</td>
+<td><code>cam_fovy</code>, <code>cam_pos</code>, <code>cam_quat</code></td>
+<td>±3 %, ±3 mm, ±1°</td>
+<td>bằng sai số hiệu chuẩn</td>
+</tr>
+<tr>
+<td>ánh sáng, màu</td>
+<td><code>light_pos</code>, <code>light_diffuse</code>, <code>geom_rgba</code></td>
+<td>rộng</td>
+<td>rẻ, cứ làm rộng</td>
+</tr>
+<tr>
+<td>cảm biến</td>
+<td><span class="arithmatex">\(N\)</span>, <span class="arithmatex">\(K\)</span>, tỉ lệ tia mất</td>
+<td>×0.5 đến ×2</td>
+<td>cộng ở phía bridge</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>mj_setConst</code></strong> phải gọi sau khi đổi khối lượng, quán tính, trọng tâm hoặc <code>armature</code>. MuJoCo tính sẵn nhiều đại lượng lúc biên dịch, trong đó có <span class="arithmatex">\(\hat A\)</span> của <a href="../../bai/tiep-xuc-mem/">bài 25.3</a>. Không cập nhật thì độ cứng tiếp xúc sai theo.</p>
+<p><em>Vì sao phải nhân quán tính cùng khối lượng.</em> Quán tính là <span class="arithmatex">\(\int\rho(\ldots)dV\)</span>. Nhân <span class="arithmatex">\(\rho\)</span> với <span class="arithmatex">\(c\)</span> thì khối lượng và cả ba quán tính chính cùng nhân <span class="arithmatex">\(c\)</span>, bất đẳng thức tam giác giữ nguyên. Xê dịch riêng từng quán tính có thể tạo vật thể không tồn tại.</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/mujoco_sysid.py</span>
+<pre><span></span><code><span id="__span-7-1"><a href="#__codelineno-7-1" id="__codelineno-7-1" name="__codelineno-7-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">randomize</span><span class="p">(</span><span class="n">nominal</span><span class="p">,</span> <span class="n">rng</span><span class="p">,</span> <span class="n">mass</span><span class="o">=</span><span class="mf">0.15</span><span class="p">,</span> <span class="n">com</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">friction</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">joint</span><span class="o">=</span><span class="mf">0.4</span><span class="p">,</span> <span class="n">latency</span><span class="o">=</span><span class="p">(</span><span class="mf">0.02</span><span class="p">,</span> <span class="mf">0.12</span><span class="p">)):</span>
+</span><span id="__span-7-2"><a href="#__codelineno-7-2" id="__codelineno-7-2" name="__codelineno-7-2"></a><span class="w">    </span><span class="sd">"""A perturbed copy of a compiled model. mass, friction, joint: relative; com: m; latency: s."""</span>
+</span><span id="__span-7-3"><a href="#__codelineno-7-3" id="__codelineno-7-3" name="__codelineno-7-3"></a>    <span class="n">m</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">nominal</span><span class="p">)</span>
+</span><span id="__span-7-4"><a href="#__codelineno-7-4" id="__codelineno-7-4" name="__codelineno-7-4"></a>    <span class="n">scale</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">mass</span><span class="p">,</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">mass</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">nbody</span><span class="p">)</span>
+</span><span id="__span-7-5"><a href="#__codelineno-7-5" id="__codelineno-7-5" name="__codelineno-7-5"></a>    <span class="n">m</span><span class="o">.</span><span class="n">body_mass</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">scale</span>
+</span><span id="__span-7-6"><a href="#__codelineno-7-6" id="__codelineno-7-6" name="__codelineno-7-6"></a>    <span class="n">m</span><span class="o">.</span><span class="n">body_inertia</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">scale</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span>                                 <span class="c1"># same shape, other density: stays valid</span>
+</span><span id="__span-7-7"><a href="#__codelineno-7-7" id="__codelineno-7-7" name="__codelineno-7-7"></a>    <span class="n">m</span><span class="o">.</span><span class="n">body_ipos</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span> <span class="o">+=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="n">com</span><span class="p">,</span> <span class="n">com</span><span class="p">,</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">nbody</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span> <span class="o">*</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">body_mass</span><span class="p">[</span><span class="mi">1</span><span class="p">:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mf">0.2</span><span class="p">)</span>
+</span><span id="__span-7-8"><a href="#__codelineno-7-8" id="__codelineno-7-8" name="__codelineno-7-8"></a>    <span class="n">m</span><span class="o">.</span><span class="n">geom_friction</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">*=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">friction</span><span class="p">,</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">friction</span><span class="p">)</span>    <span class="c1"># one floor, one draw for all geoms</span>
+</span><span id="__span-7-9"><a href="#__codelineno-7-9" id="__codelineno-7-9" name="__codelineno-7-9"></a>    <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">dof_damping</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">dof_frictionloss</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">dof_armature</span><span class="p">):</span>
+</span><span id="__span-7-10"><a href="#__codelineno-7-10" id="__codelineno-7-10" name="__codelineno-7-10"></a>        <span class="n">field</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">joint</span><span class="p">,</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">joint</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">nv</span><span class="p">)</span>
+</span><span id="__span-7-11"><a href="#__codelineno-7-11" id="__codelineno-7-11" name="__codelineno-7-11"></a>    <span class="k">if</span> <span class="n">m</span><span class="o">.</span><span class="n">nu</span> <span class="ow">and</span> <span class="n">m</span><span class="o">.</span><span class="n">actuator_delay</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+</span><span id="__span-7-12"><a href="#__codelineno-7-12" id="__codelineno-7-12" name="__codelineno-7-12"></a>        <span class="n">m</span><span class="o">.</span><span class="n">actuator_delay</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">*</span><span class="n">latency</span><span class="p">)</span>
+</span><span id="__span-7-13"><a href="#__codelineno-7-13" id="__codelineno-7-13" name="__codelineno-7-13"></a>    <span class="k">if</span> <span class="n">m</span><span class="o">.</span><span class="n">nlight</span><span class="p">:</span>
+</span><span id="__span-7-14"><a href="#__codelineno-7-14" id="__codelineno-7-14" name="__codelineno-7-14"></a>        <span class="n">m</span><span class="o">.</span><span class="n">light_pos</span><span class="p">[:]</span> <span class="o">+=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="n">m</span><span class="o">.</span><span class="n">light_pos</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
+</span><span id="__span-7-15"><a href="#__codelineno-7-15" id="__codelineno-7-15" name="__codelineno-7-15"></a>        <span class="n">m</span><span class="o">.</span><span class="n">light_diffuse</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">1.3</span><span class="p">)</span>
+</span><span id="__span-7-16"><a href="#__codelineno-7-16" id="__codelineno-7-16" name="__codelineno-7-16"></a>    <span class="n">m</span><span class="o">.</span><span class="n">geom_rgba</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">clip</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">geom_rgba</span><span class="p">[:,</span> <span class="p">:</span><span class="mi">3</span><span class="p">]</span> <span class="o">+</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="o">-</span><span class="mf">0.15</span><span class="p">,</span> <span class="mf">0.15</span><span class="p">,</span> <span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">ngeom</span><span class="p">,</span> <span class="mi">3</span><span class="p">)),</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-7-17"><a href="#__codelineno-7-17" id="__codelineno-7-17" name="__codelineno-7-17"></a>    <span class="n">m</span><span class="o">.</span><span class="n">cam_fovy</span><span class="p">[:]</span> <span class="o">*=</span> <span class="n">rng</span><span class="o">.</span><span class="n">uniform</span><span class="p">(</span><span class="mf">0.97</span><span class="p">,</span> <span class="mf">1.03</span><span class="p">)</span>
+</span><span id="__span-7-18"><a href="#__codelineno-7-18" id="__codelineno-7-18" name="__codelineno-7-18"></a>    <span class="n">mujoco</span><span class="o">.</span><span class="n">mj_setConst</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="n">mujoco</span><span class="o">.</span><span class="n">MjData</span><span class="p">(</span><span class="n">m</span><span class="p">))</span>                             <span class="c1"># recompute everything derived from masses</span>
+</span><span id="__span-7-19"><a href="#__codelineno-7-19" id="__codelineno-7-19" name="__codelineno-7-19"></a>    <span class="k">return</span> <span class="n">m</span>
+</span></code></pre></div>
+<h2 id="vi-du-so">27.5.4. Ví dụ số</h2>
+<p><strong>a) Quên <code>mj_setConst</code>.</strong> Bi 0.1 kg đổi thành 1 kg: lún 1962 µm nếu quên, 367 µm nếu gọi. 367 µm là con số đúng, vì độ lún không phụ thuộc khối lượng (<a href="../../bai/tiep-xuc-mem/">bài 25.3</a>).</p>
+<p><strong>b) Chọn <span class="arithmatex">\(k_p\)</span> cho vòng hướng repo A</strong> (<a href="../../bai/do-tre/">bài 27.3</a>), chi phí <span class="arithmatex">\(\int t\,\lvert e\rvert\,dt\)</span> khi xoay 1 rad:</p>
+<ul>
+<li>Tối ưu trên mô hình lý tưởng, không trễ: <span class="arithmatex">\(k_p=10\)</span>.</li>
+<li>Tối ưu trên 12 mô hình, trễ 20–200 ms, quán tính ±20 %: <span class="arithmatex">\(k_p=3.5\)</span>.</li>
+</ul>
+<p>Đem thử với các độ trễ cụ thể:</p>
+<table>
+<thead>
+<tr>
+<th>Trễ thật</th>
+<th><span class="arithmatex">\(k_p=10\)</span>: chi phí / vọt lố</th>
+<th><span class="arithmatex">\(k_p=3.5\)</span>: chi phí / vọt lố</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 ms</td>
+<td><strong>0.046</strong> / 2.3°</td>
+<td>0.116 / 0.0°</td>
+</tr>
+<tr>
+<td>50 ms</td>
+<td>0.096 / 10.2°</td>
+<td>0.103 / 0.0°</td>
+</tr>
+<tr>
+<td>120 ms</td>
+<td>1.097 / 21.7°</td>
+<td><strong>0.116</strong> / 5.1°</td>
+</tr>
+<tr>
+<td>180 ms</td>
+<td>1.585 / 32.1°</td>
+<td><strong>0.249</strong> / 14.0°</td>
+</tr>
+</tbody>
+</table>
+<p>Trong phòng lab lý tưởng, bộ số ngẫu nhiên hóa <strong>thua</strong> 2.5 lần. Khi trễ 120 ms, nó thắng 9.5 lần, còn <span class="arithmatex">\(k_p=10\)</span> thì lắc biên độ 38° và sau 60 s vẫn chưa dừng.</p>
+<p><strong>c) Đừng ngẫu nhiên hóa thứ vô ích.</strong> 20 xe mẫu với khối lượng, ma sát, trọng tâm khác nhau, cùng <code>/cmd_vel</code> trong 3 s: điểm cuối chỉ tản 4–5 mm và 0.7°. Vòng tốc độ bánh đã triệt tiêu gần hết. Với bài toán này, trễ và sai bán kính bánh đáng ngẫu nhiên hóa hơn khối lượng.</p>
+<h2 id="bay-hay-gap">27.5.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Khoảng quá rộng</strong>: bộ điều khiển trở nên rụt rè, chậm ở mọi nơi. Thu hẹp bằng phép đo rồi mới nới.</li>
+<li><strong>Khoảng không chứa robot thật</strong>: trung bình trên 1000 mô hình sai cùng một kiểu vẫn sai. Khớp trước, ngẫu nhiên sau.</li>
+<li><strong>Đổi tham số giữa chừng một lượt chạy</strong>: ma sát nhảy bậc sinh xung lực. Chỉ đổi lúc <code>reset</code>.</li>
+<li><strong>Sửa thẳng mô hình gốc</strong>: sai số cộng dồn qua mỗi lượt. Luôn sao chép từ bản danh định, như <code>randomize</code> làm.</li>
+</ul>
+<h2 id="tu-kiem-tra">27.5.6. Tự kiểm tra</h2>
+<details>
+<summary>Huấn luyện YOLO cho repo C bằng ảnh MuJoCo. Nên ngẫu nhiên hóa nhóm nào trước?</summary>
+<p>Ánh sáng, màu, vân bề mặt, nền, <code>fovy</code> và vị trí camera, rồi nhiễu và nhòe ảnh cộng thêm sau khi vẽ. Khối lượng và ma sát không ảnh hưởng tới ảnh. Vẫn cần vài chục ảnh thật để kiểm tra, vì MuJoCo không mô phỏng ống kính và ISP của webcam.</p>
+</details>
+<details>
+<summary>Có 12 mô hình ngẫu nhiên và bộ số tốt trên cả 12. Làm sao biết nó không chỉ hợp với 12 cái đó?</summary>
+<p>Thử trên mẫu mới chưa dùng để chọn, giống tập validation. Bảng ở phần b dùng bốn độ trễ không nằm trong tập 12 mô hình.</p>
+</details>
+

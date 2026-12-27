@@ -1,0 +1,79 @@
+<?xml version="1.0"?>
+<!-- A 5-joint arm made of hobby servos: yaw, shoulder, elbow, wrist roll, wrist pitch. All joints at 0: it stands straight up. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="my_arm">
+  <xacro:include filename="$(find my_robot_description)/urdf/inertia.xacro"/>
+
+  <!-- -8<- [start:size] -->
+  <!-- from one joint axis to the next, measured from centre to centre [m] -->
+  <xacro:property name="base_h" value="0.060"/>
+  <xacro:property name="shoulder_h" value="0.0325"/>
+  <xacro:property name="upper_l" value="0.120"/>
+  <xacro:property name="elbow_l" value="0.040"/>
+  <xacro:property name="fore_l" value="0.090"/>
+  <xacro:property name="tool_l" value="0.100"/>
+  <xacro:property name="finger_l" value="0.045"/>
+  <!-- -8<- [end:size] -->
+
+  <material name="grey"><color rgba="0.55 0.58 0.65 1"/></material>
+  <material name="orange"><color rgba="0.95 0.55 0.15 1"/></material>
+
+  <!-- -8<- [start:bar] -->
+  <!-- a bar that starts at the frame of the link and grows along +z -->
+  <xacro:macro name="bar" params="name x y l m color">
+    <link name="${name}">
+      <xacro:box_inertial m="${m}" x="${x}" y="${y}" z="${l}"><origin xyz="0 0 ${l/2}"/></xacro:box_inertial>
+      <visual>
+        <origin xyz="0 0 ${l/2}"/><geometry><box size="${x} ${y} ${l}"/></geometry><material name="${color}"/>
+      </visual>
+      <collision><origin xyz="0 0 ${l/2}"/><geometry><box size="${x} ${y} ${l}"/></geometry></collision>
+    </link>
+  </xacro:macro>
+
+  <xacro:macro name="turn" params="n parent child z axis lower upper">
+    <joint name="joint${n}" type="revolute">
+      <parent link="${parent}"/><child link="${child}"/>
+      <origin xyz="0 0 ${z}"/><axis xyz="${axis}"/>
+      <limit lower="${lower}" upper="${upper}" effort="0.9" velocity="3.0"/>
+    </joint>
+  </xacro:macro>
+  <!-- -8<- [end:bar] -->
+
+  <!-- -8<- [start:chain] -->
+  <link name="world"/>
+  <joint name="mount" type="fixed"><parent link="world"/><child link="base"/></joint>
+
+  <xacro:bar name="base"     x="0.090" y="0.090" l="${base_h - 0.002}"  m="0.30" color="grey"/>
+  <xacro:bar name="turret"   x="0.050" y="0.050" l="${shoulder_h}"      m="0.06" color="orange"/>
+  <xacro:bar name="upper"    x="0.036" y="0.030" l="${upper_l}"         m="0.12" color="grey"/>
+  <xacro:bar name="elbow"    x="0.036" y="0.030" l="${elbow_l - 0.002}" m="0.06" color="orange"/>
+  <xacro:bar name="forearm"  x="0.030" y="0.030" l="${fore_l}"          m="0.06" color="grey"/>
+  <xacro:bar name="palm"     x="0.030" y="0.060" l="${tool_l - finger_l - 0.001}" m="0.06" color="orange"/>
+
+  <xacro:turn n="1" parent="base"    child="turret"  z="${base_h}"     axis="0 0 1" lower="-1.449" upper="1.518"/>
+  <xacro:turn n="2" parent="turret"  child="upper"   z="${shoulder_h}" axis="0 1 0" lower="-1.620" upper="1.220"/>
+  <xacro:turn n="3" parent="upper"   child="elbow"   z="${upper_l}"    axis="0 1 0" lower="-0.550" upper="1.550"/>
+  <xacro:turn n="4" parent="elbow"   child="forearm" z="${elbow_l}"    axis="0 0 1" lower="-1.396" upper="1.571"/>
+  <xacro:turn n="5" parent="forearm" child="palm"    z="${fore_l}"     axis="0 1 0" lower="-0.611" upper="1.571"/>
+  <!-- -8<- [end:chain] -->
+
+  <!-- -8<- [start:tool] -->
+  <link name="tool0"/>
+  <joint name="tool_mount" type="fixed">
+    <parent link="palm"/><child link="tool0"/><origin xyz="0 0 ${tool_l}"/>
+  </joint>
+
+  <xacro:macro name="finger" params="side sign">
+    <xacro:bar name="${side}_finger" x="0.012" y="0.008" l="${finger_l}" m="0.01" color="grey"/>
+    <joint name="${side}_finger_joint" type="prismatic">
+      <parent link="palm"/><child link="${side}_finger"/>
+      <origin xyz="0 ${sign*0.004} ${tool_l - finger_l}"/><axis xyz="0 ${sign} 0"/>
+      <limit lower="0.0" upper="0.020" effort="5.0" velocity="0.10"/>
+      <xacro:if value="${side == 'right'}"><mimic joint="left_finger_joint" multiplier="1.0" offset="0.0"/></xacro:if>
+    </joint>
+  </xacro:macro>
+  <xacro:finger side="left" sign="1"/>
+  <xacro:finger side="right" sign="-1"/>
+  <!-- -8<- [end:tool] -->
+
+  <xacro:include filename="$(find my_arm_description)/urdf/servos.xacro"/>
+</robot>

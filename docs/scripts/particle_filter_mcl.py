@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Chapter 03, section 03.9: importance sampling, resampling, beam model and Monte Carlo localization.
+"""Lesson 12.5: importance sampling, resampling, beam model and Monte Carlo localization.
 
 Run from the repo root to print every number used in the section (about 80 s on 4 cores):
     python3 docs/scripts/particle_filter_mcl.py
     python3 docs/scripts/particle_filter_mcl.py ess      # one part: ess resample kld beam fit kidnap cost
 Units are SI (m, rad, s). Poses are (x, y, yaw) of base_footprint in `map`. Requires numpy.
-The map, the drive and the KLD bound come from ch04_amcl.py, the room and the LiDAR from ch03_lidar.py.
+The map, the drive and the KLD bound come from amcl_localization.py, the room and the LiDAR from lidar_scan.py.
 """
 import math
 import sys
@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-import ch03_lidar as c3  # noqa: E402
-import ch04_amcl as c4  # noqa: E402
+import lidar_scan as c3  # noqa: E402
+import amcl_localization as c4  # noqa: E402
 
 GOLDEN = (math.sqrt(5) - 1) / 2
 
@@ -155,7 +155,7 @@ class Mcl:
 
 
 def track(seed=0, drive=None, start=(0.0, 0.0, 0.0), std=(0.0, 0.0, 0.0), kidnap=None, crowd=0.0, **config):
-    """Same experiment and same rows as ch04_amcl.track, with the filter of this file."""
+    """Same experiment and same rows as amcl_localization.track, with the filter of this file."""
     drive = c4.Drive(**(drive or {}))
     if kidnap:
         k = np.searchsorted(drive.t, kidnap[0])
@@ -185,7 +185,7 @@ def injection_step(b, ratio, nu=1.0, p_max=1.0, basin=0.0):
 
 
 def show_ess():
-    print("03.9 importance sampling")
+    print("12.5 importance sampling")
     rng = np.random.default_rng(0)
     for dim in (1, 2, 3, 6):
         row = []
@@ -220,7 +220,7 @@ def lineages(method, n=500, steps=300, seed=0):
 
 
 def show_resample():
-    print("03.9 resampling")
+    print("12.5 resampling")
     w = np.array([0.02, 0.36, 0.40, 0.18, 0.04])
     print(f"  comb with r = 0.5: {np.bincount(draw(w, (0.5 + np.arange(5)) / 5), minlength=5)}")
     rng = np.random.default_rng(1)
@@ -239,7 +239,7 @@ def show_resample():
 
 
 def show_kld():
-    print("03.9 KLD bound")
+    print("12.5 KLD bound")
     rng = np.random.default_rng(2)
     k, eps = 50, 0.05
     p = rng.dirichlet(np.full(k, 5.0))
@@ -257,7 +257,7 @@ def show_kld():
 
 
 def show_beam():
-    print("03.9 beam model against likelihood field")
+    print("12.5 beam model against likelihood field")
     w, sigma, lam = np.array([0.80, 0.10, 0.02, 0.08]), 0.05, 1.0
     for name, z_exp in (("A, wall at 2 m", 2.0), ("B, partition at 1 m, wall at 2 m", 1.0)):
         p = beam_parts(np.array([2.0]), np.array([z_exp]), sigma, lam)[:, 0]
@@ -285,7 +285,7 @@ def show_beam():
 
 
 def show_fit(n=20000):
-    print("03.9 beam parameters by EM")
+    print("12.5 beam parameters by EM")
     rng = np.random.default_rng(4)
     x, y, a = rng.uniform(-2.3, 1.4, n), rng.uniform(-1.6, 2.0, n), rng.uniform(-np.pi, np.pi, n)
     z_exp = c3.raycast(x, y, a)
@@ -306,7 +306,7 @@ RECOVERY = {"off": {}, "nu 1, no cap": dict(nu=1.0, p_max=1.0), "nu 2, no cap": 
 
 
 def show_kidnap(seeds=16):
-    print("03.9 tempering: two laps, particles 2000, sigma 0.1")
+    print("12.5 tempering: two laps, particles 2000, sigma 0.1")
     jobs = {(tau, crowd): dict(tau=tau, crowd=crowd) for tau in (1.0, 10.0, 30.0) for crowd in (0.0, 0.6)}
     jobs |= {("moved", k): dict(**MOVED, **(dict(a_slow=0.001, a_fast=0.1, **v) if v else {}))
              for k, v in RECOVERY.items()}
@@ -321,7 +321,7 @@ def show_kidnap(seeds=16):
     for tau in (1.0, 10.0, 30.0):
         print(f"  tau {tau:4.0f}: rms {rms(runs[tau, 0.0]):5.1f} mm, max {top(runs[tau, 0.0]):4.0f}; "
               f"60 % of the rays blocked: rms {rms(runs[tau, 0.6]):5.1f} mm, max {top(runs[tau, 0.6]):4.0f}")
-    print("03.9 kidnapped robot, a_slow 0.001, a_fast 0.1")
+    print("12.5 kidnapped robot, a_slow 0.001, a_fast 0.1")
     for k in RECOVERY:
         t = np.array([c4.settle_time(r) for r in runs["moved", k]]) - 16
         print(f"  {k:14s} found {np.isfinite(t).sum():2d}/{len(t)}, median "
@@ -343,7 +343,7 @@ def show_kidnap(seeds=16):
 
 
 def show_cost(n=2000):
-    print(f"03.9 cost of one update, {n} particles, 60 rays")
+    print(f"12.5 cost of one update, {n} particles, 60 rays")
     field, rng = c4.Field(c4.grid_map(), c4.RES, c4.ORIGIN), np.random.default_rng(5)
     poses = rng.standard_normal((n, 3)) * 0.1
     _, _, scan = c3.true_scan(lambda t: np.zeros((3,) + np.shape(t)), 0.0, c4.T)

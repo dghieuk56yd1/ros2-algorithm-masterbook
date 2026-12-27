@@ -1,0 +1,251 @@
+<h1>13.9. Chọn bộ lọc theo CPU, tần số, RAM</h1>
+<h2 id="tai-sao-can">13.9.1. Tại sao cần</h2>
+<p>Chọn thừa thì ESP32 lỡ nhịp PID 50 Hz. Chọn thiếu thì robot xoay lệch mà không biết.</p>
+<h2 id="hinh-dung">13.9.2. Hình dung</h2>
+<pre class="mermaid"><code>flowchart TB
+    A{"Cần gì?"} --&gt;|"Chỉ roll, pitch"| B{"Xe hay tăng tốc?"}
+    B -- "ít" --&gt; C["Complementary hoặc Mahony&lt;br/&gt;trên MCU"]
+    B -- "nhiều" --&gt; D["ESKF có gating&lt;br/&gt;trên MCU"]
+    A --&gt;|"x, y, θ trên sàn phẳng"| E{"Trừ được bias gyro&lt;br/&gt;lúc đứng yên?"}
+    E -- "có" --&gt; F["robot_localization&lt;br/&gt;trên PC"]
+    E -- "không" --&gt; G["EKF 7 biến, bài 13.4"]
+    A --&gt;|"Bánh trượt nhiều"| H["Scan matching&lt;br/&gt;trên PC, 5-10 Hz"]
+    A --&gt;|"Chỗ đứng trên bản đồ có sẵn"| J["AMCL, bài 12.5&lt;br/&gt;trên PC, 5-10 Hz"]
+    A --&gt;|"Hướng 3D và vị trí 3D"| I["LiDAR-Inertial, chương 14"]</code></pre>
+<h2 id="giai-phau">13.9.3. Giải phẫu</h2>
+<p>Bộ lọc viết thẳng với <span class="arithmatex">\(n\)</span> biến, <span class="arithmatex">\(m\)</span> phép đo, Joseph form cần khoảng <span class="arithmatex">\(2n^3\)</span> phép nhân cho <span class="arithmatex">\(FPF^\top\)</span> và <span class="arithmatex">\(2n^3\)</span> cho <span class="arithmatex">\(APA^\top\)</span>, cộng các số hạng có <span class="arithmatex">\(m\)</span>. RAM cho trạng thái và <span class="arithmatex">\(P\)</span> ở <code>float32</code> là <span class="arithmatex">\(4(n+n^2)\)</span> byte. Thời gian ước lượng:</p>
+<div class="arithmatex">\[
+t\approx\frac{c\,N_{mul}}{f_{clk}},\qquad \text{tải CPU}=t\cdot f_{loop}
+\]</div>
+<p><span class="arithmatex">\(c\)</span> là số chu kỳ máy cho mỗi phép nhân, kể cả cộng, đọc và ghi bộ nhớ. Bảng dưới <strong>giả định</strong> <span class="arithmatex">\(c=10\)</span>, <span class="arithmatex">\(f_{clk}=240\)</span> MHz (ESP32, <code>float32</code>). Số phép nhân là đếm được; cột thời gian là <strong>ước lượng, chưa đo</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Bộ lọc</th>
+<th><span class="arithmatex">\(n\)</span></th>
+<th>Phép nhân mỗi chu kỳ</th>
+<th>RAM</th>
+<th>Ước lượng trên ESP32</th>
+<th>Tần số hợp lý</th>
+<th>Nơi chạy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Complementary</td>
+<td>2</td>
+<td>khoảng 10, cộng <code>atan2</code></td>
+<td>8 B</td>
+<td>vài µs</td>
+<td>100-1000 Hz</td>
+<td>MCU bất kỳ</td>
+</tr>
+<tr>
+<td>Mahony</td>
+<td>4 + 3</td>
+<td>dưới 100</td>
+<td>28 B</td>
+<td>vài µs</td>
+<td>100-1000 Hz</td>
+<td>MCU có FPU</td>
+</tr>
+<tr>
+<td>Madgwick 6 trục</td>
+<td>4</td>
+<td>109 phép tính (<a href="https://courses.cs.washington.edu/courses/cse466/14au/labs/l4/madgwick_internal_report.pdf">tác giả</a>)</td>
+<td>16 B</td>
+<td>khoảng 5 µs</td>
+<td>100-1000 Hz</td>
+<td>MCU có FPU</td>
+</tr>
+<tr>
+<td>ESKF hướng</td>
+<td>6</td>
+<td>1359</td>
+<td>168 B</td>
+<td>0.06 ms</td>
+<td>100-400 Hz</td>
+<td>MCU có FPU</td>
+</tr>
+<tr>
+<td>EKF 2D, bài 13.4</td>
+<td>7</td>
+<td>2011</td>
+<td>224 B</td>
+<td>0.08 ms</td>
+<td>50-100 Hz</td>
+<td>MCU có FPU hoặc PC</td>
+</tr>
+<tr>
+<td><code>robot_localization</code> EKF</td>
+<td>15</td>
+<td>16 941</td>
+<td>960 B</td>
+<td>0.7 ms (gói gốc chỉ chạy trên Linux)</td>
+<td>30-100 Hz</td>
+<td>Raspberry Pi, PC</td>
+</tr>
+<tr>
+<td>UKF 15 biến</td>
+<td>15</td>
+<td>19 787, cộng 31 lần gọi <span class="arithmatex">\(f\)</span>, <span class="arithmatex">\(h\)</span></td>
+<td>960 B</td>
+<td>0.8 ms</td>
+<td>30-100 Hz</td>
+<td>PC</td>
+</tr>
+<tr>
+<td><a href="../../chuong/12/">AMCL</a> 2000 hạt</td>
+<td>3</td>
+<td>tỉ lệ với hạt × tia</td>
+<td>khoảng 128 kB</td>
+<td>không</td>
+<td>theo LiDAR, 5-10 Hz</td>
+<td>PC</td>
+</tr>
+<tr>
+<td>MCL tự viết, 500 hạt, 60 tia, bảng khoảng cách 1 B mỗi ô</td>
+<td>3</td>
+<td>240 000 (8 mỗi tia)</td>
+<td>8 kB hạt + 14 kB bảng (phòng 7 m x 5 m)</td>
+<td>10 ms</td>
+<td>5 Hz, tải 5 %</td>
+<td>ESP32 làm được về lý thuyết, nên để trên PC</td>
+</tr>
+<tr>
+<td>Beam model, 2000 hạt, 60 tia</td>
+<td>3</td>
+<td>gấp khoảng 27 lần likelihood field (đo bằng numpy: 146 ms so với 5.5 ms)</td>
+<td>như AMCL</td>
+<td>không</td>
+<td>dưới 5 Hz nếu không tính sẵn bảng dò tia</td>
+<td>PC</td>
+</tr>
+<tr>
+<td>ICP, GICP, NDT</td>
+<td>3 hoặc 6</td>
+<td>tỉ lệ với số điểm × số vòng lặp</td>
+<td>đám điểm</td>
+<td>không</td>
+<td>5-20 Hz</td>
+<td>PC</td>
+</tr>
+</tbody>
+</table>
+<p>Dùng <code>double</code> trên ESP32 thì phải mô phỏng bằng phần mềm, chậm hơn nhiều lần.</p>
+<p><strong>Theo môi trường thực tế:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Môi trường</th>
+<th>Điều hỏng trước</th>
+<th>Nên dùng</th>
+<th>Tránh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Phòng nhỏ, sàn phẳng, bản đồ đúng</td>
+<td>Odometry xoay</td>
+<td>Gyro + encoder vào EKF, AMCL 500-2000 hạt</td>
+<td>Bộ lọc 15 biến đủ 3D</td>
+</tr>
+<tr>
+<td>Hành lang dài, ít đặc điểm</td>
+<td>Vị trí <strong>dọc</strong> hành lang</td>
+<td>EKF tin encoder theo trục dọc, scan matching chỉ theo hướng có ràng buộc</td>
+<td>Tin <span class="arithmatex">\(\sigma\)</span> của ICP</td>
+</tr>
+<tr>
+<td>Đông người</td>
+<td>Tia bị che</td>
+<td>Likelihood field, <span class="arithmatex">\(\tau\)</span> lớn hoặc tổng lập phương</td>
+<td>Tích thuần, beam model chưa fit <span class="arithmatex">\(w_{short}\)</span></td>
+</tr>
+<tr>
+<td>Phòng giống nhau, phải khởi động ở đâu cũng được</td>
+<td>Nhiều đỉnh xác suất</td>
+<td>Bộ lọc hạt, mốc QR hoặc AprilTag</td>
+<td>Mọi bộ lọc Kalman</td>
+</tr>
+<tr>
+<td>Sàn trơn, thảm, skid-steer</td>
+<td>Encoder</td>
+<td>Gyro cho góc, scan matching cho vị trí, gating</td>
+<td>Tin <span class="arithmatex">\(v,\omega\)</span> từ bánh</td>
+</tr>
+<tr>
+<td>Xe tăng tốc mạnh, dốc, gờ</td>
+<td>Accelerometer</td>
+<td>ESKF có gating</td>
+<td>Complementary với <span class="arithmatex">\(\tau\)</span> nhỏ</td>
+</tr>
+<tr>
+<td>Kính, gương, kệ rỗng</td>
+<td>Bản đồ và LiDAR</td>
+<td>Vẽ vùng cấm tin, thêm camera hoặc siêu âm</td>
+<td>Chỉ một LiDAR 2D</td>
+</tr>
+<tr>
+<td>Ngoài trời, địa hình 3D</td>
+<td>Mô hình 2D</td>
+<td>LiDAR-Inertial (<a href="../../bai/ba-he-slam/">bài 14.7</a>), GNSS</td>
+<td>EKF 2D</td>
+</tr>
+</tbody>
+</table>
+<h2 id="danh-doi">13.9.4. Đánh đổi</h2>
+<table>
+<thead>
+<tr>
+<th>Bộ lọc</th>
+<th>Mạnh</th>
+<th>Yếu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Complementary, Mahony, Madgwick</td>
+<td>Rẻ, dễ chỉnh</td>
+<td>Độ lợi cố định, không biết mình đang sai</td>
+</tr>
+<tr>
+<td>EKF</td>
+<td>Rẻ nhất trong nhóm có hiệp phương sai</td>
+<td>Cần Jacobian, hỏng khi bất định lớn</td>
+</tr>
+<tr>
+<td>UKF</td>
+<td>Không cần Jacobian</td>
+<td>Trọng số âm, Cholesky có thể lỗi</td>
+</tr>
+<tr>
+<td>ESKF</td>
+<td>Đúng cho hướng 3D, sai số luôn nhỏ</td>
+<td>Nhiều quy ước dễ nhầm</td>
+</tr>
+<tr>
+<td>Hạt</td>
+<td>Nhiều giả thuyết, mô hình đo bất kỳ</td>
+<td>Số hạt nhân với <span class="arithmatex">\(\rho/\sqrt2\)</span> cho mỗi biến thêm vào</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vi-du-so">13.9.5. Ví dụ số</h2>
+<p>ESP32 của repo A chạy PID 50 Hz, chu kỳ 20 ms. Thêm EKF 7 biến ở 50 Hz: <span class="arithmatex">\(2011\cdot10/240\cdot10^6=84\)</span> µs, tải <span class="arithmatex">\(84\ \mu s\cdot50=0.4\)</span> %. Thêm ESKF hướng ở 200 Hz: <span class="arithmatex">\(57\ \mu s\cdot200=1.1\)</span> %. Về tính toán, cả hai đều vừa. Nghẽn thật nằm ở thời gian đọc I2C và gửi micro-ROS qua Wi-Fi, chưa đo trong sách.</p>
+<h2 id="bay-hay-gap">13.9.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Đặt tần số bộ lọc cao hơn cảm biến.</strong> <code>frequency: 200</code> với odometry 30 Hz chỉ phát thêm dự đoán, không thêm thông tin.</li>
+<li><strong>Lọc hai lần nối tiếp.</strong> Đưa hướng đã qua Madgwick vào EKF: nhiễu có tương quan theo thời gian, bộ lọc sau tự tin quá mức. Ưu tiên đưa <span class="arithmatex">\(\omega_z\)</span> thô đã trừ bias.</li>
+<li><strong>Chọn theo tên.</strong> UKF không tốt hơn EKF chỉ vì mới hơn. Đo NIS và NEES trên dữ liệu của mình.</li>
+</ul>
+<h2 id="tu-kiem-tra">13.9.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Repo A muốn thêm MPU6050 cho robot chạy sàn phẳng. Chọn gì?</summary>
+<p>Trên ESP32: đọc <span class="arithmatex">\(\omega_z\)</span> ở 100 Hz trở lên, trừ bias lúc đứng yên, publish <code>/imu/data</code>. Trên PC: <code>robot_localization</code> với <code>ekf.yaml</code> ở bài 13.5. Không cần Madgwick, vì roll và pitch không dùng. Không cần UKF, vì bất định mỗi bước rất nhỏ.</p>
+</details>
+<details>
+<summary>2. Repo B dừng ở mã QR mỗi 0.8 m. Có cần EKF không?</summary>
+<p>Mỗi mã QR cho vị trí tuyệt đối và đưa sai số về mức vài mm (<code>_references/sorting-robot-sim/docs/bao_cao/main.tex:441</code>). Trong 0.8 m, encoder với gyro đã trừ bias là đủ. EKF có ích để loại lần đọc QR sai bằng gating và để ước lượng <span class="arithmatex">\(s\)</span>, <span class="arithmatex">\(b\)</span> dần dần.</p>
+</details>
+

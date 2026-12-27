@@ -1,0 +1,303 @@
+<h1>8.5. Feedforward và chống windup</h1>
+<h2 id="windup">8.5.1. Feedforward và chống windup</h2>
+<h3 id="bai-toan">8.5.1.1. Bài toán</h3>
+<h4 id="tai-sao-can_3">Tại sao cần</h4>
+<p>PID thuần có hai điểm yếu vừa thấy hoặc sắp thấy:</p>
+<ul>
+<li><strong>Ì lúc khởi động</strong>: phải đợi <span class="arithmatex">\(I\)</span> tích đủ để thắng ma sát (bảng ở mục 8.4.6). Bánh cần 0.38 s mới đạt 90 % tốc độ đặt.</li>
+<li><strong>Lao đi sau khi kẹt</strong>: bánh vấp dây điện, <span class="arithmatex">\(I\)</span> cứ cộng dồn. Khi thoát ra, xe phóng tới trước vài cm trong lúc <span class="arithmatex">\(I\)</span> xả hết.</li>
+</ul>
+<p>Cách chữa điểm thứ nhất là <strong>feedforward</strong>. Nhưng ghép vội thì điểm thứ hai nặng hơn, đúng như repo A đang gặp.</p>
+<h4 id="hinh-dung_3">Hình dung</h4>
+<ul>
+<li><strong>Feedforward</strong> là kinh nghiệm: "muốn chạy cỡ này thì đạp ga cỡ này". Đạp ngay, không đợi thấy sai mới sửa. PI chỉ còn lo phần lẻ.</li>
+<li><strong>Windup</strong> là lò xo bị nén khi cửa khóa. Bạn càng đẩy lâu, lò xo càng nén. Cửa mở, lò xo bung và bạn ngã nhào. Chống windup là <strong>thôi nén lò xo khi biết cửa đang khóa</strong>.</li>
+</ul>
+<pre class="mermaid"><code>stateDiagram-v2
+    state "Bám tốt: e ≈ 0" as OK
+    state "Kẹt: duty đã chạm 1, e vẫn dương" as ST
+    state "I tiếp tục tăng vô ích" as WU
+    state "Nhả ra: duty còn kẹt ở 1" as RE
+    state "I dừng ở mức vừa đủ" as AW
+    [*] --&gt; OK
+    OK --&gt; ST: bánh vấp
+    ST --&gt; WU: không chống windup
+    ST --&gt; AW: có chống windup
+    WU --&gt; RE: hết vấp
+    RE --&gt; OK: vọt lố, chờ I xả
+    AW --&gt; OK: hết vấp, về nhanh</code></pre>
+<h4 id="vao-va-ra_3">Vào và ra</h4>
+<p>Cộng duty dự đoán trước <span class="arithmatex">\(u_{ff}(\omega^*)\)</span> để PI chỉ còn phải sửa sai lệch, trong khi:</p>
+<ul>
+<li>tích phân không tăng vô ích khi duty <strong>thật</strong> đã bão hòa;</li>
+<li>feedforward không gây vọt lố.</li>
+</ul>
+<h3 id="mo-hinh-toan-va-dan-xuat">8.5.1.2. Mô hình toán và dẫn xuất</h3>
+<p><strong>Feedforward tĩnh.</strong> Nghịch đảo mô hình ở trạng thái dừng, với <span class="arithmatex">\(\omega^*&gt;0\)</span>:</p>
+<div class="arithmatex">\[
+u_{ff}=u_0+\frac{\omega^*}{K}
+\]</div>
+<p>Đây là <span class="arithmatex">\(\omega=K(u-u_0)\)</span> giải ngược cho <span class="arithmatex">\(u\)</span>: duty thắng ma sát, cộng duty tạo tốc độ. Chạy lùi thì cả hai đổi dấu.</p>
+<p><strong>Lỗi 1: bão hòa tính sai chỗ.</strong> Repo A cho PID tự bão hòa ở <span class="arithmatex">\(\pm1\)</span> rồi mới cộng <span class="arithmatex">\(u_{ff}\)</span> và cắt lần nữa (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:189-191</code>). Duty thật bão hòa khi <span class="arithmatex">\(u_{ff}+P+I\ge1\)</span>, nhưng PID chỉ ngừng tích phân khi <span class="arithmatex">\(P+I\ge1\)</span> hoặc <span class="arithmatex">\(I=I_{max}\)</span>. Khi bánh bị giữ, <span class="arithmatex">\(I\)</span> chỉ cần tới <span class="arithmatex">\(1-u_{ff}-P\)</span> là duty đã chạm 1. Thực tế nó còn tăng tới <span class="arithmatex">\(\min(I_{max},\,1-P)\)</span>. Hiệu hai số là phần thừa:</p>
+<div class="arithmatex">\[
+\Delta I=\min(I_{max},\,1-P)-(1-u_{ff}-P)
+\]</div>
+<p>Sau đó, giả sử bánh chạy nhanh hơn lệnh một lượng <span class="arithmatex">\(\bar e&gt;0\)</span> không đổi. Khi ấy <span class="arithmatex">\(P=-K_p\bar e\)</span> và <span class="arithmatex">\(I\)</span> giảm dần: <span class="arithmatex">\(I(t)=I_{max}-K_i\bar e\,t\)</span>. Duty rời khỏi 1 khi <span class="arithmatex">\(u_{ff}-K_p\bar e+I(t)=1\)</span>, tức sau</p>
+<div class="arithmatex">\[
+t_x=\frac{I_{max}+u_{ff}-1-K_p\bar e}{K_i\bar e}
+\]</div>
+<p>Tài liệu của tác giả nói phần <span class="arithmatex">\(I\)</span> ngừng cộng dồn khi duty chạm tối đa (<code>_references/esp32-4wd-amr-ros2-humble/buoi/buoi06_lai_xe_va_pid.md:58-59</code>). Điều đó đúng với riêng lớp PID, không còn đúng với duty tổng khi <code>USE_FEEDFORWARD 1</code>.</p>
+<p><strong>Sửa lỗi 1.</strong> Đưa <span class="arithmatex">\(u_{ff}\)</span> vào trong PID, để <span class="arithmatex">\(base=u_{ff}+P+D\)</span> và so với giới hạn thật <span class="arithmatex">\([u_{lo},u_{hi}]\)</span>.</p>
+<p><strong>Mệnh đề 1.</strong> Nếu <span class="arithmatex">\(base\)</span> không đổi trong lúc bão hòa trên và <span class="arithmatex">\(I\)</span> ban đầu không vượt <span class="arithmatex">\(u_{hi}-base\)</span>, thì <span class="arithmatex">\(I\le u_{hi}-base\)</span> suốt thời gian đó. Khi <span class="arithmatex">\(e\)</span> đổi dấu và <span class="arithmatex">\(base\)</span> không tăng, duty rời bão hòa ngay trong bước đầu tiên.</p>
+<p><em>Chứng minh.</em> Mỗi lần tăng, <span class="arithmatex">\(I_{new}\le\max(I,\ u_{hi}-base)\)</span> theo luật cập nhật; quy nạp cho vế đầu. Khi <span class="arithmatex">\(e&lt;0\)</span>, <span class="arithmatex">\(I\)</span> giảm một lượng dương và <span class="arithmatex">\(base\)</span> không tăng, nên <span class="arithmatex">\(base+I&lt;u_{hi}\)</span>. <span class="arithmatex">\(\blacksquare\)</span></p>
+<p><strong>Lỗi 2: feedforward đúng lại buộc PI vọt lố.</strong></p>
+<p><strong>Mệnh đề 2.</strong> Xuất phát từ nghỉ với <span class="arithmatex">\(I=0\)</span>, lệnh nhảy lên <span class="arithmatex">\(\omega^*&gt;0\)</span>, hệ ổn định và <span class="arithmatex">\(I\)</span> không bị cắt. Nếu <span class="arithmatex">\(u_{ff}\)</span> đúng bằng duty xác lập thì <span class="arithmatex">\(y\)</span> <strong>chắc chắn</strong> vượt <span class="arithmatex">\(\omega^*\)</span>, với mọi <span class="arithmatex">\(K_p\)</span> và mọi <span class="arithmatex">\(K_i&gt;0\)</span>.</p>
+<p><em>Chứng minh.</em> Ở trạng thái dừng <span class="arithmatex">\(e=0\)</span>, <span class="arithmatex">\(D=0\)</span>, nên <span class="arithmatex">\(u_{ff}+I_\infty=u_{ss}\)</span>. Do <span class="arithmatex">\(I_\infty=K_iT\sum_ke_k\)</span>:</p>
+<div class="arithmatex">\[
+K_iT\sum_ke_k=u_{ss}-u_{ff}=0
+\]</div>
+<p>Bước đầu có <span class="arithmatex">\(e_0=\omega^*&gt;0\)</span>, vậy phải có bước <span class="arithmatex">\(e_k&lt;0\)</span>, tức <span class="arithmatex">\(y_k&gt;\omega^*\)</span>. <span class="arithmatex">\(\blacksquare\)</span></p>
+<p>Khi không có feedforward, <span class="arithmatex">\(\sum e_k=\frac{u_{ss}}{K_iT}&gt;0\)</span> nên không bắt buộc vọt lố. Nguyên nhân gốc: PI coi thời gian động cơ tăng tốc là sai số cần sửa.</p>
+<p><strong>Sửa lỗi 2.</strong> So <span class="arithmatex">\(y\)</span> với đáp ứng <strong>dự kiến</strong> của động cơ dưới feedforward, không so với bậc thang. Mô hình tham chiếu mô phỏng cả động cơ lẫn bộ lọc đo:</p>
+<div class="arithmatex">\[
+\hat\omega_{k+1}=\omega_g+(\hat\omega_k-\omega_g)e^{-T/\tau},\qquad
+\hat y_{k+1}=\hat y_k+\alpha\big(\bar{\hat\omega}_{k+1}-\hat y_k\big),\qquad
+e_k=\hat y_k-y_k
+\]</div>
+<p>với <span class="arithmatex">\(\omega_g\)</span> là <span class="arithmatex">\(\omega^*\)</span> cắt theo tốc độ tối đa đạt được và <span class="arithmatex">\(\bar{\hat\omega}\)</span> là trung bình trong chu kỳ. Mô hình đúng thì <span class="arithmatex">\(e\equiv0\)</span> và PI đứng yên; mô hình sai thì PI sửa đúng phần sai. Vì <span class="arithmatex">\(\hat y\to\omega^*\)</span>, sai số xác lập vẫn bằng 0.</p>
+<h3 id="ma-gia">8.5.1.3. Mã giả</h3>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-7-1"><a href="#__codelineno-7-1" id="__codelineno-7-1" name="__codelineno-7-1"></a>function WHEEL_CONTROL(target, y):
+</span><span id="__span-7-2"><a href="#__codelineno-7-2" id="__codelineno-7-2" name="__codelineno-7-2"></a>    ff &lt;- FEEDFORWARD(target)
+</span><span id="__span-7-3"><a href="#__codelineno-7-3" id="__codelineno-7-3" name="__codelineno-7-3"></a>    (lo, hi) &lt;- (0, 1) if target &gt; 0 else (-1, 0)      # one-channel encoder
+</span><span id="__span-7-4"><a href="#__codelineno-7-4" id="__codelineno-7-4" name="__codelineno-7-4"></a>    u  &lt;- PID(y_model, y, ff, lo, hi)
+</span><span id="__span-7-5"><a href="#__codelineno-7-5" id="__codelineno-7-5" name="__codelineno-7-5"></a>    advance the motor model toward CLAMP(target, +-w_full)
+</span><span id="__span-7-6"><a href="#__codelineno-7-6" id="__codelineno-7-6" name="__codelineno-7-6"></a>    y_model &lt;- same averaging and EMA as the real measurement
+</span><span id="__span-7-7"><a href="#__codelineno-7-7" id="__codelineno-7-7" name="__codelineno-7-7"></a>    return u
+</span></code></pre></div>
+<h3 id="code-chay-duoc">8.5.1.4. Code chạy được</h3>
+<div class="language-python highlight"><span class="filename">docs/scripts/wheel_pid.py</span>
+<pre><span></span><code><span id="__span-8-1"><a href="#__codelineno-8-1" id="__codelineno-8-1" name="__codelineno-8-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">feedforward</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">w_full</span><span class="o">=</span><span class="n">W_FULL</span><span class="p">,</span> <span class="n">u_min</span><span class="o">=</span><span class="n">U_MIN</span><span class="p">,</span> <span class="n">stop</span><span class="o">=</span><span class="mf">0.1</span><span class="p">):</span>
+</span><span id="__span-8-2"><a href="#__codelineno-8-2" id="__codelineno-8-2" name="__codelineno-8-2"></a><span class="w">    </span><span class="sd">"""Duty that holds `target` [rad/s] in steady state according to the static motor model."""</span>
+</span><span id="__span-8-3"><a href="#__codelineno-8-3" id="__codelineno-8-3" name="__codelineno-8-3"></a>    <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">target</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">stop</span><span class="p">:</span>
+</span><span id="__span-8-4"><a href="#__codelineno-8-4" id="__codelineno-8-4" name="__codelineno-8-4"></a>        <span class="k">return</span> <span class="mf">0.0</span>
+</span><span id="__span-8-5"><a href="#__codelineno-8-5" id="__codelineno-8-5" name="__codelineno-8-5"></a>    <span class="n">u</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">u_min</span> <span class="o">+</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">u_min</span><span class="p">)</span> <span class="o">*</span> <span class="nb">abs</span><span class="p">(</span><span class="n">target</span><span class="p">)</span> <span class="o">/</span> <span class="n">w_full</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-8-6"><a href="#__codelineno-8-6" id="__codelineno-8-6" name="__codelineno-8-6"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">copysign</span><span class="p">(</span><span class="n">u</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+</span><span id="__span-8-7"><a href="#__codelineno-8-7" id="__codelineno-8-7" name="__codelineno-8-7"></a>
+</span><span id="__span-8-8"><a href="#__codelineno-8-8" id="__codelineno-8-8" name="__codelineno-8-8"></a>
+</span><span id="__span-8-9"><a href="#__codelineno-8-9" id="__codelineno-8-9" name="__codelineno-8-9"></a><span class="k">class</span><span class="w"> </span><span class="nc">RepoA</span><span class="p">:</span>
+</span><span id="__span-8-10"><a href="#__codelineno-8-10" id="__codelineno-8-10" name="__codelineno-8-10"></a><span class="w">    </span><span class="sd">"""Repo A: the PID saturates on its own, then feedforward is added and clamped again."""</span>
+</span><span id="__span-8-11"><a href="#__codelineno-8-11" id="__codelineno-8-11" name="__codelineno-8-11"></a>
+</span><span id="__span-8-12"><a href="#__codelineno-8-12" id="__codelineno-8-12" name="__codelineno-8-12"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="__span-8-13"><a href="#__codelineno-8-13" id="__codelineno-8-13" name="__codelineno-8-13"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pid</span> <span class="o">=</span> <span class="n">Pid</span><span class="p">()</span>
+</span><span id="__span-8-14"><a href="#__codelineno-8-14" id="__codelineno-8-14" name="__codelineno-8-14"></a>
+</span><span id="__span-8-15"><a href="#__codelineno-8-15" id="__codelineno-8-15" name="__codelineno-8-15"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-8-16"><a href="#__codelineno-8-16" id="__codelineno-8-16" name="__codelineno-8-16"></a>        <span class="k">return</span> <span class="n">clamp</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pid</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">)</span> <span class="o">+</span> <span class="n">feedforward</span><span class="p">(</span><span class="n">target</span><span class="p">),</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-8-17"><a href="#__codelineno-8-17" id="__codelineno-8-17" name="__codelineno-8-17"></a>
+</span><span id="__span-8-18"><a href="#__codelineno-8-18" id="__codelineno-8-18" name="__codelineno-8-18"></a>
+</span><span id="__span-8-19"><a href="#__codelineno-8-19" id="__codelineno-8-19" name="__codelineno-8-19"></a><span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">:</span>
+</span><span id="__span-8-20"><a href="#__codelineno-8-20" id="__codelineno-8-20" name="__codelineno-8-20"></a><span class="w">    </span><span class="sd">"""Feedforward inside the PID, which only corrects deviations from the expected response."""</span>
+</span><span id="__span-8-21"><a href="#__codelineno-8-21" id="__codelineno-8-21" name="__codelineno-8-21"></a>
+</span><span id="__span-8-22"><a href="#__codelineno-8-22" id="__codelineno-8-22" name="__codelineno-8-22"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">tau</span><span class="o">=</span><span class="n">TAU</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">ALPHA</span><span class="p">,</span> <span class="n">w_full</span><span class="o">=</span><span class="n">W_FULL</span><span class="p">):</span>
+</span><span id="__span-8-23"><a href="#__codelineno-8-23" id="__codelineno-8-23" name="__codelineno-8-23"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">pid</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">tau</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w_full</span> <span class="o">=</span> <span class="n">Pid</span><span class="p">(),</span> <span class="n">tau</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">w_full</span>
+</span><span id="__span-8-24"><a href="#__codelineno-8-24" id="__codelineno-8-24" name="__codelineno-8-24"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">y</span> <span class="o">=</span> <span class="mf">0.0</span>                   <span class="c1"># expected wheel speed and expected measurement</span>
+</span><span id="__span-8-25"><a href="#__codelineno-8-25" id="__codelineno-8-25" name="__codelineno-8-25"></a>
+</span><span id="__span-8-26"><a href="#__codelineno-8-26" id="__codelineno-8-26" name="__codelineno-8-26"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">):</span>
+</span><span id="__span-8-27"><a href="#__codelineno-8-27" id="__codelineno-8-27" name="__codelineno-8-27"></a>        <span class="n">duty</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pid</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">y</span><span class="p">,</span> <span class="n">meas</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">feedforward</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w_full</span><span class="p">),</span>
+</span><span id="__span-8-28"><a href="#__codelineno-8-28" id="__codelineno-8-28" name="__codelineno-8-28"></a>                               <span class="n">lo</span><span class="o">=</span><span class="mf">0.0</span> <span class="k">if</span> <span class="n">target</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">hi</span><span class="o">=</span><span class="mf">0.0</span> <span class="k">if</span> <span class="n">target</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="mf">1.0</span><span class="p">)</span>
+</span><span id="__span-8-29"><a href="#__codelineno-8-29" id="__codelineno-8-29" name="__codelineno-8-29"></a>        <span class="n">goal</span> <span class="o">=</span> <span class="n">clamp</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">w_full</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">w_full</span><span class="p">)</span>     <span class="c1"># speed that feedforward can reach</span>
+</span><span id="__span-8-30"><a href="#__codelineno-8-30" id="__codelineno-8-30" name="__codelineno-8-30"></a>        <span class="n">a</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="n">dt</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">tau</span><span class="p">)</span>
+</span><span id="__span-8-31"><a href="#__codelineno-8-31" id="__codelineno-8-31" name="__codelineno-8-31"></a>        <span class="n">mean</span> <span class="o">=</span> <span class="n">goal</span> <span class="o">+</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">-</span> <span class="n">goal</span><span class="p">)</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">tau</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">a</span><span class="p">)</span> <span class="o">/</span> <span class="n">dt</span>     <span class="c1"># average over the next period</span>
+</span><span id="__span-8-32"><a href="#__codelineno-8-32" id="__codelineno-8-32" name="__codelineno-8-32"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">=</span> <span class="n">goal</span> <span class="o">+</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">w</span> <span class="o">-</span> <span class="n">goal</span><span class="p">)</span> <span class="o">*</span> <span class="n">a</span>
+</span><span id="__span-8-33"><a href="#__codelineno-8-33" id="__codelineno-8-33" name="__codelineno-8-33"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">y</span> <span class="o">+=</span> <span class="bp">self</span><span class="o">.</span><span class="n">alpha</span> <span class="o">*</span> <span class="p">(</span><span class="n">mean</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">y</span><span class="p">)</span>              <span class="c1"># same EMA as the measurement</span>
+</span><span id="__span-8-34"><a href="#__codelineno-8-34" id="__codelineno-8-34" name="__codelineno-8-34"></a>        <span class="k">return</span> <span class="n">duty</span>
+</span></code></pre></div>
+<p>Lớp <code>Book</code> là <code>[Đề xuất mới - chưa có trong repo gốc]</code>. Giới hạn <code>lo</code>, <code>hi</code> một phía thay cho <code>singleChannelDuty</code>, hàm chặn duty ngược chiều lệnh <strong>sau</strong> PID (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:193-195</code>): đó cũng là một chỗ bão hòa mà PID gốc không biết.</p>
+<h3 id="phan-tich">8.5.1.5. Phân tích</h3>
+<ul>
+<li><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span>, thêm hai biến trạng thái cho mô hình.</li>
+<li><strong>Tham số</strong>: <span class="arithmatex">\(u_0\)</span>, <span class="arithmatex">\(K\)</span>, <span class="arithmatex">\(\tau\)</span> từ nhận dạng. Chúng không cần thật chính xác, xem bảng độ nhạy bên dưới.</li>
+<li><strong>Điều kiện thất bại</strong>:<ul>
+<li><strong><span class="arithmatex">\(u_0\)</span> đặt quá lớn</strong>: feedforward đẩy dư ở tốc độ thấp, <span class="arithmatex">\(I\)</span> phải âm. Với giới hạn một phía, duty không thể âm để hãm, chỉ có thể về 0.</li>
+<li><strong>Kẹt rồi nhả vẫn vọt tốc</strong>: chống windup chặn phần tích phân thừa, không xóa được việc duty đang ở 1 lúc bánh được nhả.</li>
+<li><strong>Kẹt lâu</strong>: repo A báo lỗi và cắt động cơ khi <span class="arithmatex">\(|duty|\ge0.9\)</span> và <span class="arithmatex">\(|\omega|&lt;0.5\)</span> rad/s trong 1 s (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:39,42,43,208</code>). Vì vậy ví dụ dưới chỉ giữ bánh 0.8 s.</li>
+<li><strong>Lệnh đảo chiều mà không qua 0</strong>: <span class="arithmatex">\(I\)</span> của chiều cũ còn lại. Repo A chỉ xóa PID khi tốc độ đặt bằng 0 (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/src/control_task.cpp:185-187</code>).</li>
+</ul>
+</li>
+</ul>
+<p>Độ nhạy: vọt lố khi động cơ thật khác mô hình, bước <span class="arithmatex">\(0\to3.636\)</span> rad/s:</p>
+<table>
+<thead>
+<tr>
+<th>Động cơ thật</th>
+<th>Repo A</th>
+<th>Sách</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Đúng mô hình</td>
+<td>36 %</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(K\)</span> giảm 20 %</td>
+<td>22 %</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(K\)</span> tăng 30 %</td>
+<td>56 %</td>
+<td>2 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(u_0=0.25\)</span></td>
+<td>56 %</td>
+<td>4 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(u_0=0.42\)</span></td>
+<td>22 %</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\tau=0.05\)</span> s</td>
+<td>42 %</td>
+<td>2 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\tau=0.12\)</span> s</td>
+<td>35 %</td>
+<td>5 %</td>
+</tr>
+</tbody>
+</table>
+<p>Bậc thang là trường hợp xấu nhất. Cấu hình <code>velocity_smoother</code> của Nav2 trong repo A giới hạn gia tốc ở 0.8 m/s² (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:317</code>). Với lệnh tăng đều đúng gia tốc đó, vọt lố của repo A là 23 %, của sách là 1 %.</p>
+<h3 id="vi-du-tinh-so">8.5.1.6. Ví dụ tính số</h3>
+<p>Repo A, <span class="arithmatex">\(\omega^*=3.6364\)</span> rad/s: <span class="arithmatex">\(u_{ff}=0.35+\frac{3.6364}{15.385}=0.5864\)</span>.</p>
+<p><strong>Bước đầu tiên</strong>: <span class="arithmatex">\(u=u_{ff}+K_p\omega^*+K_iT\omega^*=0.5864+0.1818+0.0436=0.8118\)</span>, trong khi chỉ cần 0.5864 để giữ tốc độ.</p>
+<p><strong>Mệnh đề 2 trên số liệu</strong>: tích phân cuối là 0.002 khi có feedforward, và 0.586 khi chỉ có PID.</p>
+<p><strong>Bánh kẹt</strong>: <span class="arithmatex">\(P=0.1818\)</span> nên <span class="arithmatex">\(\Delta I=0.80-(1-0.5864-0.1818)=0.568\)</span>. Nếu sau đó bánh chạy nhanh hơn lệnh 20 %, <span class="arithmatex">\(\bar e=0.7273\)</span>:</p>
+<div class="arithmatex">\[
+t_x=\frac{0.80+0.5864-1-0.0364}{0.60\cdot0.7273}=0.80\ \text{s}
+\]</div>
+<p>Với cách của sách, trong lúc kẹt <span class="arithmatex">\(base=0.5864+0.1818=0.7682\)</span>, nên <span class="arithmatex">\(I\)</span> dừng ở <span class="arithmatex">\(1-0.7682=0.2318\)</span> thay vì 0.80. Khi nhả ra không có gì thừa để xả.</p>
+<p><strong>Ba bộ điều khiển trên cùng động cơ giả lập</strong>, encoder lượng tử hóa:</p>
+<table>
+<thead>
+<tr>
+<th>Tình huống</th>
+<th>Chỉ PID</th>
+<th>Repo A</th>
+<th>Sách</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bước <span class="arithmatex">\(0\to3.636\)</span>: vọt lố</td>
+<td>1 %</td>
+<td>36 %</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td>Bước <span class="arithmatex">\(0\to3.636\)</span>: vào hẳn ±5 %</td>
+<td>0.44 s</td>
+<td>0.38 s</td>
+<td><strong>0.24 s</strong></td>
+</tr>
+<tr>
+<td>Kẹt 0.8 s: <span class="arithmatex">\(I\)</span> lúc nhả</td>
+<td>0.800</td>
+<td>0.800</td>
+<td><strong>0.233</strong></td>
+</tr>
+<tr>
+<td>Kẹt 0.8 s: tốc độ đỉnh sau khi nhả</td>
+<td>5.65 rad/s</td>
+<td>8.95 rad/s</td>
+<td>6.30 rad/s</td>
+</tr>
+<tr>
+<td>Kẹt 0.8 s: quãng chạy thừa sau khi nhả</td>
+<td>20 mm</td>
+<td>73 mm</td>
+<td>27 mm</td>
+</tr>
+<tr>
+<td>Lệnh 12 rồi về 5 rad/s: vào hẳn ±10 %</td>
+<td>0.18 s</td>
+<td>0.38 s</td>
+<td>0.16 s</td>
+</tr>
+</tbody>
+</table>
+<p>Chỉ dùng PID thì chậm hơn khi khởi động nhưng ít chạy thừa nhất sau khi kẹt, vì duty của nó không bão hòa sớm. Bản của sách nhanh nhất khi khởi động và gần bằng PID thuần khi kẹt.</p>
+<h3 id="bay-hay-gap">8.5.1.7. Bẫy hay gặp</h3>
+<ul>
+<li><strong>Cộng feedforward ở ngoài PID</strong> rồi mới cắt duty. PID không biết duty đã đầy. Đưa <span class="arithmatex">\(u_{ff}\)</span> vào trong, và cắt ở <strong>một</strong> chỗ duy nhất.</li>
+<li><strong>Hạ <span class="arithmatex">\(I_{max}\)</span> để trị windup.</strong> Hạ quá tay thì khi pin yếu hoặc chở nặng, <span class="arithmatex">\(I\)</span> không đủ sức bù và xe chạy chậm vĩnh viễn.</li>
+<li><strong>Quên <span class="arithmatex">\(u_0\)</span> khi chạy lùi.</strong> <span class="arithmatex">\(u_{ff}\)</span> phải là <span class="arithmatex">\(-u_0-\frac{|\omega^*|}K\)</span>. Quên đổi dấu <span class="arithmatex">\(u_0\)</span> thì ở tốc độ thấp feedforward đẩy ngược chiều lệnh.</li>
+<li><strong>Cộng <span class="arithmatex">\(u_0\)</span> cả khi lệnh bằng 0.</strong> Xe đứng yên mà động cơ kêu và nóng. Lệnh dưới 0.1 rad/s thì <span class="arithmatex">\(u_{ff}=0\)</span>.</li>
+<li><strong>Thấy vọt lố liền giảm <span class="arithmatex">\(K_p\)</span>, <span class="arithmatex">\(K_i\)</span>.</strong> Nếu vọt lố do feedforward (Mệnh đề 2) thì chỉnh hệ số không hết được. Phải sửa cái mà PI so sánh.</li>
+</ul>
+<h3 id="tu-kiem-tra">8.5.1.8. Tự kiểm tra</h3>
+<details>
+<summary>1. Tính feedforward cho 2 rad/s và −2 rad/s.</summary>
+<p><span class="arithmatex">\(0.35+\frac{2}{15.385}=0.48\)</span> và <span class="arithmatex">\(-0.48\)</span>.</p>
+</details>
+<details>
+<summary>2. Bánh kẹt với e = 3.636 rad/s, không chống windup. Sau bao lâu I của repo A chạm trần 0.8?</summary>
+<p><span class="arithmatex">\(I\)</span> tăng <span class="arithmatex">\(0.60\cdot3.636=2.18\)</span> mỗi giây, nên mất <span class="arithmatex">\(\frac{0.8}{2.18}=0.37\)</span> s. Kẹt chưa tới nửa giây là đã đầy.</p>
+</details>
+<details>
+<summary>3. Feedforward thiếu 0.05 duty so với mức cần. Bước nhảy có còn buộc phải vọt lố không?</summary>
+<p>Không bắt buộc. Khi đó <span class="arithmatex">\(K_iT\sum e_k=0.05\)</span>, nên <span class="arithmatex">\(\sum e_k=\frac{0.05}{0.60\cdot0.02}=4.17&gt;0\)</span>. Tổng sai số được phép dương, không cần bước nào âm. Vì vậy đặt feedforward hơi thiếu là mẹo hay gặp, còn mô hình tham chiếu là cách sửa tận gốc.</p>
+</details>
+<details>
+<summary>4. Vì sao sách đặt lo = 0 khi lệnh dương, thay vì cho phép duty âm để hãm?</summary>
+<p>Encoder một kênh lấy dấu từ lệnh. Nếu duty âm làm bánh quay lùi, bộ đếm vẫn ghi là tiến, và PID nhận số đo sai dấu. Có đủ hai kênh A/B thì đặt <code>lo = -1</code> được.</p>
+</details>
+<h2 id="doi-chieu-voi-cac-repo">8.5.2. Đối chiếu với các repo</h2>
+<table>
+<thead>
+<tr>
+<th>Chủ đề</th>
+<th>Repo A hiện tại</th>
+<th>Đề xuất</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lõi PID</td>
+<td>Đúng: <span class="arithmatex">\(D\)</span> trên số đo, tích phân có điều kiện, chặn NaN</td>
+<td>Giữ nguyên</td>
+</tr>
+<tr>
+<td>Hệ số</td>
+<td><span class="arithmatex">\(\zeta\approx1.03\)</span> theo mô hình trong cấu hình, dự trữ lớn</td>
+<td>Giữ, kiểm tra lại sau khi đo <span class="arithmatex">\(K\)</span>, <span class="arithmatex">\(\tau\)</span></td>
+</tr>
+<tr>
+<td>Chống windup</td>
+<td>Không biết feedforward và giới hạn một phía</td>
+<td>Đưa <span class="arithmatex">\(u_{ff}\)</span>, <span class="arithmatex">\(u_{lo}\)</span>, <span class="arithmatex">\(u_{hi}\)</span> vào PID <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td>Feedforward</td>
+<td>Buộc PI vọt lố</td>
+<td>Mô hình tham chiếu <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td>Đo tốc độ</td>
+<td>Đếm cạnh + EMA, bước 0.785 rad/s, trễ 30 ms</td>
+<td>Đo thời gian cạnh <code>[Đề xuất mới - chưa có trong repo gốc]</code></td>
+</tr>
+<tr>
+<td>Tốc độ bánh tối đa</td>
+<td>15 rad/s, cao hơn 10 rad/s của mô hình feedforward</td>
+<td>Đo tốc độ thật khi có tải rồi đặt khoảng 80 %</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Repo B</strong> không dùng PID mà dùng actuator <code>velocity</code> của MuJoCo với <code>kv="10"</code> và giới hạn 12 N·m (<code>_references/sorting-robot-sim/models/robot/robot.xml:100,101</code>). Mô-men là <span class="arithmatex">\(k_v(\omega^*-\omega)\)</span>, tức chỉ có khâu <span class="arithmatex">\(P\)</span>: tải <span class="arithmatex">\(M_L\)</span> để lại sai số xác lập <span class="arithmatex">\(M_L/k_v\)</span>, ví dụ 1 N·m cho 0.1 rad/s. Đây là mô hình driver lý tưởng, không có encoder và trễ như repo A.</p>
+

@@ -1,0 +1,251 @@
+<h1>5.2. TF2: đại số cây và nội suy theo thời gian</h1>
+<h2 id="tai-sao-can">5.2.1. Tại sao cần</h2>
+<p>Scan đo lúc 10.000 s, odometry phát lúc 9.990 s và 10.023 s, bản đồ sửa lúc 9.800 s. Muốn đặt một tia lên bản đồ phải ghép ba phép biến đổi <strong>tại cùng một thời điểm</strong> mà không phép nào được đo đúng lúc đó. <code>tf2::BufferCore</code> lo hai việc: đi trên cây, và lấy từng cạnh tại đúng thời điểm yêu cầu.</p>
+<h2 id="hinh-dung">5.2.2. Hình dung</h2>
+<p>Mỗi frame con giữ <strong>một</strong> cuốn sổ ghi "tôi ở đâu so với cha, lúc mấy giờ", dài 10 s. Hỏi tại một thời điểm nằm giữa hai dòng thì tf2 nội suy. Hỏi sau dòng cuối hoặc trước dòng đầu thì tf2 <strong>từ chối</strong> chứ không đoán. Lời từ chối đó là lỗi extrapolation.</p>
+<pre class="mermaid"><code>flowchart TB
+    map --&gt;|"AMCL, thưa"| odom
+    odom --&gt;|"ESP32, 30 Hz"| bf["base_footprint"]
+    bf --&gt;|"static"| bl["base_link"]
+    bl --&gt;|"static"| lf["laser_frame"]
+    bl --&gt;|"/joint_states"| lw["left_wheel_link"]
+    bl --&gt;|"/joint_states"| rw["right_wheel_link"]</code></pre>
+<pre class="mermaid"><code>flowchart LR
+    P["Trước mẫu cũ nhất&lt;br/&gt;→ lỗi into the past"] --- O["Mẫu cũ nhất&lt;br/&gt;t_old"] --- M["Trong khoảng&lt;br/&gt;→ nội suy, OK"] --- N["Mẫu mới nhất&lt;br/&gt;t_new"] --- F["Sau mẫu mới nhất&lt;br/&gt;→ lỗi into the future"]</code></pre>
+<h2 id="giai-phau">5.2.3. Giải phẫu</h2>
+<p><strong>Đại số cây.</strong> Mỗi frame trừ gốc có đúng một cha, nên giữa hai frame bất kỳ có đúng một đường. <code>TransformStamped</code> có <code>frame_id</code> là cha <span class="arithmatex">\(P\)</span>, <code>child_frame_id</code> là con <span class="arithmatex">\(C\)</span>, chứa <span class="arithmatex">\(\mathbf T_{PC}\)</span>: tư thế của con trong cha. Gọi <span class="arithmatex">\(G\)</span> là tổ tiên chung gần nhất của <code>target</code> <span class="arithmatex">\(A\)</span> và <code>source</code> <span class="arithmatex">\(S\)</span>:</p>
+<div class="arithmatex">\[
+\boxed{\mathbf T_{AS}(t)=\mathbf T_{GA}(t)^{-1}\;\mathbf T_{GS}(t)},\qquad
+\mathbf T_{GS}(t)=\prod_{\text{từ }G\text{ xuống }S}\mathbf T_{P_iC_i}(t)
+\]</div>
+<p><code>lookup_transform(target, source, time)</code> trả về <span class="arithmatex">\(\mathbf T_{\text{target},\text{source}}\)</span>: nhân với điểm viết trong <code>source</code> ra điểm viết trong <code>target</code>.</p>
+<p><strong>Nội suy một cạnh.</strong> Hai mẫu kề <span class="arithmatex">\(t_0\le t\le t_1\)</span>, <span class="arithmatex">\(s=\frac{t-t_0}{t_1-t_0}\)</span>:</p>
+<div class="arithmatex">\[
+\mathbf p(t)=(1-s)\,\mathbf p_0+s\,\mathbf p_1,\qquad q(t)=\operatorname{SLERP}(q_0,q_1,s)
+\]</div>
+<p>Tịnh tiến và quay nội suy <strong>riêng</strong>. Đây không phải <span class="arithmatex">\(\exp(s\log(\cdot))\)</span> trên <span class="arithmatex">\(SE(3)\)</span>: vật quay đều quanh một tâm đi trên cung, còn tf2 cho đi trên dây cung. Độ lệch lớn nhất là độ vồng của cung bán kính <span class="arithmatex">\(\frac v\omega\)</span> qua khoảng <span class="arithmatex">\(h=t_1-t_0\)</span>:</p>
+<div class="arithmatex">\[
+e_{max}=\frac v\omega\Big(1-\cos\frac{\omega h}2\Big)\approx\frac{v\,\omega\,h^2}{8}
+\]</div>
+<p><strong>Khoảng thời gian hỏi được.</strong> Cạnh động <span class="arithmatex">\(i\)</span> có mẫu cũ nhất <span class="arithmatex">\(t_i^{old}\)</span> và mới nhất <span class="arithmatex">\(t_i^{new}\)</span>. Cả chuỗi chỉ hỏi được khi</p>
+<div class="arithmatex">\[
+\max_i t_i^{old}\ \le\ t\ \le\ \min_i t_i^{new}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(t&lt;\max t_i^{old}\)</span>: <strong>into the past</strong>.</li>
+<li><span class="arithmatex">\(t&gt;\min t_i^{new}\)</span>: <strong>into the future</strong>.</li>
+<li>Truyền <code>Time()</code> (số 0): tf2 tự chọn <span class="arithmatex">\(t=\min_i t_i^{new}\)</span>, gọi là <em>latest common time</em>.</li>
+<li>Cạnh static không giới hạn thời gian.</li>
+</ul>
+<p><strong>Vì sao hỏi <code>now()</code> gần như luôn lỗi.</strong> Cạnh <span class="arithmatex">\(i\)</span> phát mỗi <span class="arithmatex">\(h_i\)</span> giây, tới nơi trễ <span class="arithmatex">\(\ell_i\)</span> giây. Lúc <span class="arithmatex">\(t_{now}\)</span>, mẫu mới nhất có tuổi từ <span class="arithmatex">\(\ell_i\)</span> đến <span class="arithmatex">\(\ell_i+h_i\)</span>, luôn dương. Nên <span class="arithmatex">\(t_{now}&gt;t_i^{new}\)</span> và tf2 từ chối. Phải chờ tối đa <span class="arithmatex">\(\max_i(\ell_i+h_i)\)</span> thì mẫu cần thiết mới tới.</p>
+<p><strong>Vì sao không ngoại suy cho tiện?</strong> Ngoại suy biến một gói trễ thành một vị trí sai mà không ai biết. Lệch vài chục ms khi đang quay là đủ làm tia xa lệch nhiều cm; <a href="../../bai/khu-meo/#deskew">bài 9.4</a> sẽ đo điều đó.</p>
+<p><strong>Lỗi thật và nguyên nhân</strong> (chuỗi lỗi chép từ <code>tf2</code> 0.25.24):</p>
+<table>
+<thead>
+<tr>
+<th>Lỗi</th>
+<th>Nguyên nhân thường gặp</th>
+<th>Cách sửa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"odom" passed to lookupTransform argument target_frame does not exist</code></td>
+<td>Chưa node nào phát frame đó, hoặc node vừa khởi động</td>
+<td>Chờ, kiểm tra tên frame</td>
+</tr>
+<tr>
+<td><code>Could not find a connection between 'map' and 'qr' because they are not part of the same tree</code></td>
+<td>Thiếu một cạnh, thường là <code>map → odom</code></td>
+<td><code>ros2 run tf2_tools view_frames</code></td>
+</tr>
+<tr>
+<td><code>Lookup would require extrapolation into the future</code></td>
+<td>Hỏi <code>now()</code>; đồng hồ máy phát chậm hơn; TF đến trễ hơn dữ liệu</td>
+<td>Hỏi đúng stamp của dữ liệu và chờ có <code>timeout</code>, hoặc <code>Time()</code></td>
+</tr>
+<tr>
+<td><code>Lookup would require extrapolation into the past</code></td>
+<td>Dữ liệu cũ hơn 10 s; dữ liệu có trước khi node nghe TF; đồng hồ máy phát nhanh hơn</td>
+<td>Bỏ message, sửa đồng bộ giờ, tăng cache</td>
+</tr>
+<tr>
+<td><code>... but only time 100.000000 is in the buffer</code></td>
+<td>Cạnh mới có đúng một mẫu nên không nội suy được</td>
+<td>Chờ mẫu thứ hai</td>
+</tr>
+<tr>
+<td><code>TF_OLD_DATA ignoring data from the past</code></td>
+<td>Stamp lùi quá 10 s, hay gặp khi phát lại bag hoặc lẫn <code>use_sim_time</code></td>
+<td>Khởi động lại node, đặt <code>use_sim_time</code> giống nhau</td>
+</tr>
+</tbody>
+</table>
+<h2 id="ma-gia-va-code">5.2.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-11-1"><a href="#__codelineno-11-1" id="__codelineno-11-1" name="__codelineno-11-1"></a>function LOOKUP(target, source, t):
+</span><span id="__span-11-2"><a href="#__codelineno-11-2" id="__codelineno-11-2" name="__codelineno-11-2"></a>    G &lt;- nearest common ancestor of target and source          # none: connectivity error
+</span><span id="__span-11-3"><a href="#__codelineno-11-3" id="__codelineno-11-3" name="__codelineno-11-3"></a>    if t == 0:  t &lt;- min over the moving edges on the path of (newest stamp)
+</span><span id="__span-11-4"><a href="#__codelineno-11-4" id="__codelineno-11-4" name="__codelineno-11-4"></a>    for each edge (parent, child) on the path:
+</span><span id="__span-11-5"><a href="#__codelineno-11-5" id="__codelineno-11-5" name="__codelineno-11-5"></a>        if static: use its only pose
+</span><span id="__span-11-6"><a href="#__codelineno-11-6" id="__codelineno-11-6" name="__codelineno-11-6"></a>        else if t &gt; newest or t &lt; oldest: raise extrapolation error
+</span><span id="__span-11-7"><a href="#__codelineno-11-7" id="__codelineno-11-7" name="__codelineno-11-7"></a>        else: s &lt;- (t - t0) / (t1 - t0);  p &lt;- lerp(p0, p1, s);  q &lt;- slerp(q0, q1, s)
+</span><span id="__span-11-8"><a href="#__codelineno-11-8" id="__codelineno-11-8" name="__codelineno-11-8"></a>    return inverse(T[G, target]) * T[G, source]
+</span></code></pre></div>
+<p>Bản rút gọn dưới đây cho kết quả trùng <code>tf2_py.BufferCore</code> thật trong 300 truy vấn ngẫu nhiên trên cây 6 frame, kể cả lúc nào thì từ chối:</p>
+<div class="language-python highlight"><span class="filename">docs/scripts/se3_quaternion_slerp.py</span>
+<pre><span></span><code><span id="__span-12-1"><a href="#__codelineno-12-1" id="__codelineno-12-1" name="__codelineno-12-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">Extrapolation</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+</span><span id="__span-12-2"><a href="#__codelineno-12-2" id="__codelineno-12-2" name="__codelineno-12-2"></a>    <span class="k">pass</span>
+</span><span id="__span-12-3"><a href="#__codelineno-12-3" id="__codelineno-12-3" name="__codelineno-12-3"></a>
+</span><span id="__span-12-4"><a href="#__codelineno-12-4" id="__codelineno-12-4" name="__codelineno-12-4"></a>
+</span><span id="__span-12-5"><a href="#__codelineno-12-5" id="__codelineno-12-5" name="__codelineno-12-5"></a><span class="k">class</span><span class="w"> </span><span class="nc">TinyBuffer</span><span class="p">:</span>
+</span><span id="__span-12-6"><a href="#__codelineno-12-6" id="__codelineno-12-6" name="__codelineno-12-6"></a><span class="w">    </span><span class="sd">"""What tf2::BufferCore stores and does: per child frame one parent and a list of stamped poses."""</span>
+</span><span id="__span-12-7"><a href="#__codelineno-12-7" id="__codelineno-12-7" name="__codelineno-12-7"></a>
+</span><span id="__span-12-8"><a href="#__codelineno-12-8" id="__codelineno-12-8" name="__codelineno-12-8"></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="mf">10.0</span><span class="p">):</span>
+</span><span id="__span-12-9"><a href="#__codelineno-12-9" id="__codelineno-12-9" name="__codelineno-12-9"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">cache</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">data</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">static</span> <span class="o">=</span> <span class="n">cache</span><span class="p">,</span> <span class="p">{},</span> <span class="p">{},</span> <span class="nb">set</span><span class="p">()</span>
+</span><span id="__span-12-10"><a href="#__codelineno-12-10" id="__codelineno-12-10" name="__codelineno-12-10"></a>
+</span><span id="__span-12-11"><a href="#__codelineno-12-11" id="__codelineno-12-11" name="__codelineno-12-11"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">set</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">parent</span><span class="p">,</span> <span class="n">child</span><span class="p">,</span> <span class="n">stamp</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">static</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+</span><span id="__span-12-12"><a href="#__codelineno-12-12" id="__codelineno-12-12" name="__codelineno-12-12"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">parent</span><span class="p">[</span><span class="n">child</span><span class="p">]</span> <span class="o">=</span> <span class="n">parent</span>
+</span><span id="__span-12-13"><a href="#__codelineno-12-13" id="__codelineno-12-13" name="__codelineno-12-13"></a>        <span class="k">if</span> <span class="n">static</span><span class="p">:</span>
+</span><span id="__span-12-14"><a href="#__codelineno-12-14" id="__codelineno-12-14" name="__codelineno-12-14"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">static</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">child</span><span class="p">)</span>
+</span><span id="__span-12-15"><a href="#__codelineno-12-15" id="__codelineno-12-15" name="__codelineno-12-15"></a>            <span class="bp">self</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">child</span><span class="p">]</span> <span class="o">=</span> <span class="p">[(</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="nb">float</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="nb">float</span><span class="p">))]</span>
+</span><span id="__span-12-16"><a href="#__codelineno-12-16" id="__codelineno-12-16" name="__codelineno-12-16"></a>            <span class="k">return</span>
+</span><span id="__span-12-17"><a href="#__codelineno-12-17" id="__codelineno-12-17" name="__codelineno-12-17"></a>        <span class="n">d</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">child</span><span class="p">,</span> <span class="p">[])</span>
+</span><span id="__span-12-18"><a href="#__codelineno-12-18" id="__codelineno-12-18" name="__codelineno-12-18"></a>        <span class="k">if</span> <span class="n">d</span><span class="p">:</span>
+</span><span id="__span-12-19"><a href="#__codelineno-12-19" id="__codelineno-12-19" name="__codelineno-12-19"></a>            <span class="n">oldest_kept</span> <span class="o">=</span> <span class="n">d</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">cache</span>
+</span><span id="__span-12-20"><a href="#__codelineno-12-20" id="__codelineno-12-20" name="__codelineno-12-20"></a>            <span class="k">if</span> <span class="n">stamp</span> <span class="o">&lt;</span> <span class="n">oldest_kept</span><span class="p">:</span>                <span class="c1"># tf2 warns TF_OLD_DATA and drops it</span>
+</span><span id="__span-12-21"><a href="#__codelineno-12-21" id="__codelineno-12-21" name="__codelineno-12-21"></a>                <span class="k">return</span>
+</span><span id="__span-12-22"><a href="#__codelineno-12-22" id="__codelineno-12-22" name="__codelineno-12-22"></a>            <span class="k">while</span> <span class="n">d</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">oldest_kept</span><span class="p">:</span>           <span class="c1"># tf2 prunes before it inserts</span>
+</span><span id="__span-12-23"><a href="#__codelineno-12-23" id="__codelineno-12-23" name="__codelineno-12-23"></a>                <span class="n">d</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-12-24"><a href="#__codelineno-12-24" id="__codelineno-12-24" name="__codelineno-12-24"></a>        <span class="n">d</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">stamp</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="nb">float</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="nb">float</span><span class="p">)))</span>
+</span><span id="__span-12-25"><a href="#__codelineno-12-25" id="__codelineno-12-25" name="__codelineno-12-25"></a>        <span class="n">d</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">e</span><span class="p">:</span> <span class="n">e</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+</span><span id="__span-12-26"><a href="#__codelineno-12-26" id="__codelineno-12-26" name="__codelineno-12-26"></a>
+</span><span id="__span-12-27"><a href="#__codelineno-12-27" id="__codelineno-12-27" name="__codelineno-12-27"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_edge</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">child</span><span class="p">,</span> <span class="n">t</span><span class="p">):</span>
+</span><span id="__span-12-28"><a href="#__codelineno-12-28" id="__codelineno-12-28" name="__codelineno-12-28"></a><span class="w">        </span><span class="sd">"""T_parent_child at time t: linear in translation, SLERP in rotation, never extrapolated."""</span>
+</span><span id="__span-12-29"><a href="#__codelineno-12-29" id="__codelineno-12-29" name="__codelineno-12-29"></a>        <span class="n">d</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">child</span><span class="p">]</span>
+</span><span id="__span-12-30"><a href="#__codelineno-12-30" id="__codelineno-12-30" name="__codelineno-12-30"></a>        <span class="k">if</span> <span class="n">child</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">static</span><span class="p">:</span>
+</span><span id="__span-12-31"><a href="#__codelineno-12-31" id="__codelineno-12-31" name="__codelineno-12-31"></a>            <span class="k">return</span> <span class="n">make_t</span><span class="p">(</span><span class="n">matrix_from_quat</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">2</span><span class="p">]),</span> <span class="n">d</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span>
+</span><span id="__span-12-32"><a href="#__codelineno-12-32" id="__codelineno-12-32" name="__codelineno-12-32"></a>        <span class="k">if</span> <span class="n">t</span> <span class="o">&gt;</span> <span class="n">d</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]:</span>
+</span><span id="__span-12-33"><a href="#__codelineno-12-33" id="__codelineno-12-33" name="__codelineno-12-33"></a>            <span class="k">raise</span> <span class="n">Extrapolation</span><span class="p">(</span><span class="sa">f</span><span class="s2">"into the future: requested </span><span class="si">{</span><span class="n">t</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">, latest </span><span class="si">{</span><span class="n">d</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">child</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+</span><span id="__span-12-34"><a href="#__codelineno-12-34" id="__codelineno-12-34" name="__codelineno-12-34"></a>        <span class="k">if</span> <span class="n">t</span> <span class="o">&lt;</span> <span class="n">d</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]:</span>
+</span><span id="__span-12-35"><a href="#__codelineno-12-35" id="__codelineno-12-35" name="__codelineno-12-35"></a>            <span class="k">raise</span> <span class="n">Extrapolation</span><span class="p">(</span><span class="sa">f</span><span class="s2">"into the past: requested </span><span class="si">{</span><span class="n">t</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">, earliest </span><span class="si">{</span><span class="n">d</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">child</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+</span><span id="__span-12-36"><a href="#__codelineno-12-36" id="__codelineno-12-36" name="__codelineno-12-36"></a>        <span class="n">i</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">next</span><span class="p">(</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">e</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">d</span><span class="p">)</span> <span class="k">if</span> <span class="n">e</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;=</span> <span class="n">t</span><span class="p">))</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">d</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="mi">0</span>
+</span><span id="__span-12-37"><a href="#__codelineno-12-37" id="__codelineno-12-37" name="__codelineno-12-37"></a>        <span class="p">(</span><span class="n">t0</span><span class="p">,</span> <span class="n">p0</span><span class="p">,</span> <span class="n">q0</span><span class="p">),</span> <span class="p">(</span><span class="n">t1</span><span class="p">,</span> <span class="n">p1</span><span class="p">,</span> <span class="n">q1</span><span class="p">)</span> <span class="o">=</span> <span class="n">d</span><span class="p">[</span><span class="nb">max</span><span class="p">(</span><span class="n">i</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="n">d</span><span class="p">[</span><span class="n">i</span><span class="p">]</span>
+</span><span id="__span-12-38"><a href="#__codelineno-12-38" id="__codelineno-12-38" name="__codelineno-12-38"></a>        <span class="n">s</span> <span class="o">=</span> <span class="mf">0.0</span> <span class="k">if</span> <span class="n">t1</span> <span class="o">==</span> <span class="n">t0</span> <span class="k">else</span> <span class="p">(</span><span class="n">t</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">t1</span> <span class="o">-</span> <span class="n">t0</span><span class="p">)</span>
+</span><span id="__span-12-39"><a href="#__codelineno-12-39" id="__codelineno-12-39" name="__codelineno-12-39"></a>        <span class="k">return</span> <span class="n">make_t</span><span class="p">(</span><span class="n">matrix_from_quat</span><span class="p">(</span><span class="n">slerp</span><span class="p">(</span><span class="n">q0</span><span class="p">,</span> <span class="n">q1</span><span class="p">,</span> <span class="n">s</span><span class="p">)),</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">-</span> <span class="n">s</span><span class="p">)</span> <span class="o">*</span> <span class="n">p0</span> <span class="o">+</span> <span class="n">s</span> <span class="o">*</span> <span class="n">p1</span><span class="p">)</span>
+</span><span id="__span-12-40"><a href="#__codelineno-12-40" id="__codelineno-12-40" name="__codelineno-12-40"></a>
+</span><span id="__span-12-41"><a href="#__codelineno-12-41" id="__codelineno-12-41" name="__codelineno-12-41"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_to_root</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">frame</span><span class="p">):</span>
+</span><span id="__span-12-42"><a href="#__codelineno-12-42" id="__codelineno-12-42" name="__codelineno-12-42"></a>        <span class="n">path</span> <span class="o">=</span> <span class="p">[</span><span class="n">frame</span><span class="p">]</span>
+</span><span id="__span-12-43"><a href="#__codelineno-12-43" id="__codelineno-12-43" name="__codelineno-12-43"></a>        <span class="k">while</span> <span class="n">path</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">parent</span><span class="p">:</span>
+</span><span id="__span-12-44"><a href="#__codelineno-12-44" id="__codelineno-12-44" name="__codelineno-12-44"></a>            <span class="n">path</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">parent</span><span class="p">[</span><span class="n">path</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]])</span>
+</span><span id="__span-12-45"><a href="#__codelineno-12-45" id="__codelineno-12-45" name="__codelineno-12-45"></a>        <span class="k">return</span> <span class="n">path</span>
+</span><span id="__span-12-46"><a href="#__codelineno-12-46" id="__codelineno-12-46" name="__codelineno-12-46"></a>
+</span><span id="__span-12-47"><a href="#__codelineno-12-47" id="__codelineno-12-47" name="__codelineno-12-47"></a>    <span class="k">def</span><span class="w"> </span><span class="nf">lookup</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">t</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+</span><span id="__span-12-48"><a href="#__codelineno-12-48" id="__codelineno-12-48" name="__codelineno-12-48"></a><span class="w">        </span><span class="sd">"""T_target_source at time t; t=None means the latest time common to all moving edges."""</span>
+</span><span id="__span-12-49"><a href="#__codelineno-12-49" id="__codelineno-12-49" name="__codelineno-12-49"></a>        <span class="n">up_t</span><span class="p">,</span> <span class="n">up_s</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_to_root</span><span class="p">(</span><span class="n">target</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">_to_root</span><span class="p">(</span><span class="n">source</span><span class="p">)</span>
+</span><span id="__span-12-50"><a href="#__codelineno-12-50" id="__codelineno-12-50" name="__codelineno-12-50"></a>        <span class="n">top</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">up_s</span> <span class="k">if</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">up_t</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+</span><span id="__span-12-51"><a href="#__codelineno-12-51" id="__codelineno-12-51" name="__codelineno-12-51"></a>        <span class="k">if</span> <span class="n">top</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-12-52"><a href="#__codelineno-12-52" id="__codelineno-12-52" name="__codelineno-12-52"></a>            <span class="k">raise</span> <span class="ne">LookupError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2"> and </span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> are not in the same tree"</span><span class="p">)</span>
+</span><span id="__span-12-53"><a href="#__codelineno-12-53" id="__codelineno-12-53" name="__codelineno-12-53"></a>        <span class="n">edges_t</span><span class="p">,</span> <span class="n">edges_s</span> <span class="o">=</span> <span class="n">up_t</span><span class="p">[:</span><span class="n">up_t</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">top</span><span class="p">)],</span> <span class="n">up_s</span><span class="p">[:</span><span class="n">up_s</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">top</span><span class="p">)]</span>
+</span><span id="__span-12-54"><a href="#__codelineno-12-54" id="__codelineno-12-54" name="__codelineno-12-54"></a>        <span class="k">if</span> <span class="n">t</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="__span-12-55"><a href="#__codelineno-12-55" id="__codelineno-12-55" name="__codelineno-12-55"></a>            <span class="n">t</span> <span class="o">=</span> <span class="nb">min</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">data</span><span class="p">[</span><span class="n">c</span><span class="p">][</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">edges_t</span> <span class="o">+</span> <span class="n">edges_s</span> <span class="k">if</span> <span class="n">c</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">static</span><span class="p">),</span> <span class="n">default</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+</span><span id="__span-12-56"><a href="#__codelineno-12-56" id="__codelineno-12-56" name="__codelineno-12-56"></a>        <span class="n">top_t</span><span class="p">,</span> <span class="n">top_s</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">4</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+</span><span id="__span-12-57"><a href="#__codelineno-12-57" id="__codelineno-12-57" name="__codelineno-12-57"></a>        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">edges_t</span><span class="p">:</span>
+</span><span id="__span-12-58"><a href="#__codelineno-12-58" id="__codelineno-12-58" name="__codelineno-12-58"></a>            <span class="n">top_t</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_edge</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="o">@</span> <span class="n">top_t</span>
+</span><span id="__span-12-59"><a href="#__codelineno-12-59" id="__codelineno-12-59" name="__codelineno-12-59"></a>        <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">edges_s</span><span class="p">:</span>
+</span><span id="__span-12-60"><a href="#__codelineno-12-60" id="__codelineno-12-60" name="__codelineno-12-60"></a>            <span class="n">top_s</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_edge</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="o">@</span> <span class="n">top_s</span>
+</span><span id="__span-12-61"><a href="#__codelineno-12-61" id="__codelineno-12-61" name="__codelineno-12-61"></a>        <span class="k">return</span> <span class="n">inv_se3</span><span class="p">(</span><span class="n">top_t</span><span class="p">)</span> <span class="o">@</span> <span class="n">top_s</span>
+</span></code></pre></div>
+<p><strong>Độ phức tạp</strong>: cây sâu <span class="arithmatex">\(D\)</span>, mỗi cạnh <span class="arithmatex">\(n\)</span> mẫu: <span class="arithmatex">\(O(Dn)\)</span>, vì <code>TimeCache</code> tìm tuần tự từ mẫu mới nhất. Ở 30 Hz và cache 10 s, đo được <span class="arithmatex">\(n=302\)</span>. Hỏi thời điểm gần hiện tại thì chỉ duyệt vài mẫu.</p>
+<p><strong>Tham số</strong>: thời gian cache (mặc định 10 s, <code>slam_toolbox</code> của repo A đặt 30 s ở <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/mapper_params_online_async.yaml:27</code>) và <code>timeout</code> khi hỏi.</p>
+<h2 id="vi-du-so">5.2.5. Ví dụ số</h2>
+<p><strong>a) Chuỗi có nội suy.</strong> <code>odom → base_footprint</code> có hai mẫu: lúc 100.0 s là <span class="arithmatex">\((0,0)\)</span>, yaw 0; lúc 100.1 s là <span class="arithmatex">\((0.04,0)\)</span>, yaw 0.3 rad. LiDAR gắn cố định tại <span class="arithmatex">\(x=0.1\)</span> m, <span class="arithmatex">\(z=0.18\)</span> m. Hỏi <code>odom ← laser_frame</code> lúc 100.05 s:</p>
+<ol>
+<li><span class="arithmatex">\(s=0.5\)</span>: <span class="arithmatex">\(\mathbf p=(0.02,0)\)</span>, yaw <span class="arithmatex">\(=0.15\)</span> rad.</li>
+<li>LiDAR: <span class="arithmatex">\(x=0.02+0.1\cos0.15=0.1189\)</span> m, <span class="arithmatex">\(y=0.1\sin0.15=0.0149\)</span> m, <span class="arithmatex">\(z=0.18\)</span> m.</li>
+<li>Hỏi lúc 100.13 s: muộn hơn mẫu mới nhất 30 ms, lỗi <em>into the future</em>.</li>
+</ol>
+<p><strong>b) Latest common time.</strong> Thêm <code>map → odom</code> với mẫu mới nhất lúc 100.06 s. Hỏi <code>map ← base_footprint</code> với <code>Time()</code>: <span class="arithmatex">\(\min(100.06,\ 100.1)=100.06\)</span> s. TF của bánh xe mới hơn bị bỏ qua 40 ms cuối.</p>
+<p><strong>c) Dây cung so với cung thật</strong>, <span class="arithmatex">\(v=0.4\)</span> m/s, <span class="arithmatex">\(\omega=3\)</span> rad/s:</p>
+<table>
+<thead>
+<tr>
+<th>Khoảng cách hai mẫu <span class="arithmatex">\(h\)</span></th>
+<th>33 ms (30 Hz)</th>
+<th>100 ms</th>
+<th>500 ms</th>
+<th>1 s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(e_{max}\)</span></td>
+<td>0.17 mm</td>
+<td>1.5 mm</td>
+<td>36 mm</td>
+<td>124 mm</td>
+</tr>
+</tbody>
+</table>
+<p>Ở 30 Hz không đáng lo. Mất Wi-Fi 1 s thì tf2 vẫn nội suy bình thường qua khoảng trống và <strong>không cảnh báo</strong>.</p>
+<p><strong>d) Chờ TF bên trong callback</strong>, đo thật: <code>/tf</code> 30 Hz, <code>timeout</code> 0.2 s, mỗi hàng 12 lần hỏi.</p>
+<table>
+<thead>
+<tr>
+<th>Executor</th>
+<th>Hỏi tại</th>
+<th>Thành công</th>
+<th>Thời gian mỗi lần</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 thread</td>
+<td><code>now()</code></td>
+<td><strong>0/12</strong></td>
+<td>203 ms, luôn hết giờ</td>
+</tr>
+<tr>
+<td>1 thread</td>
+<td><code>Time()</code></td>
+<td>12/12</td>
+<td>0.2 ms</td>
+</tr>
+<tr>
+<td>4 thread</td>
+<td><code>now()</code></td>
+<td>11/12</td>
+<td>32 ms</td>
+</tr>
+<tr>
+<td>4 thread</td>
+<td><code>Time()</code></td>
+<td>12/12</td>
+<td>0.2 ms</td>
+</tr>
+</tbody>
+</table>
+<p>Hàng đầu là một deadlock kiểu <a href="../../bai/executor/">bài 4.4</a>: callback ngủ để chờ <code>/tf</code>, còn <code>/tf</code> chờ chính thread đó để được nhận.</p>
+<h2 id="bay-hay-gap">5.2.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong><code>timeout</code> vô dụng khi <code>rclpy.spin</code> một thread.</strong> Repo A đặt <code>timeout</code> 0.2 s trong timer của node một thread (<code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/scripts/auto_explore.py:192,204,205,333</code>). Nó chạy được nhờ hỏi <code>Time()</code>, không nhờ <code>timeout</code>. Cần chờ thật thì dùng <code>TransformListener(buffer, node, spin_thread=True)</code>, nhiều thread, hoặc <code>tf2_ros::MessageFilter</code> ở C++.</li>
+<li><strong>Dùng <code>Time()</code> cho dữ liệu cảm biến</strong> để "hết lỗi": dữ liệu cũ bị đặt vào tư thế mới. Đúng khi hỏi "robot đang ở đâu", sai khi chiếu scan hoặc ảnh.</li>
+<li><strong>Ngược <code>target</code> và <code>source</code></strong>: kết quả vẫn hợp lệ, chỉ là phép nghịch đảo.</li>
+<li><strong>Hai node phát cùng một frame con.</strong> Hai cha khác nhau: cha mới nhất chiếm chỗ, nhánh cũ đứt mà không báo lỗi (có test). Cùng cha: robot nhảy qua lại. Website tham chiếu mắc lỗi thứ hai: cả <code>diff_drive_controller</code> và EKF cùng phát <code>odom → base_link</code> (<code>_references/ros2-zero-to-robot/08-ros2-control.html:295</code>, <code>_references/ros2-zero-to-robot/09-odometry-sensor-fusion.html:250</code>).</li>
+<li><strong><code>map</code> làm con của <code>odom</code></strong>: <code>base_footprint</code> đã có cha là <code>odom</code>, nên AMCL phải phát <code>map → odom</code> chứ không phát thẳng <code>map → base_footprint</code>. Cách tính ở <a href="../../bai/amcl-toan/#tu-dam-hat-den-map-odom">mục 12.2.6</a>.</li>
+<li><strong>Phát TF với stamp tương lai</strong> như AMCL (<code>transform_tolerance</code> 0.5 s, <code>_references/esp32-4wd-amr-ros2-humble/ros2_ws/src/amr_bringup/config/nav2_params.yaml:33</code>) làm người hỏi khỏi chờ, đổi lại dùng phần sửa cũ.</li>
+</ul>
+<h2 id="tu-kiem-tra">5.2.7. Tự kiểm tra</h2>
+<details>
+<summary>1. <code>odom → base</code> có mẫu trong [90, 100], <code>map → odom</code> trong [95, 99.5]. Hỏi <code>map ← base</code> tại 99.8 được không?</summary>
+<p>Không. Khoảng chung là <span class="arithmatex">\([95,\,99.5]\)</span>, 99.8 nằm sau nên báo <em>into the future</em> dù <code>odom → base</code> có dữ liệu.</p>
+</details>
+<details>
+<summary>2. ESP32 chạy nhanh hơn laptop 2 s, TF được phát từ laptop. Chiếu scan báo lỗi gì?</summary>
+<p>Stamp của scan ở tương lai so với TF: <em>into the future</em>, không có <code>timeout</code> hợp lý nào cứu được. Sửa đồng bộ giờ, xem <a href="../../bai/moc-thoi-gian/">bài 9.3</a>.</p>
+</details>
+<details>
+<summary>3. Viết <span class="arithmatex">\(\mathbf T_{laser,map}\)</span> theo các cạnh của cây ở trên.</summary>
+<p><span class="arithmatex">\(\mathbf T_{laser,map}=\big(\mathbf T_{map,odom}\,\mathbf T_{odom,bf}\,\mathbf T_{bf,bl}\,\mathbf T_{bl,laser}\big)^{-1}\)</span>.</p>
+</details>
+

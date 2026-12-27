@@ -1,0 +1,88 @@
+<h1>27.1. Quy trình và nguyên tắc</h1>
+<h2 id="tai-sao-can">27.1.1. Tại sao cần</h2>
+<p>MJCF của một xe 2 bánh có hàng chục con số vật lý. Khớp tất cả cùng lúc thì luôn ra được đường cong đẹp và bộ số vô nghĩa. Cần thứ tự: đo trực tiếp được thì đo, không đo được thì khớp, không khớp được thì ngẫu nhiên hóa.</p>
+<h2 id="hinh-dung">27.1.2. Hình dung</h2>
+<p>May áo: số đo vai, eo lấy bằng thước. Độ co giãn của vải thì phải mặc thử rồi chỉnh. Hôm nay người mặc ăn no hay đói thì không đo được, nên chừa đường may.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph S1["Đo từng phần"]
+        direction LR
+        A["1. Thước, cân&lt;br/&gt;khối lượng, trọng tâm"] --&gt; B["2. Từng khớp&lt;br/&gt;ma sát, quán tính, trễ"] --&gt; C["3. Tiếp xúc&lt;br/&gt;ma sát sàn"] --&gt; D["4. Cảm biến&lt;br/&gt;Allan, encoder"]
+    end
+    S1 --&gt; E{"5. Phát lại log lạ:&lt;br/&gt;sai số nằm trong nhiễu?"}
+    E --&gt;|"không"| S1
+    E --&gt;|"có"| F["6. Ngẫu nhiên hóa phần còn lại"]</code></pre>
+<h2 id="giai-phau-do-bang-gi">27.1.3. Giải phẫu: đo bằng gì</h2>
+<table>
+<thead>
+<tr>
+<th>Tham số MJCF</th>
+<th>Cách đo</th>
+<th>Sai số thường gặp</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mass</code></td>
+<td>cân nhà bếp, cân cả robot rồi từng cụm</td>
+<td>1 g</td>
+</tr>
+<tr>
+<td>trọng tâm (<code>ipos</code>)</td>
+<td>cân ở từng điểm tựa, công thức dưới</td>
+<td>1–2 mm</td>
+</tr>
+<tr>
+<td>bán kính, khoảng cách bánh</td>
+<td>chạy thẳng, xoay vòng, <a href="../../bai/hieu-chinh-banh/#calibration">mục 7.4.1</a></td>
+<td>0.2 %</td>
+</tr>
+<tr>
+<td><code>armature</code>, <code>damping</code>, <code>frictionloss</code>, gain, trễ</td>
+<td>log duty và encoder, <a href="../../bai/do-khop-banh/">bài 27.2</a></td>
+<td>1–5 %</td>
+</tr>
+<tr>
+<td>ma sát sàn</td>
+<td>kéo ngang bằng cân lò xo, bánh khóa: <span class="arithmatex">\(\mu=F/N\)</span></td>
+<td>10 %</td>
+</tr>
+<tr>
+<td>ma sát khay, máng</td>
+<td>nghiêng tới khi trượt: <span class="arithmatex">\(\mu=\tan\theta\)</span></td>
+<td>5 %</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\chi\)</span> skid-steer</td>
+<td>xoay 10 vòng, đếm encoder</td>
+<td>1 %</td>
+</tr>
+<tr>
+<td><code>solref</code></td>
+<td>khó đo, chỉnh cho độ lún và số bánh chạm đất hợp lý</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Trọng tâm từ hai lần cân.</strong> Robot tựa ở <span class="arithmatex">\(x_1\)</span> và <span class="arithmatex">\(x_2\)</span> (m), cân tại <span class="arithmatex">\(x_2\)</span> chỉ <span class="arithmatex">\(m_2\)</span> (kg), khối lượng tổng <span class="arithmatex">\(m\)</span>. Cân bằng mô-men quanh <span class="arithmatex">\(x_1\)</span>: <span class="arithmatex">\(m\,(x_c-x_1)=m_2(x_2-x_1)\)</span>, suy ra</p>
+<div class="arithmatex">\[
+x_c=x_1+\frac{m_2}m(x_2-x_1)
+\]</div>
+<p><strong>Nguyên tắc nhận dạng được</strong> (identifiability): chỉ khớp tổ hợp tham số mà thí nghiệm <strong>phân biệt</strong> được. Nếu hai bộ số cho cùng một log thì không thuật toán nào chọn được giữa chúng.</p>
+<h2 id="vi-du-so">27.1.4. Ví dụ số</h2>
+<p>URDF repo A, mô phỏng đặt xe lên sàn: hai bánh tại <span class="arithmatex">\(x=0\)</span> mỗi bên đỡ 0.304 kg, bi đỡ tại <span class="arithmatex">\(x=0.18\)</span> m đỡ 0.626 kg, tổng 1.234 kg.</p>
+<div class="arithmatex">\[
+x_c=0+\frac{0.626}{1.234}\cdot0.18=0.0913\ \text{m}
+\]</div>
+<p>Khớp với <code>subtree_com</code> của MuJoCo (0.0913 m). Tức là theo URDF, bi đỡ gánh <strong>hơn nửa</strong> xe, hai bánh kéo chỉ còn 49 % lực bám. Đặt bi đỡ của xe thật lên cân. Nếu không ra khoảng 626 g thì phân bố khối lượng trong URDF là sai.</p>
+<h2 id="bay-hay-gap">27.1.5. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Khớp bằng chính log dùng để kiểm tra.</strong> Luôn giữ lại một log mà thuật toán chưa từng thấy.</li>
+<li><strong>Dùng sai số odometry làm thước đo</strong> khi chưa khớp bánh: ba nguyên nhân (bán kính, trượt, trễ) trộn vào nhau.</li>
+<li><strong>Khớp cho hết sai số</strong>: khi phần dư đã bằng lượng tử của encoder, mọi cải thiện thêm là khớp nhiễu.</li>
+</ul>
+<h2 id="tu-kiem-tra">27.1.6. Tự kiểm tra</h2>
+<details>
+<summary>Chỉ cho xe chạy thẳng đều. Khớp được khối lượng thân xe không?</summary>
+<p>Không. Chạy đều thì gia tốc bằng 0, khối lượng chỉ xuất hiện qua tải lên ma sát. Phải có đoạn tăng tốc và giảm tốc.</p>
+</details>
+

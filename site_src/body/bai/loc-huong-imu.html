@@ -1,0 +1,215 @@
+<h1>13.7. Hướng từ IMU: bộ lọc bù, Mahony, Madgwick</h1>
+<h2 id="tai-sao-can">13.7.1. Tại sao cần</h2>
+<p>Muốn có hướng 3D đầy đủ kèm bias thì phải mang theo ma trận <span class="arithmatex">\(6\times6\)</span> (<a href="../../bai/eskf/">bài 13.8</a>). Vi điều khiển nhỏ chỉ cần roll, pitch thì có cách rẻ hơn hàng chục lần. Muốn dùng đúng phải hiểu vì sao từng cảm biến một mình đều hỏng.</p>
+<h2 id="hinh-dung">13.7.2. Hình dung</h2>
+<ul>
+<li><strong>Gyro</strong> là người đếm bước giỏi nhưng la bàn trong đầu lệch dần: đúng trong vài giây, sai sau vài phút.</li>
+<li><strong>Accelerometer</strong> là dây dọi: đúng về lâu dài, nhưng xe tăng tốc thì dây dọi nghiêng theo.</li>
+</ul>
+<p>Ba bộ lọc đều cùng một ý: <strong>tin gyro ở tần số cao, tin accelerometer ở tần số thấp.</strong></p>
+<pre class="mermaid"><code>flowchart LR
+    G["Gyro"] --&gt; I["Tích phân"] --&gt; H["Lọc thông cao"]
+    A["Accelerometer"] --&gt; T["Góc nghiêng"] --&gt; L["Lọc thông thấp"]
+    H --&gt; S((+))
+    L --&gt; S
+    S --&gt; O["Roll, pitch"]</code></pre>
+<h2 id="giai-phau">13.7.3. Giải phẫu</h2>
+<p><strong>Vì sao tích phân thuần gyro bị trôi.</strong> Mô hình <span class="arithmatex">\(\omega_m=\omega+b+n\)</span>, tích phân sau thời gian <span class="arithmatex">\(t\)</span> với chu kỳ <span class="arithmatex">\(dt\)</span>:</p>
+<div class="arithmatex">\[
+\delta\theta(t)=\underbrace{b\,t}_{\text{bias: tăng tuyến tính}}+\underbrace{\sigma_g\sqrt{t\,dt}}_{\text{nhiễu trắng: tăng theo căn}}
+\]</div>
+<p>Số hạng hai là độ lệch chuẩn của tổng <span class="arithmatex">\(t/dt\)</span> mẫu độc lập: <span class="arithmatex">\(\sigma_g\,dt\sqrt{t/dt}\)</span>. Bias lấn át: lấy trung bình không khử được nó.</p>
+<p><strong>Accelerometer đo gì.</strong> Nó đo <strong>lực riêng</strong> (specific force), tức gia tốc của thân trừ gia tốc trọng trường, trong hệ thân:</p>
+<div class="arithmatex">\[
+\boxed{\mathbf a_m=\mathbf R^\top(\mathbf a-\mathbf g)+\mathbf b_a+\mathbf n_a},\qquad \mathbf g=(0,0,-9.81)\ \text{m/s}^2
+\]</div>
+<ul>
+<li>Đứng yên: <span class="arithmatex">\(\mathbf a=0\)</span> nên <span class="arithmatex">\(\mathbf a_m=(0,0,+9.81)\)</span>. Rơi tự do: <span class="arithmatex">\(\mathbf a=\mathbf g\)</span> nên <span class="arithmatex">\(\mathbf a_m=0\)</span>.</li>
+<li>Đã kiểm tra trên mô hình robot của repo B trong MuJoCo (<code>_references/sorting-robot-sim/models/robot/robot.xml:27,110-111</code>): rơi đọc gần 0, đứng đọc <span class="arithmatex">\(+9.81\)</span>, tăng tốc 0.8 m/s² đọc <span class="arithmatex">\((0.8,0,9.81)\)</span>.</li>
+</ul>
+<p><strong>Góc nghiêng từ accelerometer</strong> khi <span class="arithmatex">\(\mathbf a=0\)</span> (quy ước RPY của <a href="../../bai/so3-se3/">bài 5.1</a>):</p>
+<div class="arithmatex">\[
+\phi=\operatorname{atan2}(a_y,a_z),\qquad \theta=\operatorname{atan2}\!\big(-a_x,\sqrt{a_y^2+a_z^2}\big)
+\]</div>
+<p><strong>Chỉ đúng khi không gia tốc.</strong> Xe nằm ngang tăng tốc <span class="arithmatex">\(a\)</span> thì công thức trên trả về góc giả <span class="arithmatex">\(\arctan(a/g)\)</span>:</p>
+<ul>
+<li>Tăng tốc 0.8 m/s²: <strong>4.66°</strong>.</li>
+<li>Quay 3 rad/s khi đang chạy 0.4 m/s, gia tốc hướng tâm <span class="arithmatex">\(v\omega=1.2\)</span> m/s²: <strong>6.97°</strong>. Đó là giới hạn tốc độ của repo A (<code>_references/esp32-4wd-amr-ros2-humble/firmware_esp32/include/robot_config.h:23,24</code>).</li>
+<li>Kiểm tra <span class="arithmatex">\(\|\mathbf a_m\|\approx g\)</span> <strong>không</strong> cứu được: ở 0.8 m/s², <span class="arithmatex">\(\|\mathbf a_m\|=9.843\)</span>, chỉ hơn <span class="arithmatex">\(g\)</span> 0.33 %.</li>
+</ul>
+<p>Đặt IMU lệch tâm quay một đoạn <span class="arithmatex">\(\rho\)</span> thì thêm <span class="arithmatex">\(\omega^2\rho\)</span>. Repo B đặt IMU đúng tâm trục bánh để tránh điều này (<code>_references/sorting-robot-sim/docs/bao_cao/main.tex:307</code>).</p>
+<div class="tabbed-set tabbed-alternate" data-tabs="2:3"><input checked="checked" id="__tabbed_2_1" name="__tabbed_2" type="radio"/><input id="__tabbed_2_2" name="__tabbed_2" type="radio"/><input id="__tabbed_2_3" name="__tabbed_2" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_2_1">Complementary</label><label for="__tabbed_2_2">Mahony</label><label for="__tabbed_2_3">Madgwick</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="arithmatex">\[
+\hat\theta_k=\alpha\,(\hat\theta_{k-1}+\omega_m dt)+(1-\alpha)\,\theta_{acc},\qquad \alpha=\frac{\tau}{\tau+dt}
+\]</div>
+<p>Trong miền Laplace: <span class="arithmatex">\(\hat\theta=\frac{\tau s}{1+\tau s}\cdot\frac{\omega_m}{s}+\frac1{1+\tau s}\,\theta_{acc}\)</span>. Hai hàm truyền <strong>cộng lại bằng 1</strong>, nên tín hiệu thật đi qua nguyên vẹn; tên "complementary" từ đó mà ra.</p>
+<p><strong>Sai số xác lập do bias.</strong> Ở trạng thái dừng <span class="arithmatex">\(e=\alpha(e+b\,dt)\)</span>, suy ra <span class="arithmatex">\(e=\frac{\alpha}{1-\alpha}b\,dt=b\,\tau\)</span>. Bias 0.5°/s với <span class="arithmatex">\(\tau=1\)</span> s để lại đúng 0.5°. <span class="arithmatex">\(\tau\)</span> lớn: ít nhạy với gia tốc, sai số bias lớn. <span class="arithmatex">\(\tau\)</span> nhỏ: ngược lại.</p>
+</div>
+<div class="tabbed-block">
+<p>Đo sai lệch giữa hướng "lên" đo được <span class="arithmatex">\(\hat{\mathbf a}=\mathbf a_m/\|\mathbf a_m\|\)</span> và hướng "lên" dự đoán <span class="arithmatex">\(\hat{\mathbf v}=\mathbf R(q)^\top\mathbf z\)</span> bằng tích có hướng, rồi đưa qua bộ PI:</p>
+<div class="arithmatex">\[
+\mathbf e=\hat{\mathbf a}\times\hat{\mathbf v},\qquad
+\boldsymbol\omega'=\boldsymbol\omega_m+k_P\mathbf e+k_I\!\int\!\mathbf e\,dt,\qquad
+\dot q=\tfrac12\,q\otimes(\boldsymbol\omega',0)
+\]</div>
+<p><span class="arithmatex">\(\|\mathbf e\|=\sin\)</span> của góc lệch, hướng của <span class="arithmatex">\(\mathbf e\)</span> là trục cần xoay. Khâu <span class="arithmatex">\(P\)</span> tương đương complementary với <span class="arithmatex">\(\tau=1/k_P\)</span>. Khâu <span class="arithmatex">\(I\)</span> hội tụ về <span class="arithmatex">\(-\mathbf b\)</span>: đây là chỗ Mahony hơn complementary.</p>
+</div>
+<div class="tabbed-block">
+<p>Coi hướng là nghiệm của bài toán tối thiểu <span class="arithmatex">\(F(q)=\frac12\|\mathbf f\|^2\)</span> với <span class="arithmatex">\(\mathbf f=\mathbf R(q)^\top\mathbf z-\hat{\mathbf a}\)</span>. Mỗi chu kỳ đi <strong>một</strong> bước gradient đã chuẩn hóa:</p>
+<div class="arithmatex">\[
+\dot q=\tfrac12\,q\otimes(\boldsymbol\omega_m,0)-\beta\,\frac{J^\top\mathbf f}{\|J^\top\mathbf f\|},\qquad J=\frac{\partial\mathbf f}{\partial q}
+\]</div>
+<p><span class="arithmatex">\(\beta\)</span> là tốc độ sửa tối đa (1/s). Gyro sai <span class="arithmatex">\(\mathbf b\)</span> làm <span class="arithmatex">\(\dot q\)</span> sai <span class="arithmatex">\(\frac12\|\mathbf b\|\)</span>, nên cần <span class="arithmatex">\(\beta\ge\frac12\|\mathbf b\|\)</span>. Với sai số bằng nhau <span class="arithmatex">\(b\)</span> ở ba trục: <span class="arithmatex">\(\beta=\frac{\sqrt3}2b\)</span>; 0.5°/s cho <span class="arithmatex">\(\beta=0.0076\)</span>.</p>
+</div>
+</div>
+</div>
+<h2 id="ma-gia-va-code">13.7.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-13-1"><a href="#__codelineno-13-1" id="__codelineno-13-1" name="__codelineno-13-1"></a>every IMU sample:
+</span><span id="__span-13-2"><a href="#__codelineno-13-2" id="__codelineno-13-2" name="__codelineno-13-2"></a>    predict attitude with the gyro
+</span><span id="__span-13-3"><a href="#__codelineno-13-3" id="__codelineno-13-3" name="__codelineno-13-3"></a>    compare measured up (accelerometer) with predicted up
+</span><span id="__span-13-4"><a href="#__codelineno-13-4" id="__codelineno-13-4" name="__codelineno-13-4"></a>    rotate a little toward the measured one    # fixed gain: alpha, (kp, ki) or beta
+</span></code></pre></div>
+<div class="language-python highlight"><span class="filename">docs/scripts/estimation_ekf2d.py</span>
+<pre><span></span><code><span id="__span-14-1"><a href="#__codelineno-14-1" id="__codelineno-14-1" name="__codelineno-14-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">tilt_from_acc</span><span class="p">(</span><span class="n">a</span><span class="p">):</span>
+</span><span id="__span-14-2"><a href="#__codelineno-14-2" id="__codelineno-14-2" name="__codelineno-14-2"></a><span class="w">    </span><span class="sd">"""Roll and pitch of a body at rest from the specific force a = R^T (0, 0, g)."""</span>
+</span><span id="__span-14-3"><a href="#__codelineno-14-3" id="__codelineno-14-3" name="__codelineno-14-3"></a>    <span class="k">return</span> <span class="n">math</span><span class="o">.</span><span class="n">atan2</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]),</span> <span class="n">math</span><span class="o">.</span><span class="n">atan2</span><span class="p">(</span><span class="o">-</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">math</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]))</span>
+</span><span id="__span-14-4"><a href="#__codelineno-14-4" id="__codelineno-14-4" name="__codelineno-14-4"></a>
+</span><span id="__span-14-5"><a href="#__codelineno-14-5" id="__codelineno-14-5" name="__codelineno-14-5"></a>
+</span><span id="__span-14-6"><a href="#__codelineno-14-6" id="__codelineno-14-6" name="__codelineno-14-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">complementary_step</span><span class="p">(</span><span class="n">angles</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">acc</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">tau</span><span class="o">=</span><span class="mf">1.0</span><span class="p">):</span>
+</span><span id="__span-14-7"><a href="#__codelineno-14-7" id="__codelineno-14-7" name="__codelineno-14-7"></a><span class="w">    </span><span class="sd">"""Roll and pitch for small tilt: high-pass the gyro, low-pass the accelerometer."""</span>
+</span><span id="__span-14-8"><a href="#__codelineno-14-8" id="__codelineno-14-8" name="__codelineno-14-8"></a>    <span class="n">alpha</span> <span class="o">=</span> <span class="n">tau</span> <span class="o">/</span> <span class="p">(</span><span class="n">tau</span> <span class="o">+</span> <span class="n">dt</span><span class="p">)</span>
+</span><span id="__span-14-9"><a href="#__codelineno-14-9" id="__codelineno-14-9" name="__codelineno-14-9"></a>    <span class="k">return</span> <span class="n">alpha</span> <span class="o">*</span> <span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">angles</span><span class="p">)</span> <span class="o">+</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">gyro</span><span class="p">[:</span><span class="mi">2</span><span class="p">])</span> <span class="o">*</span> <span class="n">dt</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">alpha</span><span class="p">)</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">tilt_from_acc</span><span class="p">(</span><span class="n">acc</span><span class="p">))</span>
+</span><span id="__span-14-10"><a href="#__codelineno-14-10" id="__codelineno-14-10" name="__codelineno-14-10"></a>
+</span><span id="__span-14-11"><a href="#__codelineno-14-11" id="__codelineno-14-11" name="__codelineno-14-11"></a>
+</span><span id="__span-14-12"><a href="#__codelineno-14-12" id="__codelineno-14-12" name="__codelineno-14-12"></a><span class="k">def</span><span class="w"> </span><span class="nf">up_in_body</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
+</span><span id="__span-14-13"><a href="#__codelineno-14-13" id="__codelineno-14-13" name="__codelineno-14-13"></a><span class="w">    </span><span class="sd">"""R(q)^T z: the world z axis seen from the body, third row of the rotation matrix."""</span>
+</span><span id="__span-14-14"><a href="#__codelineno-14-14" id="__codelineno-14-14" name="__codelineno-14-14"></a>    <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">q</span>
+</span><span id="__span-14-15"><a href="#__codelineno-14-15" id="__codelineno-14-15" name="__codelineno-14-15"></a>    <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">x</span> <span class="o">*</span> <span class="n">z</span> <span class="o">-</span> <span class="n">w</span> <span class="o">*</span> <span class="n">y</span><span class="p">),</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">y</span> <span class="o">*</span> <span class="n">z</span> <span class="o">+</span> <span class="n">w</span> <span class="o">*</span> <span class="n">x</span><span class="p">),</span> <span class="mi">1</span> <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">x</span> <span class="o">*</span> <span class="n">x</span> <span class="o">+</span> <span class="n">y</span> <span class="o">*</span> <span class="n">y</span><span class="p">)])</span>
+</span><span id="__span-14-16"><a href="#__codelineno-14-16" id="__codelineno-14-16" name="__codelineno-14-16"></a>
+</span><span id="__span-14-17"><a href="#__codelineno-14-17" id="__codelineno-14-17" name="__codelineno-14-17"></a>
+</span><span id="__span-14-18"><a href="#__codelineno-14-18" id="__codelineno-14-18" name="__codelineno-14-18"></a><span class="k">def</span><span class="w"> </span><span class="nf">mahony_step</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">integral</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">acc</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">kp</span><span class="o">=</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">ki</span><span class="o">=</span><span class="mf">0.1</span><span class="p">):</span>
+</span><span id="__span-14-19"><a href="#__codelineno-14-19" id="__codelineno-14-19" name="__codelineno-14-19"></a><span class="w">    </span><span class="sd">"""PI feedback on the angle between measured and predicted gravity. Bias estimate = -integral."""</span>
+</span><span id="__span-14-20"><a href="#__codelineno-14-20" id="__codelineno-14-20" name="__codelineno-14-20"></a>    <span class="n">e</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">acc</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">acc</span><span class="p">),</span> <span class="n">up_in_body</span><span class="p">(</span><span class="n">q</span><span class="p">))</span>
+</span><span id="__span-14-21"><a href="#__codelineno-14-21" id="__codelineno-14-21" name="__codelineno-14-21"></a>    <span class="n">integral</span> <span class="o">=</span> <span class="n">integral</span> <span class="o">+</span> <span class="n">ki</span> <span class="o">*</span> <span class="n">e</span> <span class="o">*</span> <span class="n">dt</span>
+</span><span id="__span-14-22"><a href="#__codelineno-14-22" id="__codelineno-14-22" name="__codelineno-14-22"></a>    <span class="k">return</span> <span class="n">quat_integrate</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">gyro</span> <span class="o">+</span> <span class="n">kp</span> <span class="o">*</span> <span class="n">e</span> <span class="o">+</span> <span class="n">integral</span><span class="p">,</span> <span class="n">dt</span><span class="p">),</span> <span class="n">integral</span>
+</span><span id="__span-14-23"><a href="#__codelineno-14-23" id="__codelineno-14-23" name="__codelineno-14-23"></a>
+</span><span id="__span-14-24"><a href="#__codelineno-14-24" id="__codelineno-14-24" name="__codelineno-14-24"></a>
+</span><span id="__span-14-25"><a href="#__codelineno-14-25" id="__codelineno-14-25" name="__codelineno-14-25"></a><span class="k">def</span><span class="w"> </span><span class="nf">madgwick_step</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">gyro</span><span class="p">,</span> <span class="n">acc</span><span class="p">,</span> <span class="n">dt</span><span class="p">,</span> <span class="n">beta</span><span class="o">=</span><span class="mf">0.05</span><span class="p">):</span>
+</span><span id="__span-14-26"><a href="#__codelineno-14-26" id="__codelineno-14-26" name="__codelineno-14-26"></a><span class="w">    </span><span class="sd">"""One normalized gradient-descent step on |R(q)^T z - a|^2 mixed into the gyro integration."""</span>
+</span><span id="__span-14-27"><a href="#__codelineno-14-27" id="__codelineno-14-27" name="__codelineno-14-27"></a>    <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">w</span> <span class="o">=</span> <span class="n">q</span>
+</span><span id="__span-14-28"><a href="#__codelineno-14-28" id="__codelineno-14-28" name="__codelineno-14-28"></a>    <span class="n">f</span> <span class="o">=</span> <span class="n">up_in_body</span><span class="p">(</span><span class="n">q</span><span class="p">)</span> <span class="o">-</span> <span class="n">acc</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">acc</span><span class="p">)</span>
+</span><span id="__span-14-29"><a href="#__codelineno-14-29" id="__codelineno-14-29" name="__codelineno-14-29"></a>    <span class="n">J</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">z</span><span class="p">,</span> <span class="o">-</span><span class="n">w</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="o">-</span><span class="n">y</span><span class="p">],</span> <span class="p">[</span><span class="n">w</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">x</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mi">2</span> <span class="o">*</span> <span class="n">x</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span> <span class="o">*</span> <span class="n">y</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]])</span>     <span class="c1"># df / d(x, y, z, w)</span>
+</span><span id="__span-14-30"><a href="#__codelineno-14-30" id="__codelineno-14-30" name="__codelineno-14-30"></a>    <span class="n">grad</span> <span class="o">=</span> <span class="n">J</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">f</span>
+</span><span id="__span-14-31"><a href="#__codelineno-14-31" id="__codelineno-14-31" name="__codelineno-14-31"></a>    <span class="n">n</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">grad</span><span class="p">)</span>
+</span><span id="__span-14-32"><a href="#__codelineno-14-32" id="__codelineno-14-32" name="__codelineno-14-32"></a>    <span class="n">qdot</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">quat_mul</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">gyro</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span> <span class="o">-</span> <span class="p">(</span><span class="n">beta</span> <span class="o">*</span> <span class="n">grad</span> <span class="o">/</span> <span class="n">n</span> <span class="k">if</span> <span class="n">n</span> <span class="o">&gt;</span> <span class="mf">1e-12</span> <span class="k">else</span> <span class="mf">0.0</span><span class="p">)</span>
+</span><span id="__span-14-33"><a href="#__codelineno-14-33" id="__codelineno-14-33" name="__codelineno-14-33"></a>    <span class="n">q</span> <span class="o">=</span> <span class="n">q</span> <span class="o">+</span> <span class="n">qdot</span> <span class="o">*</span> <span class="n">dt</span>
+</span><span id="__span-14-34"><a href="#__codelineno-14-34" id="__codelineno-14-34" name="__codelineno-14-34"></a>    <span class="k">return</span> <span class="n">q</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">q</span><span class="p">)</span>
+</span></code></pre></div>
+<p><code>quat_integrate</code> và <code>quat_mul</code> kế thừa từ <a href="../../bai/so3-se3/">bài 5.1</a>.</p>
+<p><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(1)\)</span>. <a href="https://courses.cs.washington.edu/courses/cse466/14au/labs/l4/madgwick_internal_report.pdf">Báo cáo gốc của Madgwick</a> nêu 109 phép tính vô hướng mỗi mẫu cho bản 6 trục. <strong>Thất bại khi</strong> gia tốc kéo dài hơn <span class="arithmatex">\(\tau\)</span> (hoặc <span class="arithmatex">\(1/k_P\)</span>): độ lợi cố định nên không có cơ chế nghi ngờ phép đo.</p>
+<h2 id="vi-du-so">13.7.5. Ví dụ số</h2>
+<p><strong>Một bước complementary.</strong> <span class="arithmatex">\(\hat\theta=0\)</span>, <span class="arithmatex">\(\omega_m=0.5\)</span> rad/s, <span class="arithmatex">\(dt=0.01\)</span> s, <span class="arithmatex">\(\theta_{acc}=0.02\)</span> rad, <span class="arithmatex">\(\tau=1\)</span> s:
+<span class="arithmatex">\(\alpha=1/1.01=0.9901\)</span>; <span class="arithmatex">\(\hat\theta=0.9901\cdot(0+0.005)+0.0099\cdot0.02=0.00515\)</span> rad. Gần hết là gyro.</p>
+<p><strong>Trôi của gyro</strong> với <span class="arithmatex">\(b=0.5\)</span>°/s, <span class="arithmatex">\(\sigma_g=0.003\)</span> rad/s, 100 Hz:</p>
+<table>
+<thead>
+<tr>
+<th>Sau</th>
+<th>Do bias</th>
+<th>Do nhiễu trắng</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 s</td>
+<td>5°</td>
+<td>0.054°</td>
+</tr>
+<tr>
+<td>60 s</td>
+<td>30°</td>
+<td>0.13°</td>
+</tr>
+<tr>
+<td>600 s</td>
+<td>300°</td>
+<td>0.42°</td>
+</tr>
+</tbody>
+</table>
+<p><strong>So sánh</strong>: AMR trên dốc nghiêng tới 5°, cứ 5 s tăng hoặc giảm tốc 0.8 m/s² trong 0.5 s, bias <span class="arithmatex">\((0.5,-0.3,0.4)\)</span>°/s, 100 Hz, tính trên 20 s đến 60 s, trung bình 4 lần chạy:</p>
+<table>
+<thead>
+<tr>
+<th>Bộ lọc</th>
+<th>Nghiêng RMS</th>
+<th>Nghiêng tệ nhất</th>
+<th>Lệch yaw sau 60 s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Chỉ gyro</td>
+<td>23.7°</td>
+<td>33.7°</td>
+<td>17°</td>
+</tr>
+<tr>
+<td>Chỉ accelerometer</td>
+<td>1.53°</td>
+<td>5.55°</td>
+<td>không có yaw</td>
+</tr>
+<tr>
+<td>Complementary, <span class="arithmatex">\(\tau=1\)</span> s</td>
+<td>0.92°</td>
+<td>2.24°</td>
+<td>không có yaw</td>
+</tr>
+<tr>
+<td>Mahony, <span class="arithmatex">\(k_P=1\)</span>, <span class="arithmatex">\(k_I=0.1\)</span></td>
+<td>0.72°</td>
+<td>1.92°</td>
+<td>22°</td>
+</tr>
+<tr>
+<td>Madgwick, <span class="arithmatex">\(\beta=0.05\)</span></td>
+<td>0.76°</td>
+<td>3.16°</td>
+<td>24°</td>
+</tr>
+<tr>
+<td>ESKF có gating</td>
+<td><strong>0.07°</strong></td>
+<td><strong>0.16°</strong></td>
+<td>7.4°</td>
+</tr>
+</tbody>
+</table>
+<p>ESKF hơn 10 lần không phải vì toán phức tạp, mà vì nó <strong>từ chối</strong> accelerometer lúc xe tăng tốc và ước lượng bias. Cột yaw cho thấy không bộ lọc nào giữ được yaw. Bias trục <span class="arithmatex">\(z\)</span> của Mahony chỉ ra 0.04 trong khi thật là 0.4°/s, vì trọng lực không chứa thông tin đó.</p>
+<h2 id="bay-hay-gap">13.7.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Dùng yaw của IMU 6 trục làm hướng tuyệt đối.</strong> Bài học 09 của repo D bật cờ yaw của IMU trong <code>ekf.yaml</code> (<code>_references/ros2-zero-to-robot/09-odometry-sensor-fusion.html:263-268</code>). Chỉ đúng khi IMU có từ kế đã hiệu chỉnh; nếu không, yaw trôi như bảng trên kéo cả bộ lọc theo.</li>
+<li><strong>Thứ tự quaternion.</strong> ROS dùng <span class="arithmatex">\((x,y,z,w)\)</span>; code gốc của Madgwick và thư viện <code>ahrs</code> dùng <span class="arithmatex">\((w,x,y,z)\)</span>.</li>
+<li><strong>Đơn vị gyro.</strong> MPU6050 trả về LSB hoặc độ/giây. <code>sensor_msgs/msg/Imu</code> yêu cầu rad/s và m/s².</li>
+<li><strong>Lọc khi đang rung.</strong> Rung động cơ 100 Hz lấy mẫu ở 50 Hz gập phổ thành tín hiệu chậm giả. Bật bộ lọc thông thấp trong chip IMU trước khi giảm tần số.</li>
+<li><strong><span class="arithmatex">\(\beta\)</span> lớn cho "nhanh hội tụ".</strong> Bước chuẩn hóa có độ dài cố định, nên <span class="arithmatex">\(\beta\)</span> lớn làm góc rung quanh nghiệm.</li>
+</ul>
+<h2 id="tu-kiem-tra">13.7.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Robot của repo A có cần đo roll, pitch không?</summary>
+<p>Trên sàn phẳng gần như không: <code>two_d_mode</code> đặt chúng bằng 0. Thứ có giá trị là <span class="arithmatex">\(\omega_z\)</span> của gyro, để sửa sai số xoay của encoder. Roll, pitch cần khi có dốc, vì LiDAR nghiêng 2° ở tầm 5 m đã chạm sàn hoặc lệch cao 17 cm.</p>
+</details>
+<details>
+<summary>2. Complementary với τ = 10 s thay vì 1 s thay đổi hai cột sai số thế nào?</summary>
+<p>Sai số do bias tăng 10 lần thành <span class="arithmatex">\(b\tau=5°\)</span>. Sai số do cú tăng tốc 0.5 s giảm khoảng 10 lần, vì accelerometer chỉ góp <span class="arithmatex">\(dt/\tau\)</span> mỗi mẫu. Muốn <span class="arithmatex">\(\tau\)</span> lớn phải trừ bias trước, ví dụ lấy trung bình gyro lúc đứng yên.</p>
+</details>
+<details>
+<summary>3. Vì sao Mahony hội tụ về âm bias?</summary>
+<p>Trạng thái dừng có <span class="arithmatex">\(\mathbf e=0\)</span>, nên tốc độ dùng để tích phân phải bằng tốc độ thật: <span class="arithmatex">\(\boldsymbol\omega+\mathbf b+\mathbf I=\boldsymbol\omega\)</span>, suy ra <span class="arithmatex">\(\mathbf I=-\mathbf b\)</span>. Đúng hai trục vuông góc với trọng lực; trục song song thì <span class="arithmatex">\(\mathbf e\)</span> luôn bằng 0 nên <span class="arithmatex">\(\mathbf I\)</span> đứng yên.</p>
+</details>
+

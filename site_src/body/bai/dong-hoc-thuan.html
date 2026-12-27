@@ -1,0 +1,237 @@
+<h1>19.1. Động học thuận: DH và PoE</h1>
+<h2 id="tai-sao-can">19.1.1. Tại sao cần</h2>
+<p>Encoder hoặc servo chỉ cho góc khớp. Muốn biết kẹp đang ở đâu, có chạm bàn không, camera nhìn hướng nào, phải đổi góc khớp ra tư thế của kẹp. Mọi thuật toán sau trong chương đều gọi hàm này.</p>
+<h2 id="hinh-dung">19.1.2. Hình dung</h2>
+<p>Gập ngón tay: mỗi khớp xoay <strong>tất cả phần phía sau nó</strong>. DH đi từ gốc ra ngọn, đặt một hệ trục mới tại mỗi khớp. PoE không đặt hệ trục nào ở giữa: chỉ ghi lại trục quay trong không gian lúc tay ở tư thế 0, rồi xoay lần lượt từ ngọn về gốc.</p>
+<pre class="mermaid"><code>flowchart LR
+    Q["Góc khớp q"] --&gt; D["DH&lt;br/&gt;4 số mỗi khớp"]
+    Q --&gt; P["PoE&lt;br/&gt;1 trục xoắn mỗi khớp"]
+    Q --&gt; U["URDF&lt;br/&gt;origin và axis"]
+    D --&gt; T["T(q): tư thế kẹp"]
+    P --&gt; T
+    U --&gt; T</code></pre>
+<h2 id="giai-phau">19.1.3. Giải phẫu</h2>
+<p><strong>Tay máy của repo C</strong> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:21-28,162-185</code>). Tư thế 0 là tay dựng thẳng đứng.</p>
+<table>
+<thead>
+<tr>
+<th>Khớp</th>
+<th>Chức năng</th>
+<th>Trục ở tư thế 0</th>
+<th>Điểm trên trục (m)</th>
+<th>Giới hạn (rad)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>xoay đế</td>
+<td><span class="arithmatex">\(z\)</span></td>
+<td><span class="arithmatex">\((0,0,0.060)\)</span></td>
+<td><span class="arithmatex">\([-1.449,\ 1.518]\)</span></td>
+</tr>
+<tr>
+<td>2</td>
+<td>vai</td>
+<td><span class="arithmatex">\(y\)</span></td>
+<td><span class="arithmatex">\((0,0,0.0925)\)</span></td>
+<td><span class="arithmatex">\([-1.620,\ 1.220]\)</span></td>
+</tr>
+<tr>
+<td>3</td>
+<td>khuỷu</td>
+<td><span class="arithmatex">\(y\)</span></td>
+<td><span class="arithmatex">\((0,0,0.2125)\)</span></td>
+<td><span class="arithmatex">\([-0.550,\ 1.550]\)</span></td>
+</tr>
+<tr>
+<td>4</td>
+<td>xoay cổ tay</td>
+<td><span class="arithmatex">\(z\)</span></td>
+<td><span class="arithmatex">\((0,0,0.2525)\)</span></td>
+<td><span class="arithmatex">\([-1.396,\ 1.571]\)</span></td>
+</tr>
+<tr>
+<td>5</td>
+<td>gập cổ tay</td>
+<td><span class="arithmatex">\(y\)</span></td>
+<td><span class="arithmatex">\((0,0,0.3425)\)</span></td>
+<td><span class="arithmatex">\([-0.611,\ 1.571]\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Độ dài đặt tên: <span class="arithmatex">\(H=0.0925\)</span> (sàn đến vai), <span class="arithmatex">\(L_1=0.120\)</span> (vai đến khuỷu), <span class="arithmatex">\(L_2=0.130\)</span> (khuỷu đến khớp 5), <span class="arithmatex">\(L_3=0.100\)</span> m (khớp 5 đến <code>tool0</code>).</p>
+<p><strong>DH chuẩn.</strong> Đặt trục <span class="arithmatex">\(z_i\)</span> dọc theo trục của khớp <span class="arithmatex">\(i+1\)</span>, trục <span class="arithmatex">\(x_i\)</span> dọc theo đường vuông góc chung của <span class="arithmatex">\(z_{i-1}\)</span> và <span class="arithmatex">\(z_i\)</span>. Nhờ hai lựa chọn này, chỉ còn 4 số thay vì 6:</p>
+<div class="arithmatex">\[
+\boxed{{}^{i-1}\mathbf T_i=\operatorname{Rot}_z(\theta_i)\,\operatorname{Trans}_z(d_i)\,\operatorname{Trans}_x(a_i)\,\operatorname{Rot}_x(\alpha_i)}
+\]</div>
+<ul>
+<li><span class="arithmatex">\(\theta_i\)</span>: góc quanh <span class="arithmatex">\(z_{i-1}\)</span>. Với khớp quay, <span class="arithmatex">\(\theta_i=q_i+\text{offset}_i\)</span> là biến duy nhất.</li>
+<li><span class="arithmatex">\(d_i\)</span>: khoảng dịch dọc <span class="arithmatex">\(z_{i-1}\)</span> (m).</li>
+<li><span class="arithmatex">\(a_i\)</span>: độ dài đường vuông góc chung, dọc <span class="arithmatex">\(x_i\)</span> (m).</li>
+<li><span class="arithmatex">\(\alpha_i\)</span>: góc giữa <span class="arithmatex">\(z_{i-1}\)</span> và <span class="arithmatex">\(z_i\)</span>, quanh <span class="arithmatex">\(x_i\)</span>.</li>
+</ul>
+<p>Bảng DH của tay này, <code>[Đề xuất mới - chưa có trong repo gốc]</code>:</p>
+<table>
+<thead>
+<tr>
+<th><span class="arithmatex">\(i\)</span></th>
+<th><span class="arithmatex">\(a_i\)</span> (m)</th>
+<th><span class="arithmatex">\(\alpha_i\)</span></th>
+<th><span class="arithmatex">\(d_i\)</span> (m)</th>
+<th>offset</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>0</td>
+<td><span class="arithmatex">\(-90°\)</span></td>
+<td>0.0925</td>
+<td>0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>0.120</td>
+<td>0</td>
+<td>0</td>
+<td><span class="arithmatex">\(-90°\)</span></td>
+</tr>
+<tr>
+<td>3</td>
+<td>0</td>
+<td><span class="arithmatex">\(+90°\)</span></td>
+<td>0</td>
+<td><span class="arithmatex">\(+90°\)</span></td>
+</tr>
+<tr>
+<td>4</td>
+<td>0</td>
+<td><span class="arithmatex">\(-90°\)</span></td>
+<td>0.130</td>
+<td>0</td>
+</tr>
+<tr>
+<td>5</td>
+<td>0.100</td>
+<td>0</td>
+<td>0</td>
+<td><span class="arithmatex">\(-90°\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Hệ trục DH cuối cùng có trục <span class="arithmatex">\(x\)</span> dọc theo hướng kẹp, còn <code>tool0</code> có trục <span class="arithmatex">\(z\)</span> dọc theo hướng kẹp, nên phải nhân thêm một phép quay cố định. Bảng DH trong comment của URDF (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_description/urdf/arm.urdf.xacro:5-10</code>) là của tay trong <strong>bài báo</strong>, khác thứ tự khớp cổ tay. Chính file đó ghi rõ điều này ở dòng 12.</p>
+<p><strong>PoE.</strong> Khớp quay quanh trục đơn vị <span class="arithmatex">\(\boldsymbol\omega_i\)</span> đi qua điểm <span class="arithmatex">\(\mathbf p_i\)</span>, xét ở tư thế 0. Một điểm <span class="arithmatex">\(\mathbf x\)</span> gắn với phần phía sau có vận tốc <span class="arithmatex">\(\boldsymbol\omega_i\times(\mathbf x-\mathbf p_i)=\boldsymbol\omega_i\times\mathbf x+\mathbf v_i\)</span>, với</p>
+<div class="arithmatex">\[
+\mathbf v_i=-\boldsymbol\omega_i\times\mathbf p_i,\qquad \mathcal S_i=\begin{bmatrix}\mathbf v_i\\ \boldsymbol\omega_i\end{bmatrix}
+\]</div>
+<p><span class="arithmatex">\(\mathbf v_i\)</span> là vận tốc của điểm đang đi qua gốc tọa độ. Quay góc <span class="arithmatex">\(q_i\)</span> là nghiệm của phương trình vi phân đó sau <span class="arithmatex">\(q_i\)</span> giây, tức <span class="arithmatex">\(e^{\hat{\mathcal S}_iq_i}\)</span> của <a href="../../bai/so3-se3/">bài 5.1</a>.</p>
+<p>Gọi <span class="arithmatex">\(\mathbf M\)</span> là tư thế kẹp khi <span class="arithmatex">\(\mathbf q=\mathbf 0\)</span>. Quay khớp <span class="arithmatex">\(n\)</span> trước: các trục <span class="arithmatex">\(1..n-1\)</span> vẫn đứng yên nên <span class="arithmatex">\(\mathcal S_n\)</span> còn đúng, kẹp ở <span class="arithmatex">\(e^{\hat{\mathcal S}_nq_n}\mathbf M\)</span>. Rồi quay khớp <span class="arithmatex">\(n-1\)</span>: trục của nó cũng chưa bị ai dời. Lặp đến khớp 1:</p>
+<div class="arithmatex">\[
+\boxed{\mathbf T(\mathbf q)=e^{\hat{\mathcal S}_1q_1}\,e^{\hat{\mathcal S}_2q_2}\cdots e^{\hat{\mathcal S}_nq_n}\,\mathbf M}
+\]</div>
+<p>Trục xoắn của tay repo C, theo thứ tự <span class="arithmatex">\((\mathbf v,\boldsymbol\omega)\)</span>:</p>
+<div class="arithmatex">\[
+\begin{aligned}
+\mathcal S_1&amp;=(0,0,0,\ 0,0,1) &amp; \mathcal S_2&amp;=(-0.0925,0,0,\ 0,1,0) &amp; \mathcal S_3&amp;=(-0.2125,0,0,\ 0,1,0)\\
+\mathcal S_4&amp;=(0,0,0,\ 0,0,1) &amp; \mathcal S_5&amp;=(-0.3425,0,0,\ 0,1,0) &amp; \mathbf M&amp;:\ \mathbf p=(0,0,0.4425),\ \mathbf R=\mathbf I
+\end{aligned}
+\]</div>
+<p>Kiểm một trục: <span class="arithmatex">\(\mathbf v_2=-\hat{\mathbf y}\times(0,0,0.0925)=-(0.0925,0,0)\)</span>. ✓</p>
+<h2 id="ma-gia-va-code">19.1.4. Mã giả và code</h2>
+<div class="language-text highlight">
+<pre><span></span><code><span id="__span-1-1"><a href="#__codelineno-1-1" id="__codelineno-1-1" name="__codelineno-1-1"></a>function FK_DH(q):   T &lt;- I;  for i = 1..n: T &lt;- T * RotZ(q_i + off_i) TransZ(d_i) TransX(a_i) RotX(alpha_i)
+</span><span id="__span-1-2"><a href="#__codelineno-1-2" id="__codelineno-1-2" name="__codelineno-1-2"></a>function FK_POE(q):  T &lt;- I;  for i = 1..n: T &lt;- T * EXP(S_i * q_i);   return T * M
+</span></code></pre></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="1:3"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio"/><input id="__tabbed_1_2" name="__tabbed_1" type="radio"/><input id="__tabbed_1_3" name="__tabbed_1" type="radio"/>
+<div class="tabbed-labels"><label for="__tabbed_1_1">Theo URDF</label><label for="__tabbed_1_2">PoE</label><label for="__tabbed_1_3">DH</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/manipulator_dls_ik.py</span>
+<pre><span></span><code><span id="__span-2-1"><a href="#__codelineno-2-1" id="__codelineno-2-1" name="__codelineno-2-1"></a><span class="c1"># arm.urdf.xacro of repo C: joint origin in the parent frame, axis, lower and upper limit</span>
+</span><span id="__span-2-2"><a href="#__codelineno-2-2" id="__codelineno-2-2" name="__codelineno-2-2"></a><span class="n">X</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">Z</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span>
+</span><span id="__span-2-3"><a href="#__codelineno-2-3" id="__codelineno-2-3" name="__codelineno-2-3"></a><span class="n">JOINTS</span> <span class="o">=</span> <span class="p">[(</span><span class="mf">0.060</span> <span class="o">*</span> <span class="n">Z</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.449</span><span class="p">,</span> <span class="mf">1.518</span><span class="p">),</span>      <span class="c1"># joint1 base yaw</span>
+</span><span id="__span-2-4"><a href="#__codelineno-2-4" id="__codelineno-2-4" name="__codelineno-2-4"></a>          <span class="p">(</span><span class="mf">0.0325</span> <span class="o">*</span> <span class="n">Z</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.620</span><span class="p">,</span> <span class="mf">1.220</span><span class="p">),</span>     <span class="c1"># joint2 shoulder</span>
+</span><span id="__span-2-5"><a href="#__codelineno-2-5" id="__codelineno-2-5" name="__codelineno-2-5"></a>          <span class="p">(</span><span class="mf">0.120</span> <span class="o">*</span> <span class="n">Z</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.550</span><span class="p">,</span> <span class="mf">1.550</span><span class="p">),</span>      <span class="c1"># joint3 elbow</span>
+</span><span id="__span-2-6"><a href="#__codelineno-2-6" id="__codelineno-2-6" name="__codelineno-2-6"></a>          <span class="p">(</span><span class="mf">0.040</span> <span class="o">*</span> <span class="n">Z</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.396</span><span class="p">,</span> <span class="mf">1.571</span><span class="p">),</span>      <span class="c1"># joint4 wrist roll</span>
+</span><span id="__span-2-7"><a href="#__codelineno-2-7" id="__codelineno-2-7" name="__codelineno-2-7"></a>          <span class="p">(</span><span class="mf">0.090</span> <span class="o">*</span> <span class="n">Z</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.611</span><span class="p">,</span> <span class="mf">1.571</span><span class="p">)]</span>      <span class="c1"># joint5 wrist pitch</span>
+</span><span id="__span-2-8"><a href="#__codelineno-2-8" id="__codelineno-2-8" name="__codelineno-2-8"></a><span class="n">TOOL</span> <span class="o">=</span> <span class="mf">0.100</span> <span class="o">*</span> <span class="n">Z</span>
+</span><span id="__span-2-9"><a href="#__codelineno-2-9" id="__codelineno-2-9" name="__codelineno-2-9"></a><span class="n">AXES</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">j</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">JOINTS</span><span class="p">])</span>
+</span><span id="__span-2-10"><a href="#__codelineno-2-10" id="__codelineno-2-10" name="__codelineno-2-10"></a><span class="n">LOWER</span><span class="p">,</span> <span class="n">UPPER</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">j</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">JOINTS</span><span class="p">]),</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="n">j</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">JOINTS</span><span class="p">])</span>
+</span><span id="__span-2-11"><a href="#__codelineno-2-11" id="__codelineno-2-11" name="__codelineno-2-11"></a><span class="n">SEARCH</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.38</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.45</span><span class="p">])</span>   <span class="c1"># search_pose of repo C</span>
+</span><span id="__span-2-12"><a href="#__codelineno-2-12" id="__codelineno-2-12" name="__codelineno-2-12"></a><span class="n">H</span><span class="p">,</span> <span class="n">L1</span><span class="p">,</span> <span class="n">L2</span><span class="p">,</span> <span class="n">L3</span> <span class="o">=</span> <span class="mf">0.0925</span><span class="p">,</span> <span class="mf">0.120</span><span class="p">,</span> <span class="mf">0.130</span><span class="p">,</span> <span class="mf">0.100</span>      <span class="c1"># shoulder height, upper arm, forearm, wrist to tip</span>
+</span><span id="__span-2-13"><a href="#__codelineno-2-13" id="__codelineno-2-13" name="__codelineno-2-13"></a>
+</span><span id="__span-2-14"><a href="#__codelineno-2-14" id="__codelineno-2-14" name="__codelineno-2-14"></a>
+</span><span id="__span-2-15"><a href="#__codelineno-2-15" id="__codelineno-2-15" name="__codelineno-2-15"></a><span class="k">def</span><span class="w"> </span><span class="nf">frames</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
+</span><span id="__span-2-16"><a href="#__codelineno-2-16" id="__codelineno-2-16" name="__codelineno-2-16"></a><span class="w">    </span><span class="sd">"""Pose of every joint frame (after its own rotation) and of the tool, in base_link."""</span>
+</span><span id="__span-2-17"><a href="#__codelineno-2-17" id="__codelineno-2-17" name="__codelineno-2-17"></a>    <span class="n">out</span><span class="p">,</span> <span class="n">t</span> <span class="o">=</span> <span class="p">[],</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+</span><span id="__span-2-18"><a href="#__codelineno-2-18" id="__codelineno-2-18" name="__codelineno-2-18"></a>    <span class="k">for</span> <span class="p">(</span><span class="n">origin</span><span class="p">,</span> <span class="n">axis</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">),</span> <span class="n">qi</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">JOINTS</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+</span><span id="__span-2-19"><a href="#__codelineno-2-19" id="__codelineno-2-19" name="__codelineno-2-19"></a>        <span class="n">t</span> <span class="o">=</span> <span class="n">t</span> <span class="o">@</span> <span class="n">make_t</span><span class="p">(</span><span class="n">exp_so3</span><span class="p">(</span><span class="n">axis</span> <span class="o">*</span> <span class="n">qi</span><span class="p">),</span> <span class="n">origin</span><span class="p">)</span>
+</span><span id="__span-2-20"><a href="#__codelineno-2-20" id="__codelineno-2-20" name="__codelineno-2-20"></a>        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">t</span><span class="p">)</span>
+</span><span id="__span-2-21"><a href="#__codelineno-2-21" id="__codelineno-2-21" name="__codelineno-2-21"></a>    <span class="k">return</span> <span class="n">out</span><span class="p">,</span> <span class="n">t</span> <span class="o">@</span> <span class="n">make_t</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">TOOL</span><span class="p">)</span>
+</span><span id="__span-2-22"><a href="#__codelineno-2-22" id="__codelineno-2-22" name="__codelineno-2-22"></a>
+</span><span id="__span-2-23"><a href="#__codelineno-2-23" id="__codelineno-2-23" name="__codelineno-2-23"></a>
+</span><span id="__span-2-24"><a href="#__codelineno-2-24" id="__codelineno-2-24" name="__codelineno-2-24"></a><span class="k">def</span><span class="w"> </span><span class="nf">tip</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
+</span><span id="__span-2-25"><a href="#__codelineno-2-25" id="__codelineno-2-25" name="__codelineno-2-25"></a>    <span class="k">return</span> <span class="n">frames</span><span class="p">(</span><span class="n">q</span><span class="p">)[</span><span class="mi">1</span><span class="p">][:</span><span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">]</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/manipulator_dls_ik.py</span>
+<pre><span></span><code><span id="__span-3-1"><a href="#__codelineno-3-1" id="__codelineno-3-1" name="__codelineno-3-1"></a><span class="n">POINTS</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">cumsum</span><span class="p">([</span><span class="n">j</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">JOINTS</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>          <span class="c1"># a point on each axis, zero pose</span>
+</span><span id="__span-3-2"><a href="#__codelineno-3-2" id="__codelineno-3-2" name="__codelineno-3-2"></a><span class="n">SCREWS</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">hstack</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">cross</span><span class="p">(</span><span class="n">POINTS</span><span class="p">,</span> <span class="n">AXES</span><span class="p">),</span> <span class="n">AXES</span><span class="p">])</span>          <span class="c1"># [v, w] with v = -w x p = p x w</span>
+</span><span id="__span-3-3"><a href="#__codelineno-3-3" id="__codelineno-3-3" name="__codelineno-3-3"></a><span class="n">M_ZERO</span> <span class="o">=</span> <span class="n">make_t</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">POINTS</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">TOOL</span><span class="p">)</span>
+</span><span id="__span-3-4"><a href="#__codelineno-3-4" id="__codelineno-3-4" name="__codelineno-3-4"></a>
+</span><span id="__span-3-5"><a href="#__codelineno-3-5" id="__codelineno-3-5" name="__codelineno-3-5"></a>
+</span><span id="__span-3-6"><a href="#__codelineno-3-6" id="__codelineno-3-6" name="__codelineno-3-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">fk_poe</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
+</span><span id="__span-3-7"><a href="#__codelineno-3-7" id="__codelineno-3-7" name="__codelineno-3-7"></a>    <span class="n">t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+</span><span id="__span-3-8"><a href="#__codelineno-3-8" id="__codelineno-3-8" name="__codelineno-3-8"></a>    <span class="k">for</span> <span class="n">s</span><span class="p">,</span> <span class="n">qi</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">SCREWS</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+</span><span id="__span-3-9"><a href="#__codelineno-3-9" id="__codelineno-3-9" name="__codelineno-3-9"></a>        <span class="n">t</span> <span class="o">=</span> <span class="n">t</span> <span class="o">@</span> <span class="n">exp_se3</span><span class="p">(</span><span class="n">s</span> <span class="o">*</span> <span class="n">qi</span><span class="p">)</span>
+</span><span id="__span-3-10"><a href="#__codelineno-3-10" id="__codelineno-3-10" name="__codelineno-3-10"></a>    <span class="k">return</span> <span class="n">t</span> <span class="o">@</span> <span class="n">M_ZERO</span>
+</span></code></pre></div>
+</div>
+<div class="tabbed-block">
+<div class="language-python highlight"><span class="filename">docs/scripts/manipulator_dls_ik.py</span>
+<pre><span></span><code><span id="__span-4-1"><a href="#__codelineno-4-1" id="__codelineno-4-1" name="__codelineno-4-1"></a><span class="c1"># standard DH, A = Rz(theta) Tz(d) Tx(a) Rx(alpha): a, alpha, d, theta offset</span>
+</span><span id="__span-4-2"><a href="#__codelineno-4-2" id="__codelineno-4-2" name="__codelineno-4-2"></a><span class="n">DH</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">H</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span>
+</span><span id="__span-4-3"><a href="#__codelineno-4-3" id="__codelineno-4-3" name="__codelineno-4-3"></a>               <span class="p">[</span><span class="n">L1</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">],</span>
+</span><span id="__span-4-4"><a href="#__codelineno-4-4" id="__codelineno-4-4" name="__codelineno-4-4"></a>               <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">],</span>
+</span><span id="__span-4-5"><a href="#__codelineno-4-5" id="__codelineno-4-5" name="__codelineno-4-5"></a>               <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">L2</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span>
+</span><span id="__span-4-6"><a href="#__codelineno-4-6" id="__codelineno-4-6" name="__codelineno-4-6"></a>               <span class="p">[</span><span class="n">L3</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="mi">2</span><span class="p">]])</span>
+</span><span id="__span-4-7"><a href="#__codelineno-4-7" id="__codelineno-4-7" name="__codelineno-4-7"></a><span class="n">R_5_TOOL</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]])</span>    <span class="c1"># DH frame 5 -&gt; tool0 (z = approach)</span>
+</span><span id="__span-4-8"><a href="#__codelineno-4-8" id="__codelineno-4-8" name="__codelineno-4-8"></a>
+</span><span id="__span-4-9"><a href="#__codelineno-4-9" id="__codelineno-4-9" name="__codelineno-4-9"></a>
+</span><span id="__span-4-10"><a href="#__codelineno-4-10" id="__codelineno-4-10" name="__codelineno-4-10"></a><span class="k">def</span><span class="w"> </span><span class="nf">fk_dh</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
+</span><span id="__span-4-11"><a href="#__codelineno-4-11" id="__codelineno-4-11" name="__codelineno-4-11"></a>    <span class="n">t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+</span><span id="__span-4-12"><a href="#__codelineno-4-12" id="__codelineno-4-12" name="__codelineno-4-12"></a>    <span class="k">for</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">d</span><span class="p">,</span> <span class="n">off</span><span class="p">),</span> <span class="n">qi</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">DH</span><span class="p">,</span> <span class="n">q</span><span class="p">):</span>
+</span><span id="__span-4-13"><a href="#__codelineno-4-13" id="__codelineno-4-13" name="__codelineno-4-13"></a>        <span class="n">t</span> <span class="o">=</span> <span class="n">t</span> <span class="o">@</span> <span class="n">make_t</span><span class="p">(</span><span class="n">exp_so3</span><span class="p">(</span><span class="n">Z</span> <span class="o">*</span> <span class="p">(</span><span class="n">qi</span> <span class="o">+</span> <span class="n">off</span><span class="p">)),</span> <span class="n">d</span> <span class="o">*</span> <span class="n">Z</span><span class="p">)</span> <span class="o">@</span> <span class="n">make_t</span><span class="p">(</span><span class="n">exp_so3</span><span class="p">(</span><span class="n">X</span> <span class="o">*</span> <span class="n">alpha</span><span class="p">),</span> <span class="n">a</span> <span class="o">*</span> <span class="n">X</span><span class="p">)</span>
+</span><span id="__span-4-14"><a href="#__codelineno-4-14" id="__codelineno-4-14" name="__codelineno-4-14"></a>    <span class="k">return</span> <span class="n">t</span> <span class="o">@</span> <span class="n">make_t</span><span class="p">(</span><span class="n">R_5_TOOL</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">3</span><span class="p">))</span>
+</span></code></pre></div>
+</div>
+</div>
+</div>
+<p><strong>Độ phức tạp</strong>: <span class="arithmatex">\(O(n)\)</span> cho cả ba cách. <strong>Chọn cách nào</strong>: có URDF thì dùng thẳng URDF hoặc PoE; DH khi cần viết nghiệm giải tích hoặc đọc tài liệu cũ. DH có hai quy ước (chuẩn và sửa đổi), cùng bảng số cho hai robot khác nhau.</p>
+<h2 id="vi-du-so">19.1.5. Ví dụ số</h2>
+<p>Tư thế tìm vật của repo C, <span class="arithmatex">\(\mathbf q=(0,0,1.38,0,1.45)\)</span> (<code>_references/esp32-eye-in-hand-arm-ros2-humble/ros2_ws/src/arm_ibvs/config/ibvs.yaml:43</code>). Khớp 1 và 4 bằng 0 nên tay nằm trong mặt phẳng <span class="arithmatex">\(xz\)</span>, tính tay được:</p>
+<ol>
+<li>Khuỷu: <span class="arithmatex">\(z=0.0925+0.120=0.2125\)</span>, <span class="arithmatex">\(x=0\)</span>.</li>
+<li>Cẳng tay nghiêng <span class="arithmatex">\(1.38\)</span> rad: <span class="arithmatex">\(x=0.130\sin1.38=0.1276\)</span>, <span class="arithmatex">\(z=0.2125+0.130\cos1.38=0.2372\)</span>.</li>
+<li>Bàn kẹp nghiêng <span class="arithmatex">\(1.38+1.45=2.83\)</span> rad: <span class="arithmatex">\(x=0.1276+0.100\sin2.83=\mathbf{0.1583}\)</span>, <span class="arithmatex">\(z=0.2372+0.100\cos2.83=\mathbf{0.1420}\)</span> m.</li>
+</ol>
+<p>URDF, PoE và DH cùng cho <span class="arithmatex">\((0.1583,\ 0,\ 0.1420)\)</span>, hướng kẹp <span class="arithmatex">\((0.3066,\ 0,\ -0.9518)\)</span>: chúi xuống, lệch 17.9° so với phương thẳng đứng.</p>
+<h2 id="bay-hay-gap">19.1.6. Bẫy hay gặp</h2>
+<ul>
+<li><strong>Trộn DH chuẩn với DH sửa đổi</strong> (Craig): thứ tự bốn phép nhân khác nhau.</li>
+<li><strong>Quên offset</strong> khi tư thế 0 của servo khác tư thế 0 của DH.</li>
+<li><strong>Hai trục song song</strong> (khớp 2, 3, 5): đường vuông góc chung không duy nhất, <span class="arithmatex">\(d_i\)</span> chọn tùy ý. Hai trục <strong>gần</strong> song song thì <span class="arithmatex">\(d_i\)</span> rất lớn và nhạy với sai số đo. PoE không gặp chuyện này.</li>
+<li><strong>PoE với trục đo ở tư thế khác 0</strong>: <span class="arithmatex">\(\mathcal S_i\)</span> và <span class="arithmatex">\(\mathbf M\)</span> phải lấy ở cùng một tư thế.</li>
+</ul>
+<h2 id="tu-kiem-tra">19.1.7. Tự kiểm tra</h2>
+<details>
+<summary>1. Tính vị trí kẹp khi chỉ khớp 2 quay 90°, các khớp khác bằng 0.</summary>
+<p>Tay nằm ngang: <span class="arithmatex">\(x=0.120+0.130+0.100=0.350\)</span>, <span class="arithmatex">\(z=0.0925\)</span>. URDF chỉ cho khớp 2 đến 1.22 rad (69.9°) nên tay thật không làm được, nhưng công thức vẫn đúng.</p>
+</details>
+<details>
+<summary>2. Vì sao khớp 4 có cùng trục xoắn với khớp 1?</summary>
+<p>Ở tư thế 0 tay dựng thẳng, cả hai trục đều là trục <span class="arithmatex">\(z\)</span> của đế. Đó cũng là một tư thế kỳ dị: hai khớp làm cùng một việc.</p>
+</details>
+

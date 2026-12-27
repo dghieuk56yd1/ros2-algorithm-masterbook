@@ -1,0 +1,280 @@
+<h1>30.3. Nâng cấp, đo và kiểm chứng</h1>
+<h2 id="roadmap">30.3.1. Lộ trình nâng cấp 3 cấp độ</h2>
+<p>Mọi mục V1, V2 là <code>[Đề xuất mới - chưa có trong repo gốc]</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Mảng</th>
+<th>Baseline</th>
+<th>V1, sửa nhanh</th>
+<th>V2, chuyên sâu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Rời ô nhận</td>
+<td>quay 180° tại chỗ</td>
+<td>lùi đúng một ô, 1 dòng ở <code>sim/dispatch.py</code></td>
+<td>dock hai đầu, vào xuôi ra xuôi</td>
+</tr>
+<tr>
+<td>Heuristic</td>
+<td>đếm ô</td>
+<td>Dijkstra trên (ô, hướng), <code>sim/traffic.py</code></td>
+<td>SIPP: gộp thời gian thành khoảng an toàn</td>
+</tr>
+<tr>
+<td>Lập kế hoạch đội</td>
+<td>ưu tiên theo thứ tự xin</td>
+<td>giữ</td>
+<td>PIBT hoặc RHCR: lập lại cho cả đội mỗi vài bước</td>
+</tr>
+<tr>
+<td>Giao việc</td>
+<td>gần nhất, giữ chỗ lúc giao</td>
+<td>cho robot thứ ba xuất phát khi thời gian đi dài hơn thời gian phục vụ</td>
+<td>gán tối ưu theo cửa sổ (Hungarian trên chi phí thời gian)</td>
+</tr>
+<tr>
+<td>Thời gian</td>
+<td>1 ô = 1 bước</td>
+<td>bảng thời gian theo độ dài đoạn thẳng</td>
+<td>MAPF-POST: xếp lịch có gia tốc</td>
+</tr>
+<tr>
+<td>ROS 2</td>
+<td>BFS, giờ máy</td>
+<td><code>Dispatcher</code> trong bridge, <code>/clock</code></td>
+<td>Open-RMF với fleet adapter</td>
+</tr>
+<tr>
+<td>Khay</td>
+<td>1 xi lanh khí, 14.7 kg</td>
+<td>2 actuator 500 N trong <code>tools/gen_robot.py</code></td>
+<td>phản hồi lực, phát hiện kẹt</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Lợi ích đo được của V1</strong> (đã chạy, 10 phút mô phỏng mỗi lần, 5 seed đơn hàng khác nhau):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Bản gốc</th>
+<th>Lùi khỏi ô nhận</th>
+<th>Heuristic tính quay</th>
+<th><strong>Cả hai</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kiện/giờ, seed 11 đến 15</td>
+<td>825, 705, 803, 728, 623</td>
+<td>870, 743, 833, 660, 623</td>
+<td>945, 788, 803, 660, <strong>360</strong></td>
+<td>795, 758, 818, 683, 713</td>
+</tr>
+<tr>
+<td>Trung bình ± độ lệch chuẩn</td>
+<td>736 ± 81</td>
+<td>746 ± 107</td>
+<td>711 ± 221</td>
+<td>753 ± 56</td>
+</tr>
+<tr>
+<td>Hiệu theo cặp so với bản gốc</td>
+<td></td>
+<td>+9 ± 21</td>
+<td>−26 ± 68</td>
+<td>+16 ± 25</td>
+</tr>
+<tr>
+<td>Quay sai chỗ mỗi 10 phút</td>
+<td>61 s</td>
+<td>0.2 s</td>
+<td>80 s</td>
+<td>0.2 s</td>
+</tr>
+<tr>
+<td>Khoảng cách tâm nhỏ nhất trong 5 lần</td>
+<td>0.63 m</td>
+<td>0.58 m</td>
+<td><strong>0.52 m</strong></td>
+<td><strong>0.70 m</strong></td>
+</tr>
+<tr>
+<td>Số lần chạy có khay chồng nhau</td>
+<td>0/5</td>
+<td>1/5 (0.4 s)</td>
+<td><strong>3/5</strong> (2.3, 2.5, 53.8 s)</td>
+<td><strong>0/5</strong></td>
+</tr>
+<tr>
+<td>Trạng thái A* mở mỗi lần thành công</td>
+<td>480</td>
+<td>483</td>
+<td>67</td>
+<td><strong>72</strong></td>
+</tr>
+<tr>
+<td>Chờ lâu nhất của một robot</td>
+<td>43 s</td>
+<td>28 s</td>
+<td>434 s</td>
+<td>35 s</td>
+</tr>
+</tbody>
+</table>
+<p>± ở hàng "theo cặp" là sai số chuẩn của trung bình. Đọc bảng:</p>
+<ul>
+<li><strong>Năng suất không đổi</strong> trong phạm vi đo được. Ai chỉ chạy seed 11 sẽ kết luận heuristic mới tăng 15 % (825 → 945).</li>
+<li><strong>Heuristic mới đứng một mình là có hại.</strong> Nó cho robot đi sát lịch hơn, và ở seed 15 một robot đang chạy gặp đúng lúc robot bên cạnh lệch hướng trong ô: hai khay mắc vào nhau 54 s, kẹt dây chuyền, năng suất còn 360. Lỗi quay sai chỗ vốn "ngủ" trong bản gốc bị đánh thức.</li>
+<li><strong>Cả hai cùng nhau</strong> là cấu hình duy nhất vừa không chạm trong cả 5 lần, vừa mở ít trạng thái hơn 6.7 lần. Lợi ích của V1 là <strong>an toàn và chi phí tính toán</strong>, không phải năng suất. Năm lần chạy không chạm chưa chứng minh được là không bao giờ chạm.</li>
+</ul>
+<p><strong>V1 cho giao việc, tính trước khi viết code.</strong> Số robot nên có mặt hoặc đang tới một dãy để dãy không đói là</p>
+<div class="arithmatex">\[
+n^\star=\Bigl\lceil\frac{T_{go}+T_{srv}}{T_{srv}}\Bigr\rceil
+\]</div>
+<p>Hiện thời gian lưu 81 s gồm khoảng 16 s phục vụ: 9.6 s ở trạng thái <code>loading</code> (đo: <span class="arithmatex">\(0.047\cdot40\cdot600/118\)</span>) cộng ước lượng 3 s vào ô và 3 s lùi ra. Phần còn lại là <span class="arithmatex">\(T_{go}\)</span>, nên <span class="arithmatex">\(n^\star=\lceil81/16\rceil=6\)</span> cho dãy đông nhất, trong khi code cho 2. Trần lý thuyết khi đó chuyển sang tốc độ phục vụ: <span class="arithmatex">\(15\cdot3600/16\approx3400\)</span> kiện/giờ. Con số thật sẽ thấp hơn vì hành lang trước ô nhận chỉ chứa được một robot chờ mỗi dãy, nên robot đang tới phải chờ ở trục chính. Chưa chạy.</p>
+<p><strong>V2, PIBT.</strong> Thay A* từng robot bằng một quy tắc mỗi bước: robot ưu tiên cao chọn ô tốt nhất, robot bị chắn <strong>thừa kế ưu tiên</strong> và phải nhường. Chi phí mỗi bước <span class="arithmatex">\(O(n\cdot\deg)\)</span> với <span class="arithmatex">\(n\)</span> robot, bảo đảm mọi robot tới đích trên đồ thị song liên thông. Lưu ý sàn này <strong>không</strong> song liên thông tại các ô cụt, nên phải giữ luật khóa ô cụt hiện có.</p>
+<p><strong>Chi phí tính toán đo được</strong>: điều phối chiếm 12 % thời gian máy, vật lý 65 %, điều khiển 19 %. Tối ưu A* không làm mô phỏng nhanh hơn đáng kể. Nó quan trọng khi tăng số robot, vì lần lập kế hoạch chậm nhất đã là 118 ms, gấp ba chu kỳ điều phối 40 ms.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao nâng số robot tối đa mỗi dãy từ 2 lên 3 phải làm <strong>sau</strong> khi sửa lỗi quay trong ô nhận hàng?</summary>
+<p>Nhiều robot hơn quanh dãy nhận nghĩa là nhiều cặp robot ở hai ô kề hơn. Lỗi quay 180° đang ăn hết biên 172 mm, nên tăng mật độ trước sẽ biến một lần chạm hiếm thành chạm thường xuyên.</p>
+</details>
+<h2 id="benchmark">30.3.2. Giao thức đo và so sánh</h2>
+<p><strong>Tại sao cần.</strong> Hệ 40 robot là hệ hỗn loạn: đổi một dòng code làm mọi chuyến sau đó khác đi. Một lần chạy không nói lên gì.</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Định nghĩa</th>
+<th>Baseline đo được</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Năng suất</td>
+<td>kiện vào đúng bao mỗi giờ, bỏ 2 phút khởi động</td>
+<td>736 ± 81 (5 seed)</td>
+</tr>
+<tr>
+<td>Thời gian chờ đơn</td>
+<td><span class="arithmatex">\(t_{pick}-t_{arr}\)</span>, trung bình và p90</td>
+<td>159 s, 276 s (seed 11)</td>
+</tr>
+<tr>
+<td>Tỉ lệ đúng bao</td>
+<td><code>right_bag / done</code></td>
+<td>100 %</td>
+</tr>
+<tr>
+<td>Khoảng cách nhỏ nhất, thời gian chồng khay</td>
+<td>kiểm tra hình vuông xoay, không dùng khoảng cách tâm</td>
+<td>0.63 m, 0 s (5 seed)</td>
+</tr>
+<tr>
+<td>Cycle time</td>
+<td>tổng thời gian robot chia số chuyến</td>
+<td>203 s</td>
+</tr>
+<tr>
+<td>Tỉ lệ lập kế hoạch thất bại</td>
+<td><code>fails / plans</code></td>
+<td>29 %</td>
+</tr>
+<tr>
+<td>Trạng thái A* mở mỗi lần thành công</td>
+<td></td>
+<td>477</td>
+</tr>
+<tr>
+<td>Tỉ lệ chạy thật trên kế hoạch</td>
+<td></td>
+<td>1.09</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Cách chạy lặp lại được:</strong></p>
+<ol>
+<li>Cố định <code>--seed</code> và <code>--minutes</code>. Mô phỏng tất định: cùng seed, cùng phiên bản MuJoCo cho cùng kết quả.</li>
+<li>So hai cấu hình <strong>theo cặp cùng seed</strong>, ít nhất 5 seed. Báo cáo hiệu theo cặp và độ lệch chuẩn của hiệu, không so hai trung bình riêng.</li>
+<li>Bỏ 120 s đầu. 10 phút vẫn ngắn: một chuyến dài 200 s nên mỗi robot chỉ chạy khoảng 3 chuyến.</li>
+<li>Chạy song song mỗi tiến trình một nhân, đặt <code>OMP_NUM_THREADS=1</code>.</li>
+</ol>
+<div class="language-bash highlight">
+<pre><span></span><code><span id="__span-7-1"><a href="#__codelineno-7-1" id="__codelineno-7-1" name="__codelineno-7-1"></a><span class="nv">OMP_NUM_THREADS</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>python3<span class="w"> </span>docs/scripts/repo_b_fleet_lab.py<span class="w"> </span>--minutes<span class="w"> </span><span class="m">10</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">12</span><span class="w"> </span>--variant<span class="w"> </span>reverse+turns
+</span></code></pre></div>
+<div class="admonition warning">
+<p class="admonition-title">Bẫy</p>
+<p>Độ lệch giữa các seed của <strong>cùng một</strong> cấu hình lớn hơn lợi ích của hầu hết bản vá nhỏ. Seed 11 cho thấy heuristic mới tăng 15 %. Seed 15 cho thấy nó giảm 42 %. Chạy đủ 5 seed mới thấy điều quan trọng thật sự: nó làm robot chạm nhau (bảng ở <a href="../../bai/repo-b-nang-cap/#roadmap">mục 30.3.1</a>).</p>
+</div>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Vì sao so theo cặp cùng seed tốt hơn so hai trung bình riêng?</summary>
+<p>Cùng seed thì cùng chuỗi đơn hàng. Phần dao động do đơn hàng dễ hay khó xuất hiện ở cả hai bên và triệt tiêu khi lấy hiệu. Phần còn lại là tác dụng của bản vá cộng nhiễu do thứ tự sự kiện.</p>
+</details>
+<h2 id="mujoco">30.3.3. Kiểm chứng chéo trên MuJoCo</h2>
+<p>Repo này đã là MuJoCo, nên "twin" ở đây nghĩa là: <strong>mô phỏng khác robot thật ở đâu, và phải sửa gì trước khi tin nó</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Chi tiết</th>
+<th>Trong repo</th>
+<th>Phải làm để thành twin</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Định vị</td>
+<td>pose thật mỗi 4 ms</td>
+<td>chỉ cập nhật pose tại tâm ô, giữa các ô tích phân encoder và gyro có nhiễu</td>
+</tr>
+<tr>
+<td>Ma sát khay và kiện</td>
+<td><span class="arithmatex">\(\max(0.5,\,1.0)=1.0\)</span></td>
+<td>đặt <code>priority="1"</code> cho geom <code>tray</code> để giá trị 0.5 có hiệu lực</td>
+</tr>
+<tr>
+<td>Băng tải</td>
+<td>ghi đè <code>qvel</code></td>
+<td>mặt băng có vận tốc tiếp tuyến (<a href="../../bai/banh-xe-mujoco/#wheels">mục 25.7.1</a>)</td>
+</tr>
+<tr>
+<td>Xi lanh</td>
+<td>1 khí nén</td>
+<td>2 actuator <code>position</code> hoặc <code>motor</code> 500 N, tốc độ 0.07 m/s</td>
+</tr>
+<tr>
+<td>Bánh xe</td>
+<td>servo vận tốc <code>kv=10</code>, chặn ±12 N·m</td>
+<td>thêm giới hạn dòng, sụt áp theo dung lượng pin</td>
+</tr>
+<tr>
+<td>Cảm biến</td>
+<td>tắt bằng <code>mjDSBL_SENSOR</code> để chạy nhanh</td>
+<td>gọi <code>mj_sensorPos</code> theo chu kỳ cảm biến thật</td>
+</tr>
+<tr>
+<td><code>timestep</code></td>
+<td>4 ms cho cả đội, 2 ms trong file gốc</td>
+<td>kiểm tra tiếp xúc khay ở 2 ms trước khi kết luận về trượt</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Thứ tự kiểm chứng một robot thật đầu tiên:</strong></p>
+<ol>
+<li>Một robot, một đoạn thẳng 8 m: so <span class="arithmatex">\(T(d)\)</span> đo được với 8.17 s.</li>
+<li>Quay 90° tại tâm ô 20 lần: đo độ lệch tâm tích lũy, so với <span class="arithmatex">\(\delta_1=172\)</span> mm và <span class="arithmatex">\(\delta_2=65\)</span> mm.</li>
+<li>Nghiêng khay với 5, 10, 15, 20 kg: ghi góc cuối và thời gian.</li>
+<li>Hai robot ở hai ô kề, một quay: đo khe hở bằng thước lá.</li>
+<li>Chỉ sau bốn bước trên mới chạy đội.</li>
+</ol>
+<p>Cấu hình bộ giải và tiếp xúc khởi điểm cho robot này: <a href="../../bai/banh-xe-mujoco/#presets">Mục 25.7.2</a>.</p>
+<p><strong>Tự kiểm tra</strong></p>
+<details>
+<summary>Mô phỏng nói 0 lần rơi kiện. Bạn có tin con số đó không?</summary>
+<p>Không. Pose hoàn hảo, băng tải không có quán tính, ma sát khay gấp đôi giá trị thiết kế, và kiện nhẹ hơn tải thiết kế 7 lần. Cả bốn đều làm mô phỏng <strong>dễ</strong> hơn thật.</p>
+</details>
+
